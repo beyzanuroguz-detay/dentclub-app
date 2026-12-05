@@ -2,6 +2,11 @@ import type {
   AppointmentStatus,
   AppointmentView,
   DashboardToday,
+  InstitutionView,
+  KvkkConsentInput,
+  PatientDetail,
+  PatientInput,
+  PatientPage,
   MetaView,
   PatientSource,
   PatientSummary,
@@ -63,4 +68,19 @@ export interface Api {
   searchPatients(q: string): Promise<PatientSummary[]>;
   quickPatient(input: QuickPatient): Promise<PatientSummary>;
   reports(period: ReportPeriod): Promise<ReportSummary>;
+  listPatients(q: PatientListQuery): Promise<PatientPage>;
+  getPatient(id: string): Promise<PatientDetail>;
+  createPatient(input: PatientInput): Promise<PatientDetail>;
+  updatePatient(id: string, input: PatientInput): Promise<PatientDetail>;
+  kvkkConsent(id: string, input: KvkkConsentInput): Promise<PatientDetail>;
+  kvkkSignature(id: string): Promise<{ signature: string | null }>;
+  institutions(): Promise<InstitutionView[]>;
+  saveInstitution(input: { name: string; note?: string | null; active: boolean }, id?: string): Promise<InstitutionView>;
+}
+
+export interface PatientListQuery {
+  q: string;
+  page: number;
+  pageSize?: number;
+  filter: 'hepsi' | 'bugun' | 'kvkk-eksik';
 }

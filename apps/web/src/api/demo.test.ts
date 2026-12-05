@@ -34,3 +34,21 @@ describe('önizleme API kuralları', () => {
     await expect(demoApi.changeStatus(a.id, 'PLANLANDI')).rejects.toThrow();
   });
 });
+
+describe('önizleme hasta kuralları (DENT-6)', () => {
+  it('kimliksiz, çocukta velisiz kayıt reddedilir; asistan kurum göremez', async () => {
+    await demoApi.login('asistan@demo', '');
+    const base = { firstName: 'Deneme', lastName: 'Hasta', phone: '5551112233', source: 'KAPIDAN' as const };
+    await expect(demoApi.createPatient(base)).rejects.toMatchObject({ status: 400 });
+    const kid = await demoApi.createPatient({ ...base, nationalId: '10000000146', birthDate: '2019-01-01' }).catch((e) => e);
+    expect(kid.fields.map((f: { field: string }) => f.field)).toContain('guardianName');
+    await expect(demoApi.institutions()).rejects.toMatchObject({ status: 403 });
+    const p = await demoApi.createPatient({ ...base, nationalId: '10000000146' });
+    expect(p.institution).toBeNull();
+    expect(p.kvkk).toBeNull();
+    const signed = await demoApi.kvkkConsent(p.id, { signature: 'data:image/png;base64,AA==', marketingConsent: false });
+    expect(signed.kvkk?.by).toBe('Selin Koç');
+    const list = await demoApi.listPatients({ q: 'Deneme', page: 1, filter: 'hepsi' });
+    expect(list.items[0]).toMatchObject({ id: p.id, kvkk: true });
+  });
+});

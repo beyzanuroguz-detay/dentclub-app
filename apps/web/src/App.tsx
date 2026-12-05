@@ -1,16 +1,20 @@
-import type { MetaView } from '@dentclub/shared';
+import type { MetaView, PatientSummary } from '@dentclub/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
+import { KvkkDialog } from './components/KvkkDialog';
 import { NewAppointmentDialog } from './components/NewAppointmentDialog';
+import { PatientForm } from './components/PatientForm';
 import { Shell, Soon } from './components/Shell';
 import { clinicDate } from './format';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
+import { PatientCard } from './pages/PatientCard';
+import { Patients } from './pages/Patients';
 import { useRoute, useSession } from './session';
 import { Backdrop, useTheme } from './theme';
 
-interface Draft { date: string; doctorId?: string; time?: string }
+interface Draft { date: string; doctorId?: string; time?: string; patient?: PatientSummary }
 
 export function App() {
   const { user, ready } = useSession();
@@ -21,6 +25,9 @@ export function App() {
   const [version, setVersion] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [newPatient, setNewPatient] = useState(false);
+  const [askConsent, setAskConsent] = useState<import('@dentclub/shared').PatientDetail | null>(null);
+  const [section, sub] = route.split('/');
 
   useEffect(() => {
     if (user) api.meta().then(setMeta, () => setMeta(null));
@@ -60,7 +67,40 @@ export function App() {
             onNew={() => setDraft({ date })}
           />
         )}
-        {route !== 'pano' && route !== 'takvim' && <Soon item={route} />}
+        {section === 'hastalar' && !sub && <Patients version={version} onNew={() => setNewPatient(true)} />}
+        {section === 'hastalar' && sub && (
+          <PatientCard
+            id={sub}
+            version={version}
+            toneOf={toneOf}
+            onToast={setToast}
+            onAppointment={(patient) => setDraft({ date: clinicDate(), patient })}
+          />
+        )}
+        {!['pano', 'takvim', 'hastalar'].includes(section) && <Soon item={section} />}
+
+        {newPatient && (
+          <PatientForm
+            onClose={() => setNewPatient(false)}
+            onSaved={(p) => {
+              setNewPatient(false);
+              location.hash = `hastalar/${p.id}`;
+              setToast(`${p.firstName} ${p.lastName} kaydedildi.`);
+              if (!p.kvkk) setAskConsent(p);
+            }}
+          />
+        )}
+        {askConsent && (
+          <KvkkDialog
+            patient={askConsent}
+            onClose={() => setAskConsent(null)}
+            onSaved={() => {
+              setAskConsent(null);
+              setVersion((v) => v + 1);
+              setToast('KVKK onayı kaydedildi.');
+            }}
+          />
+        )}
 
         {draft && meta && (
           <NewAppointmentDialog
@@ -71,7 +111,7 @@ export function App() {
               setDraft(null);
               setVersion((v) => v + 1);
               setToast(`${a.patient.name} için randevu kaydedildi.`);
-              if (route === 'takvim') setDate(clinicDate(new Date(a.startsAt)));
+              if (section === 'takvim') setDate(clinicDate(new Date(a.startsAt)));
             }}
           />
         )}

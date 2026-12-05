@@ -10,10 +10,20 @@ import {
   type AppointmentStatus,
   type AppointmentView,
   type DashboardToday,
+  type InstitutionView,
   type MetaView,
+  type PatientDetail,
+  type PatientInput,
+  type PatientListItem,
+  type PatientSource,
   type PatientSummary,
   type ReportSummary,
   type Role,
+  hasPermission,
+  isMinor,
+  isValidTc,
+  PATIENT_LANGUAGES,
+  visitStateOf,
 } from '@dentclub/shared';
 import { addDays, at, clinicDate, minutesOfDay, toMin, weekday } from '../format';
 
@@ -45,19 +55,61 @@ const doctors: MetaView['doctors'] = [
   { id: 'd3', name: 'Dt. Gece', role: 'GECE_HEKIMI', shifts: day(1, 7, '18:00', '00:00') },
 ];
 
-interface DemoPatient extends PatientSummary { source: string }
+/** Örnek hasta kaydı: kartın tüm alanları. */
+type DemoPatient = Omit<PatientDetail, 'institution' | 'kvkk' | 'noShowCount' | 'visitState' | 'appointments'> & {
+  noShowCount: number;
+  institutionId: string | null;
+  kvkk: { at: string; by: string; signature: string } | null;
+};
 const names = [
   'Ayşe Yılmaz', 'Mehmet Kaya', 'Zeynep Çelik', 'Ahmet Şahin', 'Elif Arslan', 'Mustafa Doğan', 'Fatma Kılıç',
   'Emre Aslan', 'Hatice Öztürk', 'Burak Yıldız', 'Merve Aydın', 'Can Polat', 'Derya Kurt', 'Oğuz Erdem',
   'Selin Güneş', 'Deniz Acar', 'Kübra Tekin', 'Serkan Uysal',
 ];
+/** 9 haneden geçerli kontrol haneli örnek TC üretir. */
+function sampleTc(seed: number): string {
+  const d = String(100000000 + seed * 7919).slice(0, 9).split('').map(Number);
+  d[0] = d[0] || 1;
+  const d10 = ((((d[0] + d[2] + d[4] + d[6] + d[8]) * 7 - (d[1] + d[3] + d[5] + d[7])) % 10) + 10) % 10;
+  const d11 = (d.reduce((a, b) => a + b, 0) + d10) % 10;
+  return d.join('') + d10 + d11;
+}
+const institutionsDb: { id: string; name: string; note: string | null; active: boolean }[] = [
+  { id: 'k1', name: 'Örnek Sigorta A.Ş.', note: 'Muayene ücretsiz, tedavide %15 indirim', active: true },
+  { id: 'k2', name: 'Örnek Holding çalışanları', note: '%10 indirim, aile dahil', active: true },
+  { id: 'k3', name: 'Eski anlaşma (bitti)', note: null, active: false },
+];
+const SOURCES: PatientSource[] = ['KAPIDAN', 'TAVSIYE', 'INSTAGRAM', 'TELEFON', 'WHATSAPP', 'WEB', 'KURUM'];
+const SAMPLE_SIGNATURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const patients: DemoPatient[] = names.map((n, i) => {
   const [firstName, lastName] = n.split(' ');
+  const child = i === 7 || i === 15;
+  const foreign = i === 12;
   return {
-    id: `h${i}`, firstName, lastName, phone: `53${String(21000000 + i * 137731).padStart(8, '0')}`,
-    nationalId: null, noShowCount: i === 5 ? 2 : 0, source: 'KAPIDAN',
+    id: `h${i}`, firstName, lastName,
+    phone: `53${String(21000000 + i * 137731).padStart(8, '0')}`,
+    nationalId: foreign ? null : sampleTc(i + 1),
+    passportNo: foreign ? 'U12345678' : null,
+    nationality: foreign ? 'Almanya' : null,
+    preferredLanguage: foreign ? 'de' : 'tr',
+    birthDate: child ? `201${i % 10}-0${(i % 9) + 1}-1${i % 10}` : `19${60 + ((i * 7) % 38)}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`,
+    email: i % 3 === 0 ? `${firstName.toLocaleLowerCase('en').replace(/[^a-z]/g, '')}@ornek.com` : null,
+    address: i % 2 === 0 ? 'Örnek Mah. Örnek Sk. No:1, İstanbul' : null,
+    billingTitle: null, billingTaxNo: null, billingAddress: null,
+    guardianName: child ? `${['Ali', 'Leyla'][i % 2]} ${lastName}` : null,
+    guardianPhone: child ? '5320000000' : null,
+    institutionId: i % 6 === 1 ? 'k1' : i === 9 ? 'k2' : null,
+    source: i % 6 === 1 ? 'KURUM' : SOURCES[i % SOURCES.length],
+    referredBy: SOURCES[i % SOURCES.length] === 'TAVSIYE' ? 'Ayşe Yılmaz' : null,
+    note: i === 3 ? 'Penisilin alerjisi beyan etti, anamnezde işaretlenecek.' : i === 10 ? 'Diş hekimi korkusu var, sakin anlatım tercih ediyor.' : null,
+    kvkk: i % 5 === 4 ? null : { at: new Date(Date.now() - (i + 3) * 86400_000).toISOString(), by: 'Selin Koç', signature: SAMPLE_SIGNATURE },
+    marketingConsent: i % 3 !== 2,
+    noShowCount: i === 5 ? 2 : 0,
+    createdAt: new Date(Date.now() - (i + 30) * 86400_000).toISOString(),
   };
 });
+const summary = (p: DemoPatient): PatientSummary => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, nationalId: p.nationalId, noShowCount: p.noShowCount });
 
 interface Row { id: string; patientId: string; doctorId: string; unitId: string | null; procedureId: string | null; startsAt: string; endsAt: string; status: AppointmentStatus; isEmergency: boolean; note: string | null }
 let rows: Row[] = [];
@@ -118,6 +170,82 @@ function view(r: Row): AppointmentView {
 }
 
 let session: SessionUser | null = null;
+
+function blankPatient(p: Partial<DemoPatient> & Pick<DemoPatient, 'firstName' | 'lastName' | 'phone' | 'source'>): DemoPatient {
+  return {
+    id: uid(), nationalId: null, passportNo: null, nationality: null, preferredLanguage: 'tr', birthDate: null, email: null,
+    address: null, billingTitle: null, billingTaxNo: null, billingAddress: null, guardianName: null, guardianPhone: null,
+    institutionId: null, referredBy: null, note: null, kvkk: null, marketingConsent: false, noShowCount: 0,
+    createdAt: new Date().toISOString(), ...p,
+  };
+}
+
+const digitsPhone = (v: string | null | undefined) => (v ? v.replace(/\D/g, '').replace(/^90/, '').replace(/^0/, '') : null);
+const clean = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
+
+/** Gerçek API'deki patientSchema kurallarının aynısı. */
+function validatePatient(input: PatientInput): { value: Omit<DemoPatient, 'id' | 'kvkk' | 'marketingConsent' | 'noShowCount' | 'createdAt'>; fields: { field: string; message: string }[] } {
+  const f: { field: string; message: string }[] = [];
+  const v = {
+    firstName: input.firstName.trim(), lastName: input.lastName.trim(),
+    nationalId: clean(input.nationalId), passportNo: clean(input.passportNo), nationality: clean(input.nationality),
+    preferredLanguage: input.preferredLanguage || 'tr', birthDate: clean(input.birthDate), phone: digitsPhone(input.phone) ?? '',
+    email: clean(input.email), address: clean(input.address), billingTitle: clean(input.billingTitle),
+    billingTaxNo: clean(input.billingTaxNo), billingAddress: clean(input.billingAddress), guardianName: clean(input.guardianName),
+    guardianPhone: digitsPhone(input.guardianPhone), institutionId: input.institutionId || null, source: input.source,
+    referredBy: clean(input.referredBy), note: clean(input.note),
+  };
+  if (!v.firstName) f.push({ field: 'firstName', message: 'Ad gerekli' });
+  if (!v.lastName) f.push({ field: 'lastName', message: 'Soyad gerekli' });
+  if (v.phone.length !== 10) f.push({ field: 'phone', message: 'Telefon 10 haneli olmalı (5XX XXX XX XX)' });
+  if (v.nationalId && !isValidTc(v.nationalId)) f.push({ field: 'nationalId', message: 'TC kimlik no geçersiz' });
+  if (!v.nationalId && !v.passportNo) f.push({ field: 'nationalId', message: 'TC kimlik no ya da (yabancı hastada) pasaport no gerekli' });
+  if (v.passportNo && !v.nationality) f.push({ field: 'nationality', message: 'Yabancı hastada uyruk gerekli' });
+  if (!(v.preferredLanguage in PATIENT_LANGUAGES)) f.push({ field: 'preferredLanguage', message: 'Dil seçimi geçersiz' });
+  if (v.birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(v.birthDate) || new Date(v.birthDate) > new Date())) f.push({ field: 'birthDate', message: 'Doğum tarihi geçersiz' });
+  if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) f.push({ field: 'email', message: 'E-posta geçersiz' });
+  if (v.billingTaxNo && !/^\d{10,11}$/.test(v.billingTaxNo)) f.push({ field: 'billingTaxNo', message: 'Vergi/TC no 10 ya da 11 haneli olmalı' });
+  if (v.guardianPhone && v.guardianPhone.length !== 10) f.push({ field: 'guardianPhone', message: 'Veli telefonu 10 haneli olmalı' });
+  if (!v.source) f.push({ field: 'source', message: 'Hastanın kliniği nereden duyduğu seçilmeli' });
+  if (isMinor(v.birthDate)) {
+    if (!v.guardianName) f.push({ field: 'guardianName', message: '18 yaş altı hastada veli adı gerekli' });
+    if (!v.guardianPhone) f.push({ field: 'guardianPhone', message: '18 yaş altı hastada veli telefonu gerekli' });
+  }
+  return { value: v, fields: f };
+}
+
+const canInst = () => !!session && hasPermission(session.role, 'kurum:oku');
+
+function todayStates(patientId: string) {
+  const today = clinicDate();
+  ensureDay(today);
+  return rows.filter((r) => r.patientId === patientId && clinicDate(new Date(r.startsAt)) === today).map((r) => r.status);
+}
+
+function detailOf(p: DemoPatient): PatientDetail {
+  for (let i = -21; i <= 7; i++) ensureDay(addDays(clinicDate(), i));
+  const inst = institutionsDb.find((k) => k.id === p.institutionId);
+  const { institutionId: _i, kvkk, ...rest } = p;
+  return {
+    ...rest,
+    institution: canInst() && inst ? { id: inst.id, name: inst.name } : null,
+    kvkk: kvkk ? { at: kvkk.at, by: kvkk.by, hasSignature: true } : null,
+    visitState: visitStateOf(todayStates(p.id)),
+    appointments: rows.filter((r) => r.patientId === p.id).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 50).map(view),
+  };
+}
+
+function findPatient(id: string) {
+  const p = patients.find((x) => x.id === id);
+  if (!p) throw new ApiError(404, 'Hasta bulunamadı.');
+  return p;
+}
+
+function assertUniqueId(v: { nationalId: string | null; passportNo: string | null }, exceptId?: string) {
+  const dupe = patients.find((p) => p.id !== exceptId && ((v.nationalId && p.nationalId === v.nationalId) || (v.passportNo && p.passportNo === v.passportNo)));
+  if (dupe) throw new ApiError(409, 'Bu kimlik numarasıyla kayıtlı bir hasta var.', [], summary(dupe));
+}
+
 
 export const demoApi: Api = {
   async login(email) {
@@ -206,7 +334,8 @@ export const demoApi: Api = {
           ? p.phone.includes(digits)
           : t.split(/\s+/).every((w) => `${p.firstName} ${p.lastName}`.toLocaleLowerCase('tr').includes(w)),
       )
-      .slice(0, 10);
+      .slice(0, 10)
+      .map(summary);
   },
   async quickPatient(input) {
     await sleep();
@@ -221,10 +350,10 @@ export const demoApi: Api = {
     const dupe = patients.find(
       (p) => (input.nationalId && p.nationalId === input.nationalId) || (p.phone === ph && p.lastName.toLocaleLowerCase('tr') === input.lastName.trim().toLocaleLowerCase('tr')),
     );
-    if (dupe) throw new ApiError(409, 'Bu hasta zaten kayıtlı.', [], dupe);
-    const p: DemoPatient = { id: uid(), firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: ph, nationalId: input.nationalId || null, noShowCount: 0, source: input.source };
+    if (dupe) throw new ApiError(409, 'Bu hasta zaten kayıtlı.', [], summary(dupe));
+    const p = blankPatient({ firstName: input.firstName.trim(), lastName: input.lastName.trim(), phone: ph, nationalId: input.nationalId || null, source: input.source, referredBy: input.referredBy || null });
     patients.push(p);
-    return p;
+    return summary(p);
   },
   async reports(period) {
     await sleep(120);
@@ -260,5 +389,92 @@ export const demoApi: Api = {
         return { id: d.id, name: d.name, appointments: mine.length, occupancy: shiftMin ? Math.min(100, Math.round((booked / shiftMin) * 100)) : null };
       }).sort((a, b) => b.appointments - a.appointments),
     };
+  },
+
+  async listPatients({ q, page, pageSize = 20, filter }) {
+    await sleep(100);
+    const t = q.trim().toLocaleLowerCase('tr');
+    const today = clinicDate();
+    ensureDay(today);
+    for (let i = -21; i <= 7; i++) ensureDay(addDays(today, i));
+    const nowIso = new Date().toISOString();
+    let list = patients.filter((p) => {
+      if (t.length >= 2) {
+        const digits = t.replace(/\D/g, '');
+        const hit = digits.length >= 3 && /^[\d\s+()-]+$/.test(t)
+          ? p.phone.includes(digits) || (p.nationalId ?? '').startsWith(digits)
+          : t.split(/\s+/).every((w) => `${p.firstName} ${p.lastName} ${p.passportNo ?? ''}`.toLocaleLowerCase('tr').includes(w));
+        if (!hit) return false;
+      }
+      if (filter === 'kvkk-eksik' && p.kvkk) return false;
+      if (filter === 'bugun' && !rows.some((r) => r.patientId === p.id && r.status !== 'IPTAL' && clinicDate(new Date(r.startsAt)) === today)) return false;
+      return true;
+    });
+    list = list.sort((a, b) => a.lastName.localeCompare(b.lastName, 'tr') || a.firstName.localeCompare(b.firstName, 'tr'));
+    const items: PatientListItem[] = list.slice((page - 1) * pageSize, page * pageSize).map((p) => {
+      const mine = rows.filter((r) => r.patientId === p.id);
+      const done = mine.filter((r) => r.status === 'TAMAMLANDI').map((r) => r.startsAt).sort();
+      const next = mine.filter((r) => (r.status === 'PLANLANDI' || r.status === 'ONAYLANDI') && r.startsAt > nowIso).map((r) => r.startsAt).sort();
+      return {
+        ...summary(p), birthDate: p.birthDate, kvkk: !!p.kvkk,
+        lastVisit: done.at(-1) ?? null, nextVisit: next[0] ?? null, visitState: visitStateOf(todayStates(p.id)),
+      };
+    });
+    return { items, total: list.length, page, pageSize };
+  },
+  async getPatient(id) {
+    await sleep(100);
+    return detailOf(findPatient(id));
+  },
+  async createPatient(input) {
+    await sleep();
+    const { value, fields } = validatePatient(input);
+    if (fields.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', fields);
+    if (value.institutionId && !canInst()) throw new ApiError(403, 'Kurum bilgisini yalnız yönetici girebilir.');
+    assertUniqueId(value);
+    const p = blankPatient(value);
+    patients.push(p);
+    return detailOf(p);
+  },
+  async updatePatient(id, input) {
+    await sleep();
+    const p = findPatient(id);
+    const { value, fields } = validatePatient(input);
+    if (fields.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', fields);
+    if (value.institutionId && !canInst()) throw new ApiError(403, 'Kurum bilgisini yalnız yönetici girebilir.');
+    assertUniqueId(value, id);
+    Object.assign(p, value, canInst() ? {} : { institutionId: p.institutionId });
+    return detailOf(p);
+  },
+  async kvkkConsent(id, input) {
+    await sleep();
+    const p = findPatient(id);
+    if (!/^data:image\/png;base64,/.test(input.signature)) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'signature', message: 'İmza gerekli' }]);
+    p.kvkk = { at: new Date().toISOString(), by: session?.fullName ?? '—', signature: input.signature };
+    p.marketingConsent = input.marketingConsent;
+    return detailOf(p);
+  },
+  async kvkkSignature(id) {
+    await sleep(60);
+    return { signature: findPatient(id).kvkk?.signature ?? null };
+  },
+  async institutions() {
+    await sleep(80);
+    if (!canInst()) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+    return institutionsDb
+      .map((k): InstitutionView => ({ ...k, patientCount: patients.filter((p) => p.institutionId === k.id).length }))
+      .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveInstitution(input, id) {
+    await sleep();
+    if (!canInst()) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Kurum adı gerekli' }]);
+    if (institutionsDb.some((k) => k.id !== id && k.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) throw new ApiError(409, 'Bu adla bir kurum zaten var.');
+    let k = institutionsDb.find((x) => x.id === id);
+    if (id && !k) throw new ApiError(404, 'Kurum bulunamadı.');
+    if (k) Object.assign(k, { name, note: input.note?.trim() || null, active: input.active });
+    else institutionsDb.push((k = { id: uid(), name, note: input.note?.trim() || null, active: input.active }));
+    return { ...k, patientCount: patients.filter((p) => p.institutionId === k!.id).length };
   },
 };

@@ -13,7 +13,7 @@ import { at, phone, weekday } from '../format';
 
 interface Props {
   meta: MetaView;
-  initial: { date: string; doctorId?: string; time?: string };
+  initial: { date: string; doctorId?: string; time?: string; patient?: PatientSummary };
   onClose(): void;
   onCreated(a: AppointmentView): void;
 }
@@ -21,7 +21,7 @@ interface Props {
 const emptyPatient: QuickPatient = { firstName: '', lastName: '', phone: '', nationalId: '', source: '' as PatientSource, referredBy: '' };
 
 export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Props) {
-  const [patient, setPatient] = useState<PatientSummary | null>(null);
+  const [patient, setPatient] = useState<PatientSummary | null>(initial.patient ?? null);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<PatientSummary[]>([]);
   const [creating, setCreating] = useState(false);

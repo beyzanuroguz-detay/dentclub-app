@@ -1,0 +1,73 @@
+/* DENT-6 · Hastalar, hasta kartı, kayıt formu, KVKK */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.block { display: block; }
+.num { font-variant-numeric: tabular-nums; }
+
+.list-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.field.search { position: relative; flex: 1 1 320px; max-width: 520px; }
+.field.search svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
+.field.search input { padding-left: 42px; border-radius: 999px; }
+
+.patient-table { min-width: 860px; }
+.patient-table tr.clickable { cursor: pointer; }
+.patient-table .who { color: inherit; text-decoration: none; margin-right: 8px; }
+.patient-table .who strong { margin: 0; }
+.patient-table td.num { white-space: nowrap; }
+.patient-av { --doc: color-mix(in srgb, var(--accent) 26%, transparent); --doc-ink: var(--ink); font-family: var(--serif); font-size: 13px; }
+.patient-av.xl { width: 72px; height: 72px; font-size: 26px; }
+.empty { text-align: center; padding: 32px 0 12px; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; }
+
+.btn.back { justify-self: start; }
+.pc-head { grid-template-columns: auto 1fr auto; align-items: center; gap: 20px; }
+.pc-head:hover, .pc-note:hover { transform: none; }
+.pc-title { display: grid; gap: 10px; }
+.pc-title h1 { font-size: 40px; }
+.pc-actions { justify-content: flex-end; }
+.pc-note { grid-template-columns: auto 1fr; align-items: start; border-color: color-mix(in srgb, var(--wait) 45%, transparent); background: linear-gradient(135deg, color-mix(in srgb, var(--wait) 16%, transparent), var(--card)); }
+.pc-note svg { color: var(--wait); margin-top: 2px; }
+.pc-note p { margin: 4px 0 0; }
+.pc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.pc-label { font-family: Cinzel, serif; font-size: 12px; font-weight: 500; letter-spacing: 0.22em; color: var(--ink-2); text-transform: uppercase; }
+.pc-grid dl { margin: 0; display: grid; gap: 12px; }
+.kv { display: grid; gap: 2px; }
+.kv dt { font-size: 12px; color: var(--ink-2); }
+.kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.sig-img { max-width: 100%; height: 72px; border-radius: 12px; background: var(--field); border: 1px solid var(--line); }
+.pc-sub { font-size: 12px; color: var(--ink-2); font-weight: 500; margin-top: 6px; }
+.pc-appts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pc-appts li { display: grid; grid-template-columns: 130px minmax(160px, 1fr) minmax(120px, 1fr) auto; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 16px; transition: background-color var(--ease); }
+.pc-appts li:hover { background: var(--soft-2); }
+.pc-when { display: grid; }
+
+.dialog.wide { width: min(820px, 100%); }
+.dialog.narrow { width: min(480px, 100%); }
+.check.inline { padding-top: 0; align-items: center; }
+.check.inline input { margin-top: 0; accent-color: var(--accent); }
+.check.optional { padding: 12px 14px; border-radius: 16px; border: 1px dashed var(--line); }
+.alert .btn { margin-left: auto; }
+
+.kvkk-text { max-height: 200px; overflow-y: auto; padding: 16px 18px; border-radius: 18px; background: var(--field); border: 1px solid var(--field-border); font-size: 13.5px; }
+.kvkk-text h3 { margin-bottom: 8px; }
+.kvkk-text p { margin: 0 0 8px; }
+.sig { display: grid; gap: 8px; }
+.sig-pad { width: 100%; height: 160px; border-radius: 18px; background: var(--field); border: 1px dashed color-mix(in srgb, var(--ink) 35%, transparent); touch-action: none; cursor: crosshair; color: var(--ink); }
+
+.inst-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.inst-list li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 16px; transition: background-color var(--ease); }
+.inst-list li:hover { background: var(--soft-2); }
+.inst-list li.off { opacity: 0.6; }
+
+@media (max-width: 860px) {
+  .pc-head { grid-template-columns: auto 1fr; }
+  .pc-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .pc-title h1 { font-size: 30px; }
+  .pc-appts li { grid-template-columns: 1fr auto; }
+  .pc-appts li > :nth-child(3) { grid-column: 1; color: var(--ink-2); }
+  .list-tools .seg { overflow-x: auto; max-width: 100%; }
+  .list-tools .seg button { white-space: nowrap; }
+  .patient-table { min-width: 0; }
+  .patient-table th:nth-child(n+3):not(:nth-child(6)), .patient-table td:nth-child(n+3):not(:nth-child(6)) { display: none; }
+  .patient-table th:nth-child(2), .patient-table td:nth-child(2) { display: none; }
+  .patient-table .badge.tiny { margin-top: 6px; }
+}

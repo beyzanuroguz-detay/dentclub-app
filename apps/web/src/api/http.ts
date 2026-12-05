@@ -74,4 +74,13 @@ export const httpApi: Api = {
   searchPatients: (q) => call(`/patients?q=${encodeURIComponent(q)}`),
   quickPatient: (input) => call('/patients/quick', json('POST', input)),
   reports: (period) => call(`/reports/summary?period=${period}`),
+  listPatients: ({ q, page, pageSize = 20, filter }) =>
+    call(`/patients/list?q=${encodeURIComponent(q)}&page=${page}&pageSize=${pageSize}&filter=${filter}`),
+  getPatient: (id) => call(`/patients/${id}`),
+  createPatient: (input) => call('/patients', json('POST', input)),
+  updatePatient: (id, input) => call(`/patients/${id}`, json('PUT', input)),
+  kvkkConsent: (id, input) => call(`/patients/${id}/kvkk`, json('POST', input)),
+  kvkkSignature: (id) => call(`/patients/${id}/kvkk/signature`),
+  institutions: () => call('/institutions'),
+  saveInstitution: (input, id) => call(id ? `/institutions/${id}` : '/institutions', json(id ? 'PUT' : 'POST', input)),
 };

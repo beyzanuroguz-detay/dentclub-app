@@ -38,3 +38,19 @@ export const fromMin = (min: number) =>
 export const at = (date: string, hhmm: string) => `${date}T${hhmm}:00${OFFSET}`;
 
 export const phone = (p: string) => p.replace(/^(\d{3})(\d{3})(\d{2})(\d{2})$/, '$1 $2 $3 $4');
+
+/** Doğum tarihinden yaş. */
+export function age(birthDate: string | null): number | null {
+  if (!birthDate) return null;
+  const b = new Date(`${birthDate}T12:00:00${OFFSET}`);
+  const t = new Date();
+  let a = t.getFullYear() - b.getFullYear();
+  if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
+  return a;
+}
+
+const shortDayFmt = new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' });
+export const shortDay = (iso: string | Date) => shortDayFmt.format(new Date(iso));
+
+/** TC'yi listede maskeler: 123******01 */
+export const maskTc = (tc: string | null) => (tc ? `${tc.slice(0, 3)}••••••${tc.slice(-2)}` : null);

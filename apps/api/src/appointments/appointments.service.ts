@@ -5,7 +5,7 @@ import {
   type AppointmentView,
   type DashboardToday,
 } from '@dentclub/shared';
-import { and, asc, eq, gt, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { AccessLogService } from '../common/access-log.service';
@@ -85,6 +85,15 @@ export class AppointmentsService {
       unit: r.unitId ? { id: r.unitId, name: r.unitName! } : null,
       procedure: r.procedureId ? { id: r.procedureId, name: r.procedureName! } : null,
     };
+  }
+
+  /** Hasta kartı için randevu geçmişi, yeniden eskiye. */
+  async listForPatient(patientId: string, limit = 50): Promise<AppointmentView[]> {
+    const rows = await this.baseQuery()
+      .where(eq(appointments.patientId, patientId))
+      .orderBy(desc(appointments.startsAt))
+      .limit(limit);
+    return rows.map((r) => this.toView(r));
   }
 
   async listDay(date: string, userId: string): Promise<AppointmentView[]> {

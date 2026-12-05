@@ -102,6 +102,8 @@ export const patients = pgTable(
     phone: text('phone').notNull(),
     email: text('email'),
     address: text('address'),
+    billingTitle: text('billing_title'),
+    billingTaxNo: text('billing_tax_no'),
     billingAddress: text('billing_address'),
     /** Çocuk ya da kısıtlı hastada veli/vasi. */
     guardianName: text('guardian_name'),
@@ -111,6 +113,9 @@ export const patients = pgTable(
     referredBy: text('referred_by'),
     note: text('note'),
     kvkkConsentAt: timestamp('kvkk_consent_at', { withTimezone: true }),
+    kvkkConsentById: uuid('kvkk_consent_by_id').references(() => users.id),
+    /** Aydınlatma metni + açık rıza imzası (PNG data URL). */
+    kvkkSignature: text('kvkk_signature'),
     /** Ticari ileti izni ayrı sorulur (İYS). */
     marketingConsent: boolean('marketing_consent').notNull().default(false),
     createdAt: createdAt(),

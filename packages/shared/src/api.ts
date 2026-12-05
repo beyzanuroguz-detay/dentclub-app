@@ -127,3 +127,120 @@ export interface ReportSummary {
   /** Hekim başına randevu ve vardiya doluluğu (%). */
   doctors: { id: string; name: string; appointments: number; occupancy: number | null }[];
 }
+
+/** Hastanın bugünkü klinik içi durumu (K-01/K-02 statü rozeti). */
+export const PATIENT_VISIT_STATES = ['YOK', 'BEKLENIYOR', 'BEKLIYOR', 'ODADA', 'CIKTI'] as const;
+export type PatientVisitState = (typeof PATIENT_VISIT_STATES)[number];
+export const PATIENT_VISIT_LABELS: Record<PatientVisitState, string> = {
+  YOK: 'Bugün randevusu yok',
+  BEKLENIYOR: 'Bekleniyor',
+  BEKLIYOR: 'Bekliyor',
+  ODADA: 'İşlemde',
+  CIKTI: 'Çıktı',
+};
+
+export interface PatientListItem extends PatientSummary {
+  birthDate: string | null;
+  kvkk: boolean;
+  lastVisit: string | null;
+  nextVisit: string | null;
+  visitState: PatientVisitState;
+}
+
+export interface PatientPage {
+  items: PatientListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Hasta kartı. `institution` yalnız kurum:oku yetkisinde dolar. */
+export interface PatientDetail {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nationalId: string | null;
+  passportNo: string | null;
+  nationality: string | null;
+  preferredLanguage: string;
+  birthDate: string | null;
+  phone: string;
+  email: string | null;
+  address: string | null;
+  billingTitle: string | null;
+  billingTaxNo: string | null;
+  billingAddress: string | null;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  institution: Named | null;
+  source: PatientSource;
+  referredBy: string | null;
+  note: string | null;
+  kvkk: { at: string; by: string | null; hasSignature: boolean } | null;
+  marketingConsent: boolean;
+  noShowCount: number;
+  visitState: PatientVisitState;
+  appointments: AppointmentView[];
+  createdAt: string;
+}
+
+export interface PatientInput {
+  firstName: string;
+  lastName: string;
+  nationalId?: string | null;
+  passportNo?: string | null;
+  nationality?: string | null;
+  preferredLanguage?: string;
+  birthDate?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  billingTitle?: string | null;
+  billingTaxNo?: string | null;
+  billingAddress?: string | null;
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+  institutionId?: string | null;
+  source: PatientSource;
+  referredBy?: string | null;
+  note?: string | null;
+}
+
+export interface KvkkConsentInput {
+  /** İmza çizimi (PNG data URL). */
+  signature: string;
+  marketingConsent: boolean;
+}
+
+export interface InstitutionView extends Named {
+  note: string | null;
+  active: boolean;
+  patientCount: number;
+}
+
+export const PATIENT_LANGUAGES: Record<string, string> = {
+  tr: 'Türkçe',
+  en: 'İngilizce',
+  de: 'Almanca',
+  ru: 'Rusça',
+  ar: 'Arapça',
+  fr: 'Fransızca',
+};
+
+/** 18 yaş altı mı (veli zorunluluğu için). */
+export function isMinor(birthDate: string | null | undefined, today = new Date()): boolean {
+  if (!birthDate) return false;
+  const b = new Date(birthDate + 'T00:00:00');
+  let age = today.getFullYear() - b.getFullYear();
+  const m = today.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < b.getDate())) age--;
+  return age < 18;
+}
+
+export function visitStateOf(statuses: AppointmentStatus[]): PatientVisitState {
+  if (statuses.includes('ODADA')) return 'ODADA';
+  if (statuses.includes('GELDI')) return 'BEKLIYOR';
+  if (statuses.some((s) => s === 'PLANLANDI' || s === 'ONAYLANDI')) return 'BEKLENIYOR';
+  if (statuses.includes('TAMAMLANDI')) return 'CIKTI';
+  return 'YOK';
+}

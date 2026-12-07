@@ -1,0 +1,22 @@
+.rx-sheet { max-width: 760px; }
+.rx-anam { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft, #EFE3DA); }
+.rx-anam p { margin: 2px 0 0; }
+.rx-row { display: grid; grid-template-columns: 28px 2.4fr 64px 80px 1.2fr 28px; gap: 8px; align-items: end; }
+.rx-no { font-weight: 600; padding-bottom: 10px; }
+.rx-conflict ul { margin: 6px 0; padding-left: 18px; }
+.rx-warn { color: var(--warn, #b26a00); }
+@media (max-width: 640px) { .rx-row { grid-template-columns: 24px 1fr 56px 70px 28px; } .rx-row .field:nth-of-type(4) { display: none; } .rx-anam { grid-template-columns: 1fr; } }
+.rx-print { display: none; }
+@media print {
+  body > *:not(.rx-print) { display: none !important; }
+  .rx-print { display: block; color: #000; background: #fff; font: 12pt/1.5 system-ui, sans-serif; padding: 14mm; }
+  .rx-print h1 { font-size: 18pt; margin: 0 0 3mm; }
+  .rx-print table { width: 100%; border-collapse: collapse; }
+  .rx-print td, .rx-print th { border: 1px solid #000; padding: 2mm 3mm; vertical-align: top; }
+  .rx-print small { font-size: 9pt; }
+  .rx-print .rx-lines { height: 110mm; }
+  .rx-print .rx-lines p { margin: 1mm 0; }
+  .rx-print .ind { padding-left: 8mm; }
+  .rx-print .ind span { margin-left: 25mm; }
+  .rx-print .foot { text-align: center; margin-top: 6mm; font-weight: 600; }
+}

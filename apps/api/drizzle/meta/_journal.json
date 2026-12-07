@@ -64,6 +64,13 @@
       "when": 1796647113952,
       "tag": "0008_laboratuvar",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796649356795,
+      "tag": "0009_recete",
+      "breakpoints": true
     }
   ]
 }

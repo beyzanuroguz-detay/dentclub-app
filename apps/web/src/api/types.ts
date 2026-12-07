@@ -57,6 +57,10 @@ import type {
   LabOrderView,
   LabStatusInput,
   LabView,
+  PrescriptionInput,
+  PrescriptionView,
+  RxTemplate,
+  RxTemplateInput,
 } from '@dentclub/shared';
 
 export interface SessionUser {
@@ -175,6 +179,11 @@ export interface Api {
   createLabOrder(input: LabOrderInput): Promise<LabOrderView>;
   updateLabOrder(id: string, input: LabOrderUpdate): Promise<LabOrderView>;
   setLabStatus(id: string, input: LabStatusInput): Promise<LabOrderView>;
+  rxTemplates(all?: boolean): Promise<RxTemplate[]>;
+  saveRxTemplate(input: RxTemplateInput, id?: string): Promise<RxTemplate>;
+  prescriptions(patientId: string): Promise<PrescriptionView[]>;
+  createPrescription(patientId: string, input: PrescriptionInput): Promise<PrescriptionView>;
+  sendPrescriptionSms(id: string): Promise<PrescriptionView>;
 }
 
 export interface PatientListQuery {

@@ -549,3 +549,40 @@ export const labOrderEvents = pgTable(
   },
   (t) => [index('lab_order_events_order_idx').on(t.orderId)],
 );
+
+// ── Reçete (DENT-14) ─────────────────────────────────────────────────────
+
+/** Hazır reçete şablonları (ör. çekim sonrası). Kalemler: RxItem[] */
+export const rxTemplates = pgTable(
+  'rx_templates',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    diagnosis: text('diagnosis').notNull(),
+    items: jsonb('items').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('rx_templates_name_uq').on(t.name)],
+);
+
+/** Yazılan reçete; protokol no = no. Çakışmalar yazıldığı andaki haliyle saklanır. e-Reçete faz 3. */
+export const prescriptions = pgTable(
+  'prescriptions',
+  {
+    id: id(),
+    no: serial('no').notNull(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    diagnosis: text('diagnosis').notNull(),
+    items: jsonb('items').notNull(),
+    conflicts: jsonb('conflicts').notNull().default(sql`'[]'::jsonb`),
+    overrideReason: text('override_reason'),
+    anamnesisVersion: integer('anamnesis_version'),
+    smsAt: timestamp('sms_at', { withTimezone: true }),
+    smsText: text('sms_text'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('prescriptions_patient_idx').on(t.patientId, t.createdAt)],
+);

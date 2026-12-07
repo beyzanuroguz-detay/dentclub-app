@@ -17,6 +17,7 @@ import { SessionsTab } from '../components/Sessions';
 import { ConsentsTab } from '../components/Consents';
 import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
+import { PrescriptionsTab } from '../components/Rx';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
 import { age, hm, phone, shortDay } from '../format';
@@ -30,6 +31,7 @@ const TABS = [
   { id: 'plan', label: 'Tedavi planı' },
   { id: 'onam', label: 'Onamlar' },
   { id: 'seans', label: 'Seanslar' },
+  { id: 'recete', label: 'Reçeteler' },
 ] as const;
 
 interface Props {
@@ -110,7 +112,7 @@ export function PatientCard({ id, version, onAppointment, onToast, initialTab }:
       </header>
 
       <div className="tabs" role="tablist" aria-label="Hasta kartı bölümleri">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.id !== 'recete' || can('recete:yaz')).map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
@@ -119,6 +121,7 @@ export function PatientCard({ id, version, onAppointment, onToast, initialTab }:
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
       {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
+      {tab === 'recete' && <PrescriptionsTab patientId={p.id} onToast={onToast} />}
       {tab === 'seans' && <SessionsTab patientId={p.id} onToast={onToast} onNextAppointment={() => onAppointment(summary)} />}
 
       {tab === 'genel' && (

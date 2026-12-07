@@ -4,6 +4,7 @@ import { PriceList } from '../components/PriceList';
 import { AccessLog } from '../components/AccessLog';
 import { DataImport } from '../components/DataImport';
 import { MessageTemplates } from '../components/MessageTemplates';
+import { RxTemplates } from '../components/Rx';
 import {
   isDoctorRole,
   PERMISSION_LABELS,
@@ -50,6 +51,7 @@ const TABS = [
   { id: 'kullanicilar', label: 'Kullanıcılar' },
   { id: 'fiyat', label: 'Fiyat listesi' },
   { id: 'onam', label: 'Onam şablonları' },
+  { id: 'recete', label: 'Reçete şablonları' },
   { id: 'yetki', label: 'Yetkiler' },
   { id: 'log', label: 'Erişim logu' },
   { id: 'mesaj', label: 'Mesajlar' },
@@ -77,6 +79,8 @@ export function Settings({ toneOf, onChanged }: { toneOf(id: string): number | n
         <PriceList />
       ) : tab === 'onam' ? (
         <ConsentTemplates />
+      ) : tab === 'recete' ? (
+        <RxTemplates />
       ) : tab === 'yetki' ? (
         <PermissionMatrix />
       ) : tab === 'log' ? (

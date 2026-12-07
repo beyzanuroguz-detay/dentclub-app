@@ -37,7 +37,7 @@ export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
     const pw = await hashPassword(process.env.SEED_DOCTOR_PASSWORD ?? 'degistirin-1234');
     const docs = [
       { fullName: 'Dt. Bersu Leylek', email: 'bersu@dentclub.local', role: 'YONETICI' as const, days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' },
-      { fullName: 'Dt. Nazlı Alpdoğan', email: 'nazli@dentclub.local', role: 'HEKIM' as const, days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' },
+      { fullName: 'Dt. Nazlı Alpdoğan', email: 'nazli@dentclub.local', role: 'YONETICI' as const, days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' },
       { fullName: 'Dt. Gece', email: 'gece@dentclub.local', role: 'GECE_HEKIMI' as const, days: [1, 2, 3, 4, 5, 6, 7], from: '18:00', to: '00:00' },
     ];
     for (const d of docs) {

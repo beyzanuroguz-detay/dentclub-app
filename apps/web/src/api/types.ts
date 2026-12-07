@@ -14,6 +14,8 @@ import type {
   ReportPeriod,
   ReportSummary,
   Role,
+  StaffUser,
+  StaffUserInput,
 } from '@dentclub/shared';
 
 export interface SessionUser {
@@ -76,6 +78,10 @@ export interface Api {
   kvkkSignature(id: string): Promise<{ signature: string | null }>;
   institutions(): Promise<InstitutionView[]>;
   saveInstitution(input: { name: string; note?: string | null; active: boolean }, id?: string): Promise<InstitutionView>;
+  users(): Promise<StaffUser[]>;
+  createUser(input: StaffUserInput): Promise<StaffUser>;
+  updateUser(id: string, input: StaffUserInput): Promise<StaffUser>;
+  resetPassword(id: string, password: string): Promise<void>;
 }
 
 export interface PatientListQuery {

@@ -7,10 +7,12 @@ import { PatientsController } from './patients/patients.controller';
 import { PatientsService } from './patients/patients.service';
 import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
+import { UsersController } from './users/users.controller';
+import { UsersService } from './users/users.service';
 
 /** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService],
 })
 export class ClinicModule {}

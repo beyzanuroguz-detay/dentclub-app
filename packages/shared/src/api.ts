@@ -254,3 +254,43 @@ export function isValidTc(tc: string): boolean {
   if ((((odd * 7 - even) % 10) + 10) % 10 !== d[9]) return false;
   return d.slice(0, 10).reduce((a, b) => a + b, 0) % 10 === d[10];
 }
+
+/** Ayarlar > Kullanıcılar (DENT-40). Hasta rolü burada verilmez (hasta girişi DENT-20). */
+export const STAFF_ROLES = ['YONETICI', 'HEKIM', 'GECE_HEKIMI', 'ASISTAN'] as const;
+export type StaffRole = (typeof STAFF_ROLES)[number];
+export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
+  YONETICI: 'Yönetici hekim',
+  HEKIM: 'Hekim',
+  GECE_HEKIMI: 'Gece hekimi',
+  ASISTAN: 'Asistan',
+};
+export const STAFF_ROLE_HINTS: Record<StaffRole, string> = {
+  YONETICI: 'Her şeyi görür: kurumlar, hakediş, ayarlar, kullanıcılar.',
+  HEKIM: 'Hasta, plan, seans; diğer hekimlerin rakamlarını görür. Ayarlara giremez.',
+  GECE_HEKIMI: 'Yalnız kendi vardiyası ve rakamları; indirim yapamaz.',
+  ASISTAN: 'Randevu, hasta kaydı, ödeme alma. Hakediş ve kurumları görmez.',
+};
+export const isDoctorRole = (r: string) => r === 'YONETICI' || r === 'HEKIM' || r === 'GECE_HEKIMI';
+
+export interface StaffUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  role: StaffRole;
+  active: boolean;
+  shifts: ShiftView[];
+  createdAt: string;
+}
+
+export interface StaffUserInput {
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  role: StaffRole;
+  active: boolean;
+  /** Yalnız hekim rollerinde; asistanda boş. */
+  shifts: ShiftView[];
+  /** Yalnız yeni kullanıcıda zorunlu (ilk şifre). */
+  password?: string;
+}

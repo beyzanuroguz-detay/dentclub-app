@@ -82,5 +82,9 @@ export const httpApi: Api = {
   kvkkConsent: (id, input) => call(`/patients/${id}/kvkk`, json('POST', input)),
   kvkkSignature: (id) => call(`/patients/${id}/kvkk/signature`),
   institutions: () => call('/institutions'),
+  users: () => call('/users'),
+  createUser: (input) => call('/users', json('POST', input)),
+  updateUser: (id, { password: _p, ...input }) => call(`/users/${id}`, json('PUT', input)),
+  resetPassword: (id, password) => call(`/users/${id}/password`, json('POST', { password })),
   saveInstitution: (input, id) => call(id ? `/institutions/${id}` : '/institutions', json(id ? 'PUT' : 'POST', input)),
 };

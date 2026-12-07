@@ -10,6 +10,7 @@ import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
 import { PatientCard } from './pages/PatientCard';
+import { Settings } from './pages/Settings';
 import { Patients } from './pages/Patients';
 import { useRoute, useSession } from './session';
 import { Backdrop, useTheme } from './theme';
@@ -17,7 +18,7 @@ import { Backdrop, useTheme } from './theme';
 interface Draft { date: string; doctorId?: string; time?: string; patient?: PatientSummary }
 
 export function App() {
-  const { user, ready } = useSession();
+  const { user, ready, can } = useSession();
   const [theme, setTheme] = useTheme();
   const [route] = useRoute('pano');
   const [meta, setMeta] = useState<MetaView | null>(null);
@@ -29,9 +30,10 @@ export function App() {
   const [askConsent, setAskConsent] = useState<import('@dentclub/shared').PatientDetail | null>(null);
   const [section, sub] = route.split('/');
 
+  const loadMeta = useCallback(() => api.meta().then(setMeta, () => setMeta(null)), []);
   useEffect(() => {
-    if (user) api.meta().then(setMeta, () => setMeta(null));
-  }, [user]);
+    if (user) loadMeta();
+  }, [user, loadMeta]);
 
   useEffect(() => {
     if (!toast) return;
@@ -77,7 +79,8 @@ export function App() {
             onAppointment={(patient) => setDraft({ date: clinicDate(), patient })}
           />
         )}
-        {!['pano', 'takvim', 'hastalar'].includes(section) && <Soon item={section} />}
+        {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
+        {!['pano', 'takvim', 'hastalar', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {newPatient && (
           <PatientForm

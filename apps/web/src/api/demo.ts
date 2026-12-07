@@ -19,6 +19,9 @@ import {
   type PatientSummary,
   type ReportSummary,
   type Role,
+  type StaffUser,
+  type StaffUserInput,
+  isDoctorRole,
   hasPermission,
   isMinor,
   isValidTc,
@@ -31,10 +34,10 @@ const WD = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 import { type Api, ApiError, type NewAppointment, type SessionUser } from './types';
 
 export const DEMO_USERS: { email: string; fullName: string; role: Role; label: string }[] = [
-  { email: 'bersu@demo', fullName: 'Dt. Bersu Leylek', role: 'YONETICI', label: 'Yönetici hekim' },
-  { email: 'nazli@demo', fullName: 'Dt. Nazlı Alpdoğan', role: 'HEKIM', label: 'Hekim' },
-  { email: 'gece@demo', fullName: 'Dt. Gece', role: 'GECE_HEKIMI', label: 'Gece hekimi' },
-  { email: 'asistan@demo', fullName: 'Selin Koç', role: 'ASISTAN', label: 'Asistan' },
+  { email: 'bersu@demo.local', fullName: 'Dt. Bersu Leylek', role: 'YONETICI', label: 'Yönetici hekim' },
+  { email: 'nazli@demo.local', fullName: 'Dt. Nazlı Alpdoğan', role: 'YONETICI', label: 'Yönetici hekim' },
+  { email: 'gece@demo.local', fullName: 'Dt. Gece', role: 'GECE_HEKIMI', label: 'Gece hekimi' },
+  { email: 'asistan@demo.local', fullName: 'Selin Koç', role: 'ASISTAN', label: 'Asistan' },
 ];
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -51,7 +54,7 @@ const day = (from: number, to: number, s: string, e: string) =>
   Array.from({ length: to - from + 1 }, (_, i) => ({ weekday: from + i, startsAt: s, endsAt: e }));
 const doctors: MetaView['doctors'] = [
   { id: 'd1', name: 'Dt. Bersu Leylek', role: 'YONETICI', shifts: day(1, 6, '09:00', '18:00') },
-  { id: 'd2', name: 'Dt. Nazlı Alpdoğan', role: 'HEKIM', shifts: day(1, 6, '09:00', '18:00') },
+  { id: 'd2', name: 'Dt. Nazlı Alpdoğan', role: 'YONETICI', shifts: day(1, 6, '09:00', '18:00') },
   { id: 'd3', name: 'Dt. Gece', role: 'GECE_HEKIMI', shifts: day(1, 7, '18:00', '00:00') },
 ];
 
@@ -214,6 +217,47 @@ function validatePatient(input: PatientInput): { value: Omit<DemoPatient, 'id' |
   return { value: v, fields: f };
 }
 
+
+/** Önizlemede personel listesi: hekimler (vardiyalarıyla) + asistan. */
+const staff: (StaffUser & { password: string })[] = [
+  ...doctors.map((d, i) => ({
+    id: d.id, fullName: d.name, email: DEMO_USERS[i].email, phone: null, role: d.role, active: true,
+    shifts: d.shifts, createdAt: '2026-12-01T09:00:00.000Z', password: 'demo',
+  })),
+  { id: 'a1', fullName: 'Selin Koç', email: 'asistan@demo.local', phone: '5320000001', role: 'ASISTAN', active: true, shifts: [], createdAt: '2026-12-01T09:00:00.000Z', password: 'demo' },
+];
+const pub = ({ password: _p, ...u }: (typeof staff)[number]): StaffUser => ({ ...u, shifts: [...u.shifts] });
+
+function validateUser(input: StaffUserInput, isNew: boolean) {
+  const f: { field: string; message: string }[] = [];
+  const email = input.email.trim().toLowerCase();
+  const ph = digitsPhone(input.phone);
+  if (input.fullName.trim().length < 3) f.push({ field: 'fullName', message: 'Ad soyad gerekli' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) f.push({ field: 'email', message: 'E-posta geçersiz' });
+  if (ph && ph.length !== 10) f.push({ field: 'phone', message: 'Telefon 10 haneli olmalı' });
+  if (!input.role) f.push({ field: 'role', message: 'Rol seçilmeli' });
+  if (isNew && (input.password ?? '').length < 8) f.push({ field: 'password', message: 'Şifre en az 8 karakter olmalı' });
+  const m = (t: string) => (t === '00:00' ? 1440 : toMin(t));
+  const sh = [...input.shifts].sort((a, b) => a.weekday - b.weekday || m(a.startsAt) - m(b.startsAt));
+  if (sh.some((s) => m(s.endsAt) <= m(s.startsAt))) f.push({ field: 'shifts', message: 'Vardiya bitişi başlangıçtan sonra olmalı' });
+  if (sh.some((s, i) => i > 0 && s.weekday === sh[i - 1].weekday && m(s.startsAt) < m(sh[i - 1].endsAt))) f.push({ field: 'shifts', message: 'Aynı gün içinde vardiyalar çakışıyor' });
+  if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+  return { email, phone: ph };
+}
+
+function syncDoctor(u: StaffUser) {
+  const i = doctors.findIndex((d) => d.id === u.id);
+  if (isDoctorRole(u.role) && u.active && u.shifts.length) {
+    const d = { id: u.id, name: u.fullName, role: u.role as 'YONETICI' | 'HEKIM' | 'GECE_HEKIMI', shifts: u.shifts };
+    if (i >= 0) doctors[i] = d;
+    else doctors.push(d);
+  } else if (i >= 0) doctors.splice(i, 1);
+}
+
+const assertAdmin = () => {
+  if (!session || !hasPermission(session.role, 'ayar:yonet')) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+};
+
 const canInst = () => !!session && hasPermission(session.role, 'kurum:oku');
 
 function todayStates(patientId: string) {
@@ -252,8 +296,10 @@ export const demoApi: Api = {
     await sleep();
     const u = DEMO_USERS.find((x) => x.email === email.trim().toLowerCase());
     if (!u) throw new ApiError(401, 'E-posta ya da şifre hatalı.');
-    const doc = doctors.find((d) => d.name === u.fullName);
-    session = { id: doc?.id ?? u.email, fullName: u.fullName, role: u.role, permissions: ROLE_PERMISSIONS[u.role] };
+    const st = staff.find((x) => x.email === u.email);
+    if (st && !st.active) throw new ApiError(401, 'Hesabınız pasif. Yöneticiyle görüşün.');
+    const role = (st?.role ?? u.role) as Role;
+    session = { id: st?.id ?? u.email, fullName: st?.fullName ?? u.fullName, role, permissions: ROLE_PERMISSIONS[role] };
     return session;
   },
   async restore() {
@@ -476,5 +522,44 @@ export const demoApi: Api = {
     if (k) Object.assign(k, { name, note: input.note?.trim() || null, active: input.active });
     else institutionsDb.push((k = { id: uid(), name, note: input.note?.trim() || null, active: input.active }));
     return { ...k, patientCount: patients.filter((p) => p.institutionId === k!.id).length };
+  },
+async users() {
+    await sleep(80);
+    assertAdmin();
+    const order = ['YONETICI', 'HEKIM', 'GECE_HEKIMI', 'ASISTAN'];
+    return staff.map(pub).sort((a, b) => Number(b.active) - Number(a.active) || order.indexOf(a.role) - order.indexOf(b.role) || a.fullName.localeCompare(b.fullName, 'tr'));
+  },
+  async createUser(input) {
+    await sleep();
+    assertAdmin();
+    const { email, phone } = validateUser(input, true);
+    if (staff.some((u) => u.email === email)) throw new ApiError(409, 'Bu e-posta ile kayıtlı bir kullanıcı var.');
+    const u = { id: uid(), fullName: input.fullName.trim(), email, phone, role: input.role, active: input.active, shifts: isDoctorRole(input.role) ? input.shifts : [], createdAt: new Date().toISOString(), password: input.password! };
+    staff.push(u);
+    syncDoctor(u);
+    return pub(u);
+  },
+  async updateUser(id, input) {
+    await sleep();
+    assertAdmin();
+    const u = staff.find((x) => x.id === id);
+    if (!u) throw new ApiError(404, 'Kullanıcı bulunamadı.');
+    const { email, phone } = validateUser(input, false);
+    if (id === session!.id && (!input.active || input.role !== 'YONETICI')) throw new ApiError(400, 'Kendi hesabınızı pasifleştiremez ya da yöneticilikten çıkaramazsınız.');
+    if (u.role === 'YONETICI' && u.active && (input.role !== 'YONETICI' || !input.active) && !staff.some((x) => x.id !== id && x.role === 'YONETICI' && x.active)) {
+      throw new ApiError(400, 'Klinikte en az bir aktif yönetici kalmalı.');
+    }
+    if (staff.some((x) => x.id !== id && x.email === email)) throw new ApiError(409, 'Bu e-posta ile kayıtlı bir kullanıcı var.');
+    Object.assign(u, { fullName: input.fullName.trim(), email, phone, role: input.role, active: input.active, shifts: isDoctorRole(input.role) ? input.shifts : [] });
+    syncDoctor(u);
+    return pub(u);
+  },
+  async resetPassword(id, password) {
+    await sleep();
+    assertAdmin();
+    const u = staff.find((x) => x.id === id);
+    if (!u) throw new ApiError(404, 'Kullanıcı bulunamadı.');
+    if (password.length < 8) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'password', message: 'Şifre en az 8 karakter olmalı' }]);
+    u.password = password;
   },
 };

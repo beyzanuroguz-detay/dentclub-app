@@ -46,7 +46,7 @@ const NAV: NavItem[] = [
   { route: 'odemeler', label: 'Ödemeler', short: 'Ödemeler', icon: Wallet, perm: 'odeme:oku', soon: 'DENT-16' },
   { route: 'stok', label: 'Stok', short: 'Stok', icon: Package, perm: 'stok:yaz', soon: 'DENT-18' },
   { route: 'raporlar', label: 'Raporlar', short: 'Raporlar', icon: ChartColumn, perm: 'rapor:oku', soon: 'DENT-19' },
-  { route: 'ayarlar', label: 'Ayarlar', short: 'Ayarlar', icon: SlidersHorizontal, perm: 'ayar:yonet', soon: 'DENT-12' },
+  { route: 'ayarlar', label: 'Ayarlar', short: 'Ayarlar', icon: SlidersHorizontal, perm: 'ayar:yonet' },
 ];
 
 /** Mobil alt menüde gösterilecek bölümler (en fazla 5). */

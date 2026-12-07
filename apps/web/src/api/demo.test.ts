@@ -37,7 +37,7 @@ describe('önizleme API kuralları', () => {
 
 describe('önizleme hasta kuralları (DENT-6)', () => {
   it('kimliksiz, çocukta velisiz kayıt reddedilir; asistan kurum göremez', async () => {
-    await demoApi.login('asistan@demo', '');
+    await demoApi.login('asistan@demo.local', '');
     const base = { firstName: 'Deneme', lastName: 'Hasta', phone: '5551112233', source: 'KAPIDAN' as const };
     await expect(demoApi.createPatient(base)).rejects.toMatchObject({ status: 400 });
     const kid = await demoApi.createPatient({ ...base, nationalId: '10000000146', birthDate: '2019-01-01' }).catch((e) => e);
@@ -50,5 +50,21 @@ describe('önizleme hasta kuralları (DENT-6)', () => {
     expect(signed.kvkk?.by).toBe('Selin Koç');
     const list = await demoApi.listPatients({ q: 'Deneme', page: 1, filter: 'hepsi' });
     expect(list.items[0]).toMatchObject({ id: p.id, kvkk: true });
+  });
+});
+
+describe('önizleme kullanıcı yönetimi (DENT-40)', () => {
+  it('Nazlı yönetici; asistan kullanıcıları göremez; son yönetici korunur', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    await expect(demoApi.users()).rejects.toMatchObject({ status: 403 });
+    const nazli = await demoApi.login('nazli@demo.local', '');
+    expect(nazli.role).toBe('YONETICI');
+    const list = await demoApi.users();
+    const bersu = list.find((u) => u.email === 'bersu@demo.local')!;
+    await expect(demoApi.updateUser(nazli.id, { ...list.find((u) => u.id === nazli.id)!, role: 'HEKIM' })).rejects.toMatchObject({ status: 400 });
+    const u = await demoApi.createUser({ fullName: 'Dt. Deneme', email: 'deneme@dentclub.local', role: 'HEKIM', active: true, shifts: [{ weekday: 2, startsAt: '10:00', endsAt: '14:00' }], password: 'Ilk-sifre-1' });
+    expect((await demoApi.meta()).doctors.some((d) => d.id === u.id)).toBe(true);
+    await demoApi.updateUser(bersu.id, { ...bersu, role: 'HEKIM' });
+    expect((await demoApi.users()).find((x) => x.id === bersu.id)!.role).toBe('HEKIM');
   });
 });

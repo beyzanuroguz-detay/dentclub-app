@@ -9,6 +9,7 @@ import { CalendarDays, Filter, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { AlertChip } from '../components/Anamnesis';
+import { PatientDrawer } from '../components/PatientDrawer';
 import { Avatar } from '../components/Avatar';
 import { Reports } from '../components/Reports';
 import { Ring } from '../components/Ring';
@@ -43,6 +44,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
   const [list, setList] = useState<AppointmentView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [peek, setPeek] = useState<AppointmentView | null>(null);
   const [doctor, setDoctor] = useState('');
 
   const load = useCallback(() => {
@@ -158,10 +160,17 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
                 </thead>
                 <tbody>
                   {rows.map((a) => (
-                    <tr key={a.id}>
+                    <tr
+                      key={a.id}
+                      className="clickable"
+                      tabIndex={0}
+                      aria-label={`${a.patient.name} hasta özetini aç`}
+                      onClick={(e) => !(e.target as HTMLElement).closest('button') && setPeek(a)}
+                      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setPeek(a)}
+                    >
                       <td className="time">{hm(a.startsAt)}</td>
                       <td>
-                        <a className="plain-link" href={`#hastalar/${a.patient.id}`}><strong>{a.patient.name}</strong></a>
+                        <strong>{a.patient.name}</strong>
                         <AlertChip alerts={a.patient.alerts} />
                         {a.isEmergency && <span className="badge tiny warn">Acil</span>}
                         {a.patient.noShowCount >= 2 && <span className="badge tiny warn">{a.patient.noShowCount} kez gelmedi</span>}
@@ -186,6 +195,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
         </article>
 
       </div>
+      {peek && <PatientDrawer patientId={peek.patient.id} appointment={peek} onClose={() => setPeek(null)} />}
     </section>
   );
 }

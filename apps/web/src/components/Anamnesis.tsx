@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import {
   ANAMNESIS_ALLERGIES,
   ANAMNESIS_DISEASES,
@@ -177,25 +178,27 @@ function Row({ k, v, hot }: { k: string; v: string; hot?: boolean }) {
 
 function VersionDialog({ v, onClose }: { v: AnamnesisVersion; onClose(): void }) {
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="vd-title">
-        <header>
-          <h2 id="vd-title">Anamnez · sürüm {v.version}</h2>
-          <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        <p className="muted" style={{ margin: 0 }}>{shortDay(v.at)} {hm(v.at)} · {v.by}. Eski sürümler değiştirilemez.</p>
-        <dl className="an-grid">
-          <Row k="Hastalıklar" v={[yes(v.data.diseases, ANAMNESIS_DISEASES), v.data.diseasesOther].filter(Boolean).join(', ')} />
-          <Row k="Düzenli ilaçlar" v={[v.data.medications, yes(v.data.medFlags, ANAMNESIS_MED_FLAGS)].filter(Boolean).join(' · ')} />
-          <Row k="Alerjiler" v={[yes(v.data.allergies, ANAMNESIS_ALLERGIES), v.data.allergiesOther].filter(Boolean).join(', ')} />
-          <Row k="Bulaşıcı hastalık" v={yes(v.data.infections, ANAMNESIS_INFECTIONS)} />
-          <Row k="Gebelik" v={v.data.pregnancy === 'YOK' ? '' : PREGNANCY_STATES[v.data.pregnancy]} />
-          <Row k="Ameliyat / tedavi geçmişi" v={v.data.surgeries} />
-          <Row k="Sigara / alkol" v={`${HABIT_LEVELS[v.data.smoking]} / ${HABIT_LEVELS[v.data.alcohol]}`} />
-        </dl>
-        <p><strong>Kritik uyarılar:</strong> {v.critical.length ? v.critical.join(' · ') : 'Yok'}</p>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="vd-title">
+          <header>
+            <h2 id="vd-title">Anamnez · sürüm {v.version}</h2>
+            <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          <p className="muted" style={{ margin: 0 }}>{shortDay(v.at)} {hm(v.at)} · {v.by}. Eski sürümler değiştirilemez.</p>
+          <dl className="an-grid">
+            <Row k="Hastalıklar" v={[yes(v.data.diseases, ANAMNESIS_DISEASES), v.data.diseasesOther].filter(Boolean).join(', ')} />
+            <Row k="Düzenli ilaçlar" v={[v.data.medications, yes(v.data.medFlags, ANAMNESIS_MED_FLAGS)].filter(Boolean).join(' · ')} />
+            <Row k="Alerjiler" v={[yes(v.data.allergies, ANAMNESIS_ALLERGIES), v.data.allergiesOther].filter(Boolean).join(', ')} />
+            <Row k="Bulaşıcı hastalık" v={yes(v.data.infections, ANAMNESIS_INFECTIONS)} />
+            <Row k="Gebelik" v={v.data.pregnancy === 'YOK' ? '' : PREGNANCY_STATES[v.data.pregnancy]} />
+            <Row k="Ameliyat / tedavi geçmişi" v={v.data.surgeries} />
+            <Row k="Sigara / alkol" v={`${HABIT_LEVELS[v.data.smoking]} / ${HABIT_LEVELS[v.data.alcohol]}`} />
+          </dl>
+          <p><strong>Kritik uyarılar:</strong> {v.critical.length ? v.critical.join(' · ') : 'Yok'}</p>
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
@@ -247,69 +250,71 @@ function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: st
   }
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog wide anamnesis-form" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="af-title">
-        <header>
-          <h2 id="af-title">Anamnez</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        <p className="muted" style={{ margin: 0 }}>Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.</p>
-        {error && <div className="alert" role="alert">{error}</div>}
+    <Portal>
+      <div className="dialog-back sheet" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog sheet-panel anamnesis-form" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="af-title">
+          <header>
+            <h2 id="af-title">Anamnez</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          <p className="muted" style={{ margin: 0 }}>Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.</p>
+          {error && <div className="alert" role="alert">{error}</div>}
 
-        <Section title="Hastalıklar">
-          <Chips map={ANAMNESIS_DISEASES} value={d.diseases} onChange={(v) => set('diseases', v)} />
-          <Text id="af-do" label="Diğer hastalıklar" value={d.diseasesOther} onChange={(v) => set('diseasesOther', v)} />
-        </Section>
-        <Section title="Düzenli kullandığı ilaçlar">
-          <Text id="af-med" label="İlaç adları ve dozları" value={d.medications} onChange={(v) => set('medications', v)} area />
-          <Chips map={ANAMNESIS_MED_FLAGS} value={d.medFlags} onChange={(v) => set('medFlags', v)} hot />
-        </Section>
-        <Section title="Alerjiler">
-          <Chips map={ANAMNESIS_ALLERGIES} value={d.allergies} onChange={(v) => set('allergies', v)} hot />
-          <Text id="af-ao" label="Diğer alerjiler" value={d.allergiesOther} onChange={(v) => set('allergiesOther', v)} />
-        </Section>
-        <Section title="Bulaşıcı hastalık">
-          <Chips map={ANAMNESIS_INFECTIONS} value={d.infections} onChange={(v) => set('infections', v)} hot />
-        </Section>
-        <Section title="Gebelik">
-          <div className="row">
-            <Seg map={PREGNANCY_STATES} value={d.pregnancy} onChange={(v) => set('pregnancy', v)} label="Gebelik" />
-            {d.pregnancy === 'GEBE' && (
-              <input className="mini" type="number" min={1} max={42} aria-label="Gebelik haftası" placeholder="Hafta" value={d.pregnancyWeek ?? ''} onChange={(e) => set('pregnancyWeek', e.target.value ? Number(e.target.value) : null)} />
-            )}
-          </div>
-        </Section>
-        <Section title="Ameliyat / tedavi geçmişi">
-          <Text id="af-sur" label="Geçirdiği ameliyatlar, hastane yatışları" value={d.surgeries} onChange={(v) => set('surgeries', v)} area />
-        </Section>
-        <Section title="Alışkanlıklar">
-          <div className="row">
-            <span className="muted habit">Sigara</span>
-            <Seg map={HABIT_LEVELS} value={d.smoking} onChange={(v) => set('smoking', v)} label="Sigara" />
-            {d.smoking !== 'YOK' && (
-              <input className="mini" type="number" min={0} max={100} aria-label="Günde kaç adet" placeholder="Adet/gün" value={d.cigarettesPerDay ?? ''} onChange={(e) => set('cigarettesPerDay', e.target.value ? Number(e.target.value) : null)} />
-            )}
-          </div>
-          <div className="row">
-            <span className="muted habit">Alkol</span>
-            <Seg map={HABIT_LEVELS} value={d.alcohol} onChange={(v) => set('alcohol', v)} label="Alkol" />
-          </div>
-        </Section>
-        <Section title="Not">
-          <Text id="af-note" label="Hekime not" value={d.notes} onChange={(v) => set('notes', v)} area />
-        </Section>
+          <Section title="Hastalıklar">
+            <Chips map={ANAMNESIS_DISEASES} value={d.diseases} onChange={(v) => set('diseases', v)} />
+            <Text id="af-do" label="Diğer hastalıklar" value={d.diseasesOther} onChange={(v) => set('diseasesOther', v)} />
+          </Section>
+          <Section title="Düzenli kullandığı ilaçlar">
+            <Text id="af-med" label="İlaç adları ve dozları" value={d.medications} onChange={(v) => set('medications', v)} area />
+            <Chips map={ANAMNESIS_MED_FLAGS} value={d.medFlags} onChange={(v) => set('medFlags', v)} hot />
+          </Section>
+          <Section title="Alerjiler">
+            <Chips map={ANAMNESIS_ALLERGIES} value={d.allergies} onChange={(v) => set('allergies', v)} hot />
+            <Text id="af-ao" label="Diğer alerjiler" value={d.allergiesOther} onChange={(v) => set('allergiesOther', v)} />
+          </Section>
+          <Section title="Bulaşıcı hastalık">
+            <Chips map={ANAMNESIS_INFECTIONS} value={d.infections} onChange={(v) => set('infections', v)} hot />
+          </Section>
+          <Section title="Gebelik">
+            <div className="row">
+              <Seg map={PREGNANCY_STATES} value={d.pregnancy} onChange={(v) => set('pregnancy', v)} label="Gebelik" />
+              {d.pregnancy === 'GEBE' && (
+                <input className="mini" type="number" min={1} max={42} aria-label="Gebelik haftası" placeholder="Hafta" value={d.pregnancyWeek ?? ''} onChange={(e) => set('pregnancyWeek', e.target.value ? Number(e.target.value) : null)} />
+              )}
+            </div>
+          </Section>
+          <Section title="Ameliyat / tedavi geçmişi">
+            <Text id="af-sur" label="Geçirdiği ameliyatlar, hastane yatışları" value={d.surgeries} onChange={(v) => set('surgeries', v)} area />
+          </Section>
+          <Section title="Alışkanlıklar">
+            <div className="row">
+              <span className="muted habit">Sigara</span>
+              <Seg map={HABIT_LEVELS} value={d.smoking} onChange={(v) => set('smoking', v)} label="Sigara" />
+              {d.smoking !== 'YOK' && (
+                <input className="mini" type="number" min={0} max={100} aria-label="Günde kaç adet" placeholder="Adet/gün" value={d.cigarettesPerDay ?? ''} onChange={(e) => set('cigarettesPerDay', e.target.value ? Number(e.target.value) : null)} />
+              )}
+            </div>
+            <div className="row">
+              <span className="muted habit">Alkol</span>
+              <Seg map={HABIT_LEVELS} value={d.alcohol} onChange={(v) => set('alcohol', v)} label="Alkol" />
+            </div>
+          </Section>
+          <Section title="Not">
+            <Text id="af-note" label="Hekime not" value={d.notes} onChange={(v) => set('notes', v)} area />
+          </Section>
 
-        <div className={`an-preview ${preview.length ? 'hot' : ''}`} aria-live="polite">
-          <AlertTriangle size={16} strokeWidth={1.75} aria-hidden="true" />
-          {preview.length ? <span>Kaydedince uyarı bandında görünecek: <strong>{preview.join(' · ')}</strong></span> : <span>Kritik uyarı yok.</span>}
-        </div>
+          <div className={`an-preview ${preview.length ? 'hot' : ''}`} aria-live="polite">
+            <AlertTriangle size={16} strokeWidth={1.75} aria-hidden="true" />
+            {preview.length ? <span>Kaydedince uyarı bandında görünecek: <strong>{preview.join(' · ')}</strong></span> : <span>Kritik uyarı yok.</span>}
+          </div>
 
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Yeni sürüm olarak kaydet'}</button>
-        </footer>
-      </form>
-    </div>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Yeni sürüm olarak kaydet'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }
 

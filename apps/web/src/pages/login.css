@@ -1,8 +1,8 @@
 .login { position: relative; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); align-items: center; gap: clamp(24px, 5vw, 80px); padding: 72px clamp(20px, 6vw, 96px) 48px; }
 .login-top { position: absolute; top: 20px; right: 20px; }
-.login-brand { display: grid; justify-items: center; gap: 28px; text-align: center; animation: rise 600ms ease both; }
+.login-brand { display: grid; justify-items: center; gap: 28px; text-align: center; animation: rise 600ms ease backwards; }
 .login-brand p { margin: 0; max-width: 30ch; font-family: var(--serif); font-size: 26px; line-height: 1.35; color: var(--ink-2); }
-.login-panel { padding: 36px; display: grid; gap: 24px; animation: rise 600ms 120ms ease both; }
+.login-panel { padding: 36px; display: grid; gap: 24px; animation: rise 600ms 120ms ease backwards; }
 .login-panel form { display: grid; gap: 16px; }
 .login-panel h1 { font-size: 40px; }
 .login-panel .muted { margin: -8px 0 4px; font-size: 14px; }

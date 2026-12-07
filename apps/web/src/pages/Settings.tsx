@@ -1,3 +1,4 @@
+import { Portal } from '../components/Portal';
 import { PriceList } from '../components/PriceList';
 import {
   isDoctorRole,
@@ -232,88 +233,90 @@ function UserDialog({
   }
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog wide" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="ud-title" noValidate>
-        <header>
-          <h2 id="ud-title">{initial ? 'Kullanıcıyı düzenle' : 'Yeni kullanıcı'}</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {error && <div className="alert" role="alert">{error}</div>}
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog wide" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="ud-title" noValidate>
+          <header>
+            <h2 id="ud-title">{initial ? 'Kullanıcıyı düzenle' : 'Yeni kullanıcı'}</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {error && <div className="alert" role="alert">{error}</div>}
 
-        <fieldset className="na-section">
-          <legend>Kişi</legend>
-          <div className="grid2">
-            <F id="ud-name" label="Ad soyad (hekimde “Dt.” ile)" err={errors.fullName}><input id="ud-name" value={fullName} onChange={(e) => setFullName(e.target.value)} /></F>
-            <F id="ud-email" label="E-posta (giriş adı)" err={errors.email}><input id="ud-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" /></F>
-            <F id="ud-phone" label="Telefon (isteğe bağlı)" err={errors.phone}><input id="ud-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></F>
-            {!initial && (
-              <F id="ud-pw" label="İlk şifre (en az 8 karakter)" err={errors.password}>
-                <input id="ud-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-              </F>
-            )}
-          </div>
-        </fieldset>
-
-        <fieldset className="na-section">
-          <legend>Rol</legend>
-          {self && <p className="muted" style={{ margin: 0 }}>Kendi rolünüzü değiştiremez, hesabınızı pasifleştiremezsiniz.</p>}
-          <div className="role-grid" role="radiogroup" aria-label="Rol">
-            {STAFF_ROLES.map((r) => (
-              <label key={r} className={`role-card ${role === r ? 'on' : ''} ${self && r !== 'YONETICI' ? 'disabled' : ''}`}>
-                <input type="radio" name="role" value={r} checked={role === r} disabled={self && r !== 'YONETICI'} onChange={() => setRole(r)} />
-                <strong>{STAFF_ROLE_LABELS[r]}</strong>
-                <small>{STAFF_ROLE_HINTS[r]}</small>
-              </label>
-            ))}
-          </div>
-          {errors.role && <span className="err">{errors.role}</span>}
-          <label className="check inline">
-            <input type="checkbox" checked={active} disabled={self} onChange={(e) => setActive(e.target.checked)} />
-            <span>Hesap aktif <small className="muted">(pasif kullanıcı giriş yapamaz; geçmiş kayıtları silinmez)</small></span>
-          </label>
-        </fieldset>
-
-        {doctor && (
           <fieldset className="na-section">
-            <legend><Clock size={12} strokeWidth={1.75} /> Vardiya</legend>
-            <p className="muted" style={{ margin: 0 }}>Takvimde bu saatler açılır; vardiya dışına yalnız acil randevu verilir. 00:00 = gece yarısı.</p>
-            <div className="row">
-              {PRESETS.map((p) => (
-                <button key={p.label} type="button" className="btn small" onClick={() => setRows(DAYS.map((_, i) => ({ on: p.days.includes(i + 1), startsAt: p.from, endsAt: p.to })))}>{p.label}</button>
-              ))}
-            </div>
-            <div className="shift-grid">
-              {DAYS.map((d, i) => (
-                <div key={d} className={`shift-row ${rows[i].on ? '' : 'off'}`}>
-                  <label className="check inline"><input type="checkbox" checked={rows[i].on} onChange={(e) => setRow(i, { on: e.target.checked })} /><span>{d}</span></label>
-                  <input type="time" aria-label={`${d} başlangıç`} value={rows[i].startsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { startsAt: e.target.value })} />
-                  <span className="muted">–</span>
-                  <input type="time" aria-label={`${d} bitiş`} value={rows[i].endsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { endsAt: e.target.value })} />
-                </div>
-              ))}
-            </div>
-            {errors.shifts && <span className="err">{errors.shifts}</span>}
-          </fieldset>
-        )}
-
-        {initial && (
-          <fieldset className="na-section">
-            <legend><KeyRound size={12} strokeWidth={1.75} /> Şifre sıfırla</legend>
-            <div className="row" style={{ alignItems: 'flex-end' }}>
-              <F id="ud-npw" label="Yeni şifre (en az 8 karakter)" err={errors.newPw}>
-                <input id="ud-npw" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" />
-              </F>
-              <button type="button" className="btn" disabled={!newPw} onClick={reset}>Şifreyi kaydet</button>
+            <legend>Kişi</legend>
+            <div className="grid2">
+              <F id="ud-name" label="Ad soyad (hekimde “Dt.” ile)" err={errors.fullName}><input id="ud-name" value={fullName} onChange={(e) => setFullName(e.target.value)} /></F>
+              <F id="ud-email" label="E-posta (giriş adı)" err={errors.email}><input id="ud-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" /></F>
+              <F id="ud-phone" label="Telefon (isteğe bağlı)" err={errors.phone}><input id="ud-phone" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></F>
+              {!initial && (
+                <F id="ud-pw" label="İlk şifre (en az 8 karakter)" err={errors.password}>
+                  <input id="ud-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+                </F>
+              )}
             </div>
           </fieldset>
-        )}
 
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : initial ? 'Kaydet' : 'Kullanıcıyı ekle'}</button>
-        </footer>
-      </form>
-    </div>
+          <fieldset className="na-section">
+            <legend>Rol</legend>
+            {self && <p className="muted" style={{ margin: 0 }}>Kendi rolünüzü değiştiremez, hesabınızı pasifleştiremezsiniz.</p>}
+            <div className="role-grid" role="radiogroup" aria-label="Rol">
+              {STAFF_ROLES.map((r) => (
+                <label key={r} className={`role-card ${role === r ? 'on' : ''} ${self && r !== 'YONETICI' ? 'disabled' : ''}`}>
+                  <input type="radio" name="role" value={r} checked={role === r} disabled={self && r !== 'YONETICI'} onChange={() => setRole(r)} />
+                  <strong>{STAFF_ROLE_LABELS[r]}</strong>
+                  <small>{STAFF_ROLE_HINTS[r]}</small>
+                </label>
+              ))}
+            </div>
+            {errors.role && <span className="err">{errors.role}</span>}
+            <label className="check inline">
+              <input type="checkbox" checked={active} disabled={self} onChange={(e) => setActive(e.target.checked)} />
+              <span>Hesap aktif <small className="muted">(pasif kullanıcı giriş yapamaz; geçmiş kayıtları silinmez)</small></span>
+            </label>
+          </fieldset>
+
+          {doctor && (
+            <fieldset className="na-section">
+              <legend><Clock size={12} strokeWidth={1.75} /> Vardiya</legend>
+              <p className="muted" style={{ margin: 0 }}>Takvimde bu saatler açılır; vardiya dışına yalnız acil randevu verilir. 00:00 = gece yarısı.</p>
+              <div className="row">
+                {PRESETS.map((p) => (
+                  <button key={p.label} type="button" className="btn small" onClick={() => setRows(DAYS.map((_, i) => ({ on: p.days.includes(i + 1), startsAt: p.from, endsAt: p.to })))}>{p.label}</button>
+                ))}
+              </div>
+              <div className="shift-grid">
+                {DAYS.map((d, i) => (
+                  <div key={d} className={`shift-row ${rows[i].on ? '' : 'off'}`}>
+                    <label className="check inline"><input type="checkbox" checked={rows[i].on} onChange={(e) => setRow(i, { on: e.target.checked })} /><span>{d}</span></label>
+                    <input type="time" aria-label={`${d} başlangıç`} value={rows[i].startsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { startsAt: e.target.value })} />
+                    <span className="muted">–</span>
+                    <input type="time" aria-label={`${d} bitiş`} value={rows[i].endsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { endsAt: e.target.value })} />
+                  </div>
+                ))}
+              </div>
+              {errors.shifts && <span className="err">{errors.shifts}</span>}
+            </fieldset>
+          )}
+
+          {initial && (
+            <fieldset className="na-section">
+              <legend><KeyRound size={12} strokeWidth={1.75} /> Şifre sıfırla</legend>
+              <div className="row" style={{ alignItems: 'flex-end' }}>
+                <F id="ud-npw" label="Yeni şifre (en az 8 karakter)" err={errors.newPw}>
+                  <input id="ud-npw" type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" />
+                </F>
+                <button type="button" className="btn" disabled={!newPw} onClick={reset}>Şifreyi kaydet</button>
+              </div>
+            </fieldset>
+          )}
+
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : initial ? 'Kaydet' : 'Kullanıcıyı ekle'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }
 

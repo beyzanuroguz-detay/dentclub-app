@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import type { InstitutionView } from '@dentclub/shared';
 import { Lock, Pencil, Plus, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -76,30 +77,32 @@ function InstitutionDialog({ initial, onClose, onSaved }: { initial: Institution
   }
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog narrow" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="in-title">
-        <header>
-          <h2 id="in-title">{initial ? 'Kurumu düzenle' : 'Yeni kurum'}</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {error && <div className="alert" role="alert">{error}</div>}
-        <div className="field">
-          <label htmlFor="in-name">Kurum adı</label>
-          <input id="in-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="field">
-          <label htmlFor="in-note">Anlaşma notu (indirim, kapsam)</label>
-          <textarea id="in-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} />
-        </div>
-        <label className="check inline">
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          <span>Anlaşma aktif (yeni hastalara seçilebilir)</span>
-        </label>
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
-        </footer>
-      </form>
-    </div>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog narrow" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="in-title">
+          <header>
+            <h2 id="in-title">{initial ? 'Kurumu düzenle' : 'Yeni kurum'}</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div className="field">
+            <label htmlFor="in-name">Kurum adı</label>
+            <input id="in-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="in-note">Anlaşma notu (indirim, kapsam)</label>
+            <textarea id="in-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} />
+          </div>
+          <label className="check inline">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            <span>Anlaşma aktif (yeni hastalara seçilebilir)</span>
+          </label>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }

@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import {
   FDI_PERMANENT,
   FDI_PRIMARY,
@@ -215,25 +216,27 @@ export function DentalTab({ patientId, minor }: { patientId: string; minor: bool
 
 function ExamView({ exam, onClose }: { exam: ExaminationView; onClose(): void }) {
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="ev-title">
-        <header>
-          <h2 id="ev-title">Muayene · {shortDay(exam.at)}</h2>
-          <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        <p className="muted" style={{ margin: 0 }}>{hm(exam.at)} · {exam.doctor.name}</p>
-        <dl className="an-grid">
-          <div className="kv"><dt>Şikayet</dt><dd>{exam.complaint}</dd></div>
-          <div className="kv"><dt>Bulgular</dt><dd>{exam.findings}</dd></div>
-          {exam.note && <div className="kv"><dt>Not</dt><dd>{exam.note}</dd></div>}
-        </dl>
-        {exam.records.length > 0 && (
-          <ul className="rec-list">
-            {exam.records.map((r) => <RecordRow key={r.id} r={r} showTooth />)}
-          </ul>
-        )}
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="ev-title">
+          <header>
+            <h2 id="ev-title">Muayene · {shortDay(exam.at)}</h2>
+            <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          <p className="muted" style={{ margin: 0 }}>{hm(exam.at)} · {exam.doctor.name}</p>
+          <dl className="an-grid">
+            <div className="kv"><dt>Şikayet</dt><dd>{exam.complaint}</dd></div>
+            <div className="kv"><dt>Bulgular</dt><dd>{exam.findings}</dd></div>
+            {exam.note && <div className="kv"><dt>Not</dt><dd>{exam.note}</dd></div>}
+          </dl>
+          {exam.records.length > 0 && (
+            <ul className="rec-list">
+              {exam.records.map((r) => <RecordRow key={r.id} r={r} showTooth />)}
+            </ul>
+          )}
+        </div>
       </div>
-    </div>
+    </Portal>
   );
 }
 
@@ -402,78 +405,80 @@ function ExamDialog({ patientId, dentition: initialDentition, base, onClose, onS
   const preview = [...base.map((r) => ({ ...r })), ...records.map((r) => ({ ...r, surfaces: r.surfaces ?? [] }))];
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog wide exam-dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="ex-title">
-        <header>
-          <h2 id="ex-title">Muayene</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {errors._ && <div className="alert" role="alert">{errors._}</div>}
-        <div className="grid2">
-          <div className="field">
-            <label htmlFor="ex-c">Şikayet (hastanın ifadesiyle)</label>
-            <textarea id="ex-c" rows={2} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
-            {errors.complaint && <span className="err">{errors.complaint}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="ex-f">Bulgular</label>
-            <textarea id="ex-f" rows={2} value={findings} onChange={(e) => setFindings(e.target.value)} />
-            {errors.findings && <span className="err">{errors.findings}</span>}
-          </div>
-        </div>
-
-        <fieldset className="na-section">
-          <legend>Şemada işaretle</legend>
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="muted">Dişe tıklayın, mevcut durumu ya da planı ekleyin.</span>
-            <div className="seg" role="group" aria-label="Dişler">
-              <button type="button" aria-pressed={dentition === 'KALICI'} onClick={() => setDentition('KALICI')}>Kalıcı</button>
-              <button type="button" aria-pressed={dentition === 'SUT'} onClick={() => setDentition('SUT')}>Süt</button>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog wide exam-dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="ex-title">
+          <header>
+            <h2 id="ex-title">Muayene</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {errors._ && <div className="alert" role="alert">{errors._}</div>}
+          <div className="grid2">
+            <div className="field">
+              <label htmlFor="ex-c">Şikayet (hastanın ifadesiyle)</label>
+              <textarea id="ex-c" rows={2} value={complaint} onChange={(e) => setComplaint(e.target.value)} />
+              {errors.complaint && <span className="err">{errors.complaint}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="ex-f">Bulgular</label>
+              <textarea id="ex-f" rows={2} value={findings} onChange={(e) => setFindings(e.target.value)} />
+              {errors.findings && <span className="err">{errors.findings}</span>}
             </div>
           </div>
-          <div className="chart-scroll"><ToothChart records={preview} selected={tooth} onSelect={setTooth} dentition={dentition} compact /></div>
-          {tooth !== null && (
-            <div className="glass inset">
-              <strong>Diş {tooth}</strong>
-              <RecordEditor
-                key={tooth}
-                tooth={tooth}
-                submitLabel="Muayeneye ekle"
-                onCancel={() => setTooth(null)}
-                onSubmit={(r) => {
-                  setRecords((x) => [...x, r]);
-                  setTooth(null);
-                }}
-              />
-            </div>
-          )}
-          {records.length > 0 && (
-            <ul className="rec-list">
-              {records.map((r, i) => (
-                <li key={i} className="rec">
-                  <span className="rec-tooth">{r.tooth}</span>
-                  <span>
-                    <strong>{r.kind === 'PLAN' ? 'Plan: ' : ''}{recLabel({ status: r.status, surfaces: r.surfaces ?? [] })}</strong>
-                    {r.material && <small className="block">Malzeme: {r.material}</small>}
-                    {errors[`records.${i}.tooth`] && <span className="err block">{errors[`records.${i}.tooth`]}</span>}
-                  </span>
-                  <button type="button" className="icon-btn small plain" aria-label="Kaldır" onClick={() => setRecords((x) => x.filter((_, j) => j !== i))}><Trash2 size={14} strokeWidth={1.5} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </fieldset>
 
-        <div className="field">
-          <label htmlFor="ex-n">Not (isteğe bağlı)</label>
-          <input id="ex-n" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : `Muayeneyi kaydet${records.length ? ` (${records.length} diş kaydı)` : ''}`}</button>
-        </footer>
-      </form>
-    </div>
+          <fieldset className="na-section">
+            <legend>Şemada işaretle</legend>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span className="muted">Dişe tıklayın, mevcut durumu ya da planı ekleyin.</span>
+              <div className="seg" role="group" aria-label="Dişler">
+                <button type="button" aria-pressed={dentition === 'KALICI'} onClick={() => setDentition('KALICI')}>Kalıcı</button>
+                <button type="button" aria-pressed={dentition === 'SUT'} onClick={() => setDentition('SUT')}>Süt</button>
+              </div>
+            </div>
+            <div className="chart-scroll"><ToothChart records={preview} selected={tooth} onSelect={setTooth} dentition={dentition} compact /></div>
+            {tooth !== null && (
+              <div className="glass inset">
+                <strong>Diş {tooth}</strong>
+                <RecordEditor
+                  key={tooth}
+                  tooth={tooth}
+                  submitLabel="Muayeneye ekle"
+                  onCancel={() => setTooth(null)}
+                  onSubmit={(r) => {
+                    setRecords((x) => [...x, r]);
+                    setTooth(null);
+                  }}
+                />
+              </div>
+            )}
+            {records.length > 0 && (
+              <ul className="rec-list">
+                {records.map((r, i) => (
+                  <li key={i} className="rec">
+                    <span className="rec-tooth">{r.tooth}</span>
+                    <span>
+                      <strong>{r.kind === 'PLAN' ? 'Plan: ' : ''}{recLabel({ status: r.status, surfaces: r.surfaces ?? [] })}</strong>
+                      {r.material && <small className="block">Malzeme: {r.material}</small>}
+                      {errors[`records.${i}.tooth`] && <span className="err block">{errors[`records.${i}.tooth`]}</span>}
+                    </span>
+                    <button type="button" className="icon-btn small plain" aria-label="Kaldır" onClick={() => setRecords((x) => x.filter((_, j) => j !== i))}><Trash2 size={14} strokeWidth={1.5} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </fieldset>
+
+          <div className="field">
+            <label htmlFor="ex-n">Not (isteğe bağlı)</label>
+            <input id="ex-n" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : `Muayeneyi kaydet${records.length ? ` (${records.length} diş kaydı)` : ''}`}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }
 

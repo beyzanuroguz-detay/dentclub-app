@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import { formatTRY, type PriceItem } from '@dentclub/shared';
 import { Pencil, Plus, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -68,29 +69,31 @@ function PriceDialog({ initial, cats, onClose, onSaved }: { initial: PriceItem |
     }
   }
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog narrow" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="pr-title">
-        <header>
-          <h2 id="pr-title">{initial ? 'İşlemi düzenle' : 'Yeni işlem'}</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {error && <div className="alert" role="alert">{error}</div>}
-        <div className="field"><label htmlFor="pr-name">İşlem adı</label><input id="pr-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="grid2 tight">
-          <div className="field">
-            <label htmlFor="pr-cat">Kategori</label>
-            <input id="pr-cat" list="pr-cats" value={category} onChange={(e) => setCategory(e.target.value)} />
-            <datalist id="pr-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog narrow" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="pr-title">
+          <header>
+            <h2 id="pr-title">{initial ? 'İşlemi düzenle' : 'Yeni işlem'}</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {error && <div className="alert" role="alert">{error}</div>}
+          <div className="field"><label htmlFor="pr-name">İşlem adı</label><input id="pr-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div className="grid2 tight">
+            <div className="field">
+              <label htmlFor="pr-cat">Kategori</label>
+              <input id="pr-cat" list="pr-cats" value={category} onChange={(e) => setCategory(e.target.value)} />
+              <datalist id="pr-cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+            </div>
+            <div className="field"><label htmlFor="pr-price">Fiyat (TL)</label><input id="pr-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
           </div>
-          <div className="field"><label htmlFor="pr-price">Fiyat (TL)</label><input id="pr-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-        </div>
-        <label className="check inline"><input type="checkbox" checked={perTooth} onChange={(e) => setPerTooth(e.target.checked)} /><span>Diş başına (planda diş numarası istenir)</span></label>
-        <label className="check inline"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /><span>Aktif (yeni planlarda seçilebilir)</span></label>
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
-        </footer>
-      </form>
-    </div>
+          <label className="check inline"><input type="checkbox" checked={perTooth} onChange={(e) => setPerTooth(e.target.checked)} /><span>Diş başına (planda diş numarası istenir)</span></label>
+          <label className="check inline"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /><span>Aktif (yeni planlarda seçilebilir)</span></label>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }

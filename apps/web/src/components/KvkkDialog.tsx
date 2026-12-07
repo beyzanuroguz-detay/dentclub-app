@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import type { PatientDetail } from '@dentclub/shared';
 import { Eraser, X } from 'lucide-react';
 import { type FormEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
@@ -78,65 +79,67 @@ export function KvkkDialog({ patient, onClose, onSaved }: Props) {
 
   const name = `${patient.firstName} ${patient.lastName}`;
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="kv-title">
-        <header>
-          <h2 id="kv-title">KVKK onayı</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {error && <div className="alert" role="alert">{error}</div>}
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="kv-title">
+          <header>
+            <h2 id="kv-title">KVKK onayı</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {error && <div className="alert" role="alert">{error}</div>}
 
-        <div className="kvkk-text" tabIndex={0} aria-label="Aydınlatma metni">
-          <h3>Kişisel verilerin işlenmesine ilişkin aydınlatma metni</h3>
-          <p>
-            Dentclub Ağız ve Diş Sağlığı Polikliniği olarak, veri sorumlusu sıfatıyla; kimlik, iletişim, sağlık (anamnez, muayene,
-            röntgen ve tedavi kayıtları) ve finans verilerinizi, sağlık hizmetinin sunulması, randevu ve tedavi süreçlerinin yürütülmesi,
-            yasal yükümlülüklerin yerine getirilmesi ve faturalandırma amaçlarıyla, 6698 sayılı Kanun'un 5. ve 6. maddelerine uygun olarak işliyoruz.
-          </p>
-          <p>
-            Verileriniz yalnız tedaviniz için gerekli olduğu ölçüde laboratuvar, anlaşmalı kurum ve yetkili kamu kurumlarıyla paylaşılır.
-            Kanun'un 11. maddesindeki haklarınız için kliniğimize yazılı olarak başvurabilirsiniz.
-          </p>
-          <p className="muted">Taslak metin: kliniğin hukuk danışmanının onayladığı metinle değiştirilecek.</p>
-        </div>
-
-        <label className="check inline">
-          <input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} />
-          <span>{name} aydınlatma metnini okudu.</span>
-        </label>
-        <label className="check inline">
-          <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} />
-          <span>Sağlık verilerinin tedavi amacıyla işlenmesine <b>açık rıza</b> veriyor.</span>
-        </label>
-        <label className="check inline optional">
-          <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
-          <span>
-            Kampanya ve bilgilendirme amaçlı SMS / e-posta almak istiyor <small className="muted">(isteğe bağlı, ayrı izin)</small>
-          </span>
-        </label>
-
-        <div className="sig">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="muted">Hasta{patient.guardianName ? ` ya da velisi (${patient.guardianName})` : ''} burada imzalar</span>
-            <button type="button" className="btn small" onClick={clear}><Eraser size={14} strokeWidth={1.5} />Temizle</button>
+          <div className="kvkk-text" tabIndex={0} aria-label="Aydınlatma metni">
+            <h3>Kişisel verilerin işlenmesine ilişkin aydınlatma metni</h3>
+            <p>
+              Dentclub Ağız ve Diş Sağlığı Polikliniği olarak, veri sorumlusu sıfatıyla; kimlik, iletişim, sağlık (anamnez, muayene,
+              röntgen ve tedavi kayıtları) ve finans verilerinizi, sağlık hizmetinin sunulması, randevu ve tedavi süreçlerinin yürütülmesi,
+              yasal yükümlülüklerin yerine getirilmesi ve faturalandırma amaçlarıyla, 6698 sayılı Kanun'un 5. ve 6. maddelerine uygun olarak işliyoruz.
+            </p>
+            <p>
+              Verileriniz yalnız tedaviniz için gerekli olduğu ölçüde laboratuvar, anlaşmalı kurum ve yetkili kamu kurumlarıyla paylaşılır.
+              Kanun'un 11. maddesindeki haklarınız için kliniğimize yazılı olarak başvurabilirsiniz.
+            </p>
+            <p className="muted">Taslak metin: kliniğin hukuk danışmanının onayladığı metinle değiştirilecek.</p>
           </div>
-          <canvas
-            ref={canvas}
-            className="sig-pad"
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerLeave={up}
-            aria-label="İmza alanı"
-            role="img"
-          />
-        </div>
 
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Daha sonra</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Onayı kaydet'}</button>
-        </footer>
-      </form>
-    </div>
+          <label className="check inline">
+            <input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} />
+            <span>{name} aydınlatma metnini okudu.</span>
+          </label>
+          <label className="check inline">
+            <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} />
+            <span>Sağlık verilerinin tedavi amacıyla işlenmesine <b>açık rıza</b> veriyor.</span>
+          </label>
+          <label className="check inline optional">
+            <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+            <span>
+              Kampanya ve bilgilendirme amaçlı SMS / e-posta almak istiyor <small className="muted">(isteğe bağlı, ayrı izin)</small>
+            </span>
+          </label>
+
+          <div className="sig">
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span className="muted">Hasta{patient.guardianName ? ` ya da velisi (${patient.guardianName})` : ''} burada imzalar</span>
+              <button type="button" className="btn small" onClick={clear}><Eraser size={14} strokeWidth={1.5} />Temizle</button>
+            </div>
+            <canvas
+              ref={canvas}
+              className="sig-pad"
+              onPointerDown={down}
+              onPointerMove={move}
+              onPointerUp={up}
+              onPointerLeave={up}
+              aria-label="İmza alanı"
+              role="img"
+            />
+          </div>
+
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Daha sonra</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Onayı kaydet'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }

@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import {
   formatTRY,
   PLAN_STATUS_LABELS,
@@ -300,15 +301,17 @@ function RejectDialog({ plan, onClose, onDone }: { plan: PlanView; onClose(): vo
 
 function Dialog({ title, wide, onClose, onSubmit, children }: { title: string; wide?: boolean; onClose(): void; onSubmit(e: FormEvent): void; children: React.ReactNode }) {
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className={`dialog ${wide ? 'plan-editor' : 'narrow'}`} onSubmit={onSubmit} role="dialog" aria-modal="true" aria-label={title}>
-        <header>
-          <h2>{title}</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        {children}
-      </form>
-    </div>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className={`dialog ${wide ? 'plan-editor' : 'narrow'}`} onSubmit={onSubmit} role="dialog" aria-modal="true" aria-label={title}>
+          <header>
+            <h2>{title}</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          {children}
+        </form>
+      </div>
+    </Portal>
   );
 }
 

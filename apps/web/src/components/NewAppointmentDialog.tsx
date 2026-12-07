@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import {
   PATIENT_SOURCE_LABELS,
   PATIENT_SOURCES,
@@ -111,115 +112,117 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
   const set = (k: keyof QuickPatient) => (e: { target: { value: string } }) => setNp({ ...np, [k]: e.target.value });
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="na-title">
-        <header>
-          <h2 id="na-title">Yeni randevu</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="na-title">
+          <header>
+            <h2 id="na-title">Yeni randevu</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
 
-        {error && <div className="alert" role="alert">{error}</div>}
+          {error && <div className="alert" role="alert">{error}</div>}
 
-        <fieldset className="na-section">
-          <legend>Hasta</legend>
-          {patient ? (
-            <div className="picked">
-              <div>
-                <strong>{patient.firstName} {patient.lastName}</strong>
-                <small>{phone(patient.phone)}</small>
-                {patient.noShowCount >= 2 && <span className="badge warn">{patient.noShowCount} kez gelmedi</span>}
-              </div>
-              <button type="button" className="btn small" onClick={() => { setPatient(null); setQ(''); }}>Değiştir</button>
-            </div>
-          ) : !creating ? (
-            <>
-              <div className="field">
-                <label htmlFor="na-q">Ad, soyad, telefon ya da TC ile ara</label>
-                <input id="na-q" ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Ör. Ayşe Yılmaz ya da 532…" />
-              </div>
-              {results.length > 0 && (
-                <ul className="results">
-                  {results.map((r) => (
-                    <li key={r.id}>
-                      <button type="button" onClick={() => setPatient(r)}>
-                        <strong>{r.firstName} {r.lastName}</strong>
-                        <small>{phone(r.phone)}</small>
-                        {r.noShowCount >= 2 && <span className="badge warn">{r.noShowCount} kez gelmedi</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {q.trim().length >= 2 && !results.length && <p className="muted">Kayıtlı hasta bulunamadı.</p>}
-              <button type="button" className="btn small" onClick={() => { setCreating(true); const [f, ...l] = q.trim().split(/\s+/); if (!/\d/.test(q)) setNp({ ...emptyPatient, firstName: f ?? '', lastName: l.join(' ') }); }}>
-                <Plus size={14} strokeWidth={1.5} />Yeni hasta ekle
-              </button>
-            </>
-          ) : (
-            <div className="grid2">
-              {existing && (
-                <div className="alert exists" style={{ gridColumn: '1 / -1' }}>
-                  Bu hasta zaten kayıtlı: {existing.firstName} {existing.lastName}, {phone(existing.phone)}.
-                  <button type="button" className="btn small" onClick={() => { setPatient(existing); setCreating(false); setExisting(null); }}>Bu hastayı seç</button>
+          <fieldset className="na-section">
+            <legend>Hasta</legend>
+            {patient ? (
+              <div className="picked">
+                <div>
+                  <strong>{patient.firstName} {patient.lastName}</strong>
+                  <small>{phone(patient.phone)}</small>
+                  {patient.noShowCount >= 2 && <span className="badge warn">{patient.noShowCount} kez gelmedi</span>}
                 </div>
-              )}
-              <Field id="np-first" label="Ad" err={fields.firstName}><input id="np-first" value={np.firstName} onChange={set('firstName')} required /></Field>
-              <Field id="np-last" label="Soyad" err={fields.lastName}><input id="np-last" value={np.lastName} onChange={set('lastName')} required /></Field>
-              <Field id="np-phone" label="Telefon" err={fields.phone}><input id="np-phone" type="tel" inputMode="tel" value={np.phone} onChange={set('phone')} placeholder="5XX XXX XX XX" required /></Field>
-              <Field id="np-tc" label="TC kimlik no (isteğe bağlı)" err={fields.nationalId}><input id="np-tc" inputMode="numeric" maxLength={11} value={np.nationalId} onChange={set('nationalId')} /></Field>
-              <Field id="np-src" label="Kliniği nereden duydu?" err={fields.source}>
-                <select id="np-src" value={np.source} onChange={set('source')} required>
-                  <option value="" disabled>Seçin</option>
-                  {PATIENT_SOURCES.map((s) => <option key={s} value={s}>{PATIENT_SOURCE_LABELS[s]}</option>)}
+                <button type="button" className="btn small" onClick={() => { setPatient(null); setQ(''); }}>Değiştir</button>
+              </div>
+            ) : !creating ? (
+              <>
+                <div className="field">
+                  <label htmlFor="na-q">Ad, soyad, telefon ya da TC ile ara</label>
+                  <input id="na-q" ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Ör. Ayşe Yılmaz ya da 532…" />
+                </div>
+                {results.length > 0 && (
+                  <ul className="results">
+                    {results.map((r) => (
+                      <li key={r.id}>
+                        <button type="button" onClick={() => setPatient(r)}>
+                          <strong>{r.firstName} {r.lastName}</strong>
+                          <small>{phone(r.phone)}</small>
+                          {r.noShowCount >= 2 && <span className="badge warn">{r.noShowCount} kez gelmedi</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {q.trim().length >= 2 && !results.length && <p className="muted">Kayıtlı hasta bulunamadı.</p>}
+                <button type="button" className="btn small" onClick={() => { setCreating(true); const [f, ...l] = q.trim().split(/\s+/); if (!/\d/.test(q)) setNp({ ...emptyPatient, firstName: f ?? '', lastName: l.join(' ') }); }}>
+                  <Plus size={14} strokeWidth={1.5} />Yeni hasta ekle
+                </button>
+              </>
+            ) : (
+              <div className="grid2">
+                {existing && (
+                  <div className="alert exists" style={{ gridColumn: '1 / -1' }}>
+                    Bu hasta zaten kayıtlı: {existing.firstName} {existing.lastName}, {phone(existing.phone)}.
+                    <button type="button" className="btn small" onClick={() => { setPatient(existing); setCreating(false); setExisting(null); }}>Bu hastayı seç</button>
+                  </div>
+                )}
+                <Field id="np-first" label="Ad" err={fields.firstName}><input id="np-first" value={np.firstName} onChange={set('firstName')} required /></Field>
+                <Field id="np-last" label="Soyad" err={fields.lastName}><input id="np-last" value={np.lastName} onChange={set('lastName')} required /></Field>
+                <Field id="np-phone" label="Telefon" err={fields.phone}><input id="np-phone" type="tel" inputMode="tel" value={np.phone} onChange={set('phone')} placeholder="5XX XXX XX XX" required /></Field>
+                <Field id="np-tc" label="TC kimlik no (isteğe bağlı)" err={fields.nationalId}><input id="np-tc" inputMode="numeric" maxLength={11} value={np.nationalId} onChange={set('nationalId')} /></Field>
+                <Field id="np-src" label="Kliniği nereden duydu?" err={fields.source}>
+                  <select id="np-src" value={np.source} onChange={set('source')} required>
+                    <option value="" disabled>Seçin</option>
+                    {PATIENT_SOURCES.map((s) => <option key={s} value={s}>{PATIENT_SOURCE_LABELS[s]}</option>)}
+                  </select>
+                </Field>
+                {np.source === 'TAVSIYE' && (
+                  <Field id="np-ref" label="Kim önerdi?"><input id="np-ref" value={np.referredBy} onChange={set('referredBy')} /></Field>
+                )}
+                <button type="button" className="btn small" style={{ justifySelf: 'start', alignSelf: 'end' }} onClick={() => { setCreating(false); setExisting(null); setFields({}); }}><Search size={14} strokeWidth={1.5} />Kayıtlı hastalarda ara</button>
+              </div>
+            )}
+          </fieldset>
+
+          <fieldset className="na-section">
+            <legend>Randevu</legend>
+            <div className="grid2">
+              <Field id="na-doc" label="Hekim">
+                <select id="na-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                  {meta.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}{d.role === 'GECE_HEKIMI' ? ' (gece)' : ''}</option>)}
                 </select>
               </Field>
-              {np.source === 'TAVSIYE' && (
-                <Field id="np-ref" label="Kim önerdi?"><input id="np-ref" value={np.referredBy} onChange={set('referredBy')} /></Field>
-              )}
-              <button type="button" className="btn small" style={{ justifySelf: 'start', alignSelf: 'end' }} onClick={() => { setCreating(false); setExisting(null); setFields({}); }}><Search size={14} strokeWidth={1.5} />Kayıtlı hastalarda ara</button>
+              <Field id="na-proc" label="İşlem">
+                <select id="na-proc" value={procedureTypeId} onChange={(e) => setProcedureTypeId(e.target.value)}>
+                  <option value="">Seçin</option>
+                  {meta.procedureTypes.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.defaultDurationMin} dk</option>)}
+                </select>
+              </Field>
+              <Field id="na-date" label="Tarih"><input id="na-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+              <div className="grid2 tight">
+                <Field id="na-time" label="Saat"><input id="na-time" type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
+                <Field id="na-dur" label="Süre (dk)"><input id="na-dur" type="number" min={5} max={480} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
+              </div>
+              <Field id="na-unit" label="Ünit">
+                <select id="na-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                  <option value="">Sonra belirlenecek</option>
+                  {meta.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </Field>
+              <label className="check">
+                <input type="checkbox" checked={isEmergency} onChange={(e) => setIsEmergency(e.target.checked)} />
+                <span><strong>Acil hasta</strong><small>Vardiya ve çakışma kontrolü atlanır, araya alınır.</small></span>
+              </label>
             </div>
-          )}
-        </fieldset>
+            <Field id="na-note" label="Not (isteğe bağlı)"><textarea id="na-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+          </fieldset>
 
-        <fieldset className="na-section">
-          <legend>Randevu</legend>
-          <div className="grid2">
-            <Field id="na-doc" label="Hekim">
-              <select id="na-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                {meta.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}{d.role === 'GECE_HEKIMI' ? ' (gece)' : ''}</option>)}
-              </select>
-            </Field>
-            <Field id="na-proc" label="İşlem">
-              <select id="na-proc" value={procedureTypeId} onChange={(e) => setProcedureTypeId(e.target.value)}>
-                <option value="">Seçin</option>
-                {meta.procedureTypes.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.defaultDurationMin} dk</option>)}
-              </select>
-            </Field>
-            <Field id="na-date" label="Tarih"><input id="na-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
-            <div className="grid2 tight">
-              <Field id="na-time" label="Saat"><input id="na-time" type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
-              <Field id="na-dur" label="Süre (dk)"><input id="na-dur" type="number" min={5} max={480} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
-            </div>
-            <Field id="na-unit" label="Ünit">
-              <select id="na-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-                <option value="">Sonra belirlenecek</option>
-                {meta.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>
-            </Field>
-            <label className="check">
-              <input type="checkbox" checked={isEmergency} onChange={(e) => setIsEmergency(e.target.checked)} />
-              <span><strong>Acil hasta</strong><small>Vardiya ve çakışma kontrolü atlanır, araya alınır.</small></span>
-            </label>
-          </div>
-          <Field id="na-note" label="Not (isteğe bağlı)"><textarea id="na-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        </fieldset>
-
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Randevuyu kaydet'}</button>
-        </footer>
-      </form>
-    </div>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Randevuyu kaydet'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }
 

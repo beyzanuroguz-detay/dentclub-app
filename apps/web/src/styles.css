@@ -147,7 +147,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* kart: kenarlıksız, düz, çok yumuşak gölge */
 .glass { background: var(--card); border: 0; border-radius: var(--radius); box-shadow: var(--shadow); }
-.card { padding: var(--pad); display: grid; gap: 28px; align-content: start; animation: rise 400ms ease both; }
+/* backwards: animasyon bitince transform kalmaz; kalırsa kart yeni katman açar ve içindeki pencereler sonraki kartların altında kalır */
+.card { padding: var(--pad); display: grid; gap: 28px; align-content: start; animation: rise 400ms ease backwards; }
 .stagger > :nth-child(1) { animation-delay: 40ms; }
 .stagger > :nth-child(2) { animation-delay: 80ms; }
 .stagger > :nth-child(3) { animation-delay: 120ms; }
@@ -234,6 +235,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dialog { width: min(720px, 100%); max-height: calc(100vh - 48px); overflow: auto; padding: var(--pad); display: grid; gap: 28px; background: var(--card); border: 0; border-radius: 28px; box-shadow: var(--shadow-pop); animation: rise 260ms ease both; }
 .dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dialog h2 { font-size: 36px; }
+/* yan çekmece: sayfanın neresinde olunursa olsun sağdan tam boy açılır */
+.dialog-back.sheet { display: flex; justify-content: flex-end; align-items: stretch; padding: 16px; }
+.dialog.sheet-panel { width: min(760px, 100%); max-height: none; height: 100%; align-content: start; border-radius: 28px; animation: slide-in 260ms ease both; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) { .dialog-back.sheet { padding: 0; } .dialog.sheet-panel { border-radius: 0; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* form bölümleri */

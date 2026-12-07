@@ -1,3 +1,4 @@
+import { Portal } from './Portal';
 import {
   IMAGE_KINDS,
   IMAGE_MAX_BYTES,
@@ -206,59 +207,61 @@ function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onCl
   }
 
   return (
-    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="up-title">
-        <header>
-          <h2 id="up-title">Görüntü yükle</h2>
-          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
-        </header>
-        <p className="muted" style={{ margin: 0 }}>Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın.</p>
-        {errors._ && <div className="alert" role="alert">{errors._}</div>}
-        <label
-          className={`drop ${preview ? 'has' : ''}`}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            pick(e.dataTransfer.files[0]);
-          }}
-        >
-          <input type="file" accept={IMAGE_MIME.join(',')} onChange={(e) => pick(e.target.files?.[0])} />
-          {preview ? <img src={preview} alt="Seçilen görüntü" /> : <span><Upload size={20} strokeWidth={1.5} aria-hidden="true" /><br />Dosyayı sürükleyin ya da seçin</span>}
-        </label>
-        {errors.file && <span className="err">{errors.file}</span>}
-        <div className="grid2">
-          <div className="field">
-            <label htmlFor="up-kind">Tür</label>
-            <select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
-              {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <option key={k} value={k}>{IMAGE_KINDS[k]}</option>)}
-            </select>
+    <Portal>
+      <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="up-title">
+          <header>
+            <h2 id="up-title">Görüntü yükle</h2>
+            <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+          </header>
+          <p className="muted" style={{ margin: 0 }}>Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın.</p>
+          {errors._ && <div className="alert" role="alert">{errors._}</div>}
+          <label
+            className={`drop ${preview ? 'has' : ''}`}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              pick(e.dataTransfer.files[0]);
+            }}
+          >
+            <input type="file" accept={IMAGE_MIME.join(',')} onChange={(e) => pick(e.target.files?.[0])} />
+            {preview ? <img src={preview} alt="Seçilen görüntü" /> : <span><Upload size={20} strokeWidth={1.5} aria-hidden="true" /><br />Dosyayı sürükleyin ya da seçin</span>}
+          </label>
+          {errors.file && <span className="err">{errors.file}</span>}
+          <div className="grid2">
+            <div className="field">
+              <label htmlFor="up-kind">Tür</label>
+              <select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
+                {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <option key={k} value={k}>{IMAGE_KINDS[k]}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="up-src">Kaynak</label>
+              <select id="up-src" value={source} onChange={(e) => setSource(e.target.value as ImageSource)}>
+                {(Object.keys(IMAGE_SOURCES) as ImageSource[]).map((k) => <option key={k} value={k}>{IMAGE_SOURCES[k]}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="up-date">Çekim tarihi</label>
+              <input id="up-date" type="date" value={takenAt} max={clinicDate()} onChange={(e) => setTakenAt(e.target.value)} />
+              {errors.takenAt && <span className="err">{errors.takenAt}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="up-teeth">Dişler (FDI, virgülle; panoramikte boş)</label>
+              <input id="up-teeth" value={teeth} onChange={(e) => setTeeth(e.target.value)} placeholder="Ör. 36, 37" />
+              {errors.teeth && <span className="err">{errors.teeth}</span>}
+            </div>
           </div>
           <div className="field">
-            <label htmlFor="up-src">Kaynak</label>
-            <select id="up-src" value={source} onChange={(e) => setSource(e.target.value as ImageSource)}>
-              {(Object.keys(IMAGE_SOURCES) as ImageSource[]).map((k) => <option key={k} value={k}>{IMAGE_SOURCES[k]}</option>)}
-            </select>
+            <label htmlFor="up-note">Not (isteğe bağlı)</label>
+            <input id="up-note" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-          <div className="field">
-            <label htmlFor="up-date">Çekim tarihi</label>
-            <input id="up-date" type="date" value={takenAt} max={clinicDate()} onChange={(e) => setTakenAt(e.target.value)} />
-            {errors.takenAt && <span className="err">{errors.takenAt}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="up-teeth">Dişler (FDI, virgülle; panoramikte boş)</label>
-            <input id="up-teeth" value={teeth} onChange={(e) => setTeeth(e.target.value)} placeholder="Ör. 36, 37" />
-            {errors.teeth && <span className="err">{errors.teeth}</span>}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="up-note">Not (isteğe bağlı)</label>
-          <input id="up-note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        <footer className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Yükleniyor…' : 'Yükle'}</button>
-        </footer>
-      </form>
-    </div>
+          <footer className="row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+            <button className="btn primary" disabled={busy}>{busy ? 'Yükleniyor…' : 'Yükle'}</button>
+          </footer>
+        </form>
+      </div>
+    </Portal>
   );
 }

@@ -159,4 +159,9 @@ export const httpApi: Api = {
   createLabOrder: (input) => call('/lab/orders', json('POST', input)),
   updateLabOrder: (id, input) => call(`/lab/orders/${id}`, json('PATCH', input)),
   setLabStatus: (id, input) => call(`/lab/orders/${id}/status`, json('POST', input)),
+  rxTemplates: (all) => call(`/rx/templates${all ? '?all=1' : ''}`),
+  saveRxTemplate: (input, id) => call(id ? `/rx/templates/${id}` : '/rx/templates', json(id ? 'PATCH' : 'POST', input)),
+  prescriptions: (pid) => call(`/patients/${pid}/prescriptions`),
+  createPrescription: (pid, input) => call(`/patients/${pid}/prescriptions`, json('POST', input)),
+  sendPrescriptionSms: (id) => call(`/prescriptions/${id}/sms`, json('POST', {})),
 };

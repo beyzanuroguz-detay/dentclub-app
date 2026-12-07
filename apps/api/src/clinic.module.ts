@@ -11,6 +11,8 @@ import { NotificationsController } from './mobile/notifications.controller';
 import { NotificationsService } from './mobile/notifications.service';
 import { LabController } from './lab/lab.controller';
 import { LabService } from './lab/lab.service';
+import { RxController } from './rx/rx.controller';
+import { RxService } from './rx/rx.service';
 import { MetaController } from './meta/meta.controller';
 import { ConsentsController } from './consents/consents.controller';
 import { ConsentsService } from './consents/consents.service';
@@ -30,9 +32,9 @@ import { SettingsController } from './settings/settings.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 
-/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar, bildirimler, laboratuvar. */
+/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar, bildirimler, laboratuvar, reçete. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService],
 })
 export class ClinicModule {}

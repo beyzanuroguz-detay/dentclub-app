@@ -73,6 +73,12 @@ import {
   isValidTc,
   PATIENT_LANGUAGES,
   visitStateOf,
+
+  rxConflicts,
+  rxSmsText,
+  type PrescriptionView,
+  type RxItem,
+  type RxTemplate,
 } from '@dentclub/shared';
 import { addDays, at, clinicDate, minutesOfDay, toMin, weekday } from '../format';
 
@@ -900,9 +906,91 @@ export const demoLabApi: Pick<Api, 'labs' | 'saveLab' | 'labOrders' | 'labOrder'
   );
 }
 
+// ── Reçete (DENT-14): API kurallarının aynası ──────────────────────────
+const rxTplDb: RxTemplate[] = [
+  { id: 'rt0', name: 'Çekim sonrası', diagnosis: 'Post op med', active: true, items: [
+    { name: 'Amoklavin 1 gr tb.', boxes: 1, usage: '2x1', note: null },
+    { name: 'Apranax Forte 550 mg tb.', boxes: 1, usage: '2x1', note: 'Tok karnına' },
+    { name: 'Klorhex gargara', boxes: 1, usage: '3x1', note: null },
+  ] },
+  { id: 'rt1', name: 'Çekim sonrası (penisilin alerjisi)', diagnosis: 'Post op med', active: true, items: [
+    { name: 'Cleocin 300 mg kaps.', boxes: 1, usage: '3x1', note: null },
+    { name: 'Parol 500 mg tb.', boxes: 1, usage: '3x1', note: null },
+    { name: 'Klorhex gargara', boxes: 1, usage: '3x1', note: null },
+  ] },
+  { id: 'rt2', name: 'Ağrı kesici', diagnosis: 'Pulpitis', active: true, items: [{ name: 'Arveles 25 mg tb.', boxes: 1, usage: '2x1', note: 'Tok karnına' }] },
+];
+const rxDb: PrescriptionView[] = [];
+function rxCheck(diagnosis: string, items: RxItem[]) {
+  const f: { field: string; message: string }[] = [];
+  if (diagnosis.trim().length < 2) f.push({ field: 'diagnosis', message: 'Tanı gerekli' });
+  if (!items.length) f.push({ field: 'items', message: 'En az bir ilaç yazılmalı' });
+  items.forEach((it, i) => {
+    if (it.name.trim().length < 2) f.push({ field: `items.${i}.name`, message: 'İlaç adı gerekli' });
+    if (!(it.boxes >= 1 && it.boxes <= 10)) f.push({ field: `items.${i}.boxes`, message: '1–10 kutu' });
+    if (!it.usage.trim()) f.push({ field: `items.${i}.usage`, message: 'Kullanım gerekli' });
+  });
+  if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+  return items.map((it) => ({ name: it.name.trim(), boxes: it.boxes, usage: it.usage.trim(), note: it.note?.trim() || null }));
+}
+export const demoRxApi: Pick<Api, 'rxTemplates' | 'saveRxTemplate' | 'prescriptions' | 'createPrescription' | 'sendPrescriptionSms'> = {
+  async rxTemplates(all) {
+    await sleep(60);
+    needPerm('recete:yaz');
+    return structuredClone(rxTplDb.filter((t) => all || t.active)).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveRxTemplate(input, id) {
+    await sleep();
+    needPerm('recete:yaz');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Şablon adı gerekli' }]);
+    const items = rxCheck(input.diagnosis, input.items);
+    if (rxTplDb.some((t) => t.name === name && t.id !== id)) throw new ApiError(409, 'Bu adla bir şablon var.');
+    const v: RxTemplate = { id: id ?? uid(), name, diagnosis: input.diagnosis.trim(), items, active: input.active };
+    const i = rxTplDb.findIndex((t) => t.id === id);
+    if (id && i < 0) throw new ApiError(404, 'Şablon bulunamadı.');
+    if (i >= 0) rxTplDb[i] = v;
+    else rxTplDb.push(v);
+    return structuredClone(v);
+  },
+  async prescriptions(pid) {
+    await sleep(60);
+    needPerm('recete:yaz');
+    return structuredClone(rxDb.filter((r) => r.patient.id === pid)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async createPrescription(pid, input) {
+    await sleep();
+    needPerm('recete:yaz');
+    if (!isDoctorRole(session!.role)) throw new ApiError(403, 'Reçeteyi hekim yazar.');
+    const p = findPatient(pid);
+    const items = rxCheck(input.diagnosis, input.items);
+    const conflicts = rxConflicts(items, anamnesisDb.get(pid)?.at(-1)?.data ?? null);
+    const reason = input.overrideReason?.trim() || null;
+    if (conflicts.length && (reason?.length ?? 0) < 5) throw new ApiError(400, 'Alerji / ilaç uyarısı var; devam etmek için gerekçe yazın.', [{ field: 'overrideReason', message: 'Gerekçe gerekli (en az 5 karakter)' }]);
+    const v: PrescriptionView = {
+      id: uid(), no: rxDb.reduce((m, x) => Math.max(m, x.no), 70423) + 1,
+      patient: { id: p.id, name: `${p.firstName} ${p.lastName}`, nationalId: p.nationalId, phone: p.phone },
+      doctor: { id: session!.id, name: session!.fullName }, diagnosis: input.diagnosis.trim(), items, conflicts,
+      overrideReason: conflicts.length ? reason : null, smsAt: null, smsText: null, createdAt: new Date().toISOString(),
+    };
+    rxDb.push(v);
+    return structuredClone(v);
+  },
+  async sendPrescriptionSms(id) {
+    await sleep();
+    needPerm('recete:yaz');
+    const v = rxDb.find((r) => r.id === id);
+    if (!v) throw new ApiError(404, 'Reçete bulunamadı.');
+    v.smsText = rxSmsText(v, channelDb.clinicName);
+    v.smsAt = new Date().toISOString();
+    return structuredClone(v);
+  },
+};
+
 export const demoApi: Api = {
   ...demoSettingsApi,
   ...demoLabApi,
+  ...demoRxApi,
   async login(email) {
     await sleep();
     const u = DEMO_USERS.find((x) => x.email === email.trim().toLowerCase());

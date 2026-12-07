@@ -812,18 +812,18 @@ export function accessActionLabel(action: string): string {
   const AREA: Record<string, string> = {
     hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
     anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
-    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu',
   };
   const VERB: Record<string, string> = {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
     'kayit-ekle': 'kayıt ekle', 'kayit-kapat': 'kayıt kapat', 'uyari-gecildi': 'uyarı geçildi', 'surum-goruntule': 'sürüm görüntüle',
     'imza-goruntule': 'imza görüntüle', 'kvkk-imza-goruntule': 'KVKK imzası görüntüle', 'yeni-surum': 'yeni sürüm', ac: 'aç',
-    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti',
+    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti', sms: 'SMS',
   };
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
 
-export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab'] as const;
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete'] as const;
 
 export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
 export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
@@ -1140,4 +1140,133 @@ export interface LabOrderQuery {
   view?: 'acik' | 'geciken' | 'hepsi';
   labId?: string;
   patientId?: string;
+}
+
+// ── Reçete (DENT-14) ─────────────────────────────────────────────────────
+
+export const DRUG_CLASSES = {
+  PENISILIN: 'Penisilin grubu antibiyotik',
+  NSAII: 'NSAİİ ağrı kesici',
+  ANTISEPTIK: 'Antiseptik',
+  DIGER: 'Diğer',
+} as const;
+export type DrugClass = keyof typeof DRUG_CLASSES;
+
+export interface DrugInfo {
+  /** Reçetede yazılan ad (marka + doz + form) */
+  name: string;
+  active: string;
+  cls: DrugClass;
+}
+
+/** Sık yazılan ilaçlar: ad önerisi ve çakışma kontrolü için. Liste dışı ilaç serbest yazılır. */
+export const DRUGS: DrugInfo[] = [
+  { name: 'Amoklavin 1 gr tb.', active: 'amoksisilin klavulanik asit', cls: 'PENISILIN' },
+  { name: 'Augmentin 1 gr tb.', active: 'amoksisilin klavulanik asit', cls: 'PENISILIN' },
+  { name: 'Largopen 1 gr tb.', active: 'amoksisilin', cls: 'PENISILIN' },
+  { name: 'Cleocin 300 mg kaps.', active: 'klindamisin', cls: 'DIGER' },
+  { name: 'Flagyl 500 mg tb.', active: 'metronidazol', cls: 'DIGER' },
+  { name: 'Apranax Forte 550 mg tb.', active: 'naproksen', cls: 'NSAII' },
+  { name: 'Arveles 25 mg tb.', active: 'deksketoprofen', cls: 'NSAII' },
+  { name: 'Majezik 100 mg tb.', active: 'flurbiprofen', cls: 'NSAII' },
+  { name: 'Dolorex 50 mg tb.', active: 'diklofenak', cls: 'NSAII' },
+  { name: 'Parol 500 mg tb.', active: 'parasetamol', cls: 'DIGER' },
+  { name: 'Klorhex gargara', active: 'klorheksidin', cls: 'ANTISEPTIK' },
+];
+
+export interface RxItem {
+  /** İlaç adı, doz ve form: "Amoklavin 1 gr tb." */
+  name: string;
+  /** Kutu sayısı (D: I (Bir) B) */
+  boxes: number;
+  /** Kullanım: "2x1" */
+  usage: string;
+  note: string | null;
+}
+
+const trLow = (s: string) => s.toLocaleLowerCase('tr');
+const firstWord = (s: string) => trLow(s).split(/\s+/)[0] ?? '';
+
+/** Yazılan ada göre ilacı tanır (marka adı ya da etken madde). */
+export function drugOf(name: string): DrugInfo | undefined {
+  const n = trLow(name);
+  return DRUGS.find((d) => n.includes(firstWord(d.name))) ?? DRUGS.find((d) => n.includes(firstWord(d.active)));
+}
+
+export type RxConflictKind = 'ALERJI' | 'ETKILESIM' | 'MUKERRER';
+export interface RxConflict {
+  item: string;
+  kind: RxConflictKind;
+  message: string;
+}
+
+/** Reçete–anamnez çakışmaları. Kural tek yerde: API kaydederken ve ekran aynı fonksiyonu kullanır. */
+export function rxConflicts(items: Pick<RxItem, 'name'>[], a: AnamnesisData | null): RxConflict[] {
+  if (!a) return [];
+  const out: RxConflict[] = [];
+  const other = trLow(a.allergiesOther);
+  const meds = trLow(a.medications);
+  for (const it of items) {
+    const name = it.name.trim();
+    if (!name) continue;
+    const d = drugOf(name);
+    const add = (kind: RxConflictKind, message: string) => out.push({ item: name, kind, message });
+    if (d?.cls === 'PENISILIN' && a.allergies.includes('PENISILIN')) add('ALERJI', 'Hastanın penisilin alerjisi var');
+    if (d?.cls === 'NSAII' && a.allergies.includes('NSAII')) add('ALERJI', 'Hastanın ağrı kesici / aspirin (NSAİİ) alerjisi var');
+    const words = [firstWord(name), ...(d ? [firstWord(d.active)] : []), ...(d?.cls === 'PENISILIN' ? ['penisilin'] : [])].filter((w) => w.length >= 4);
+    if (other && words.some((w) => other.includes(w))) add('ALERJI', `Alerji notu: ${a.allergiesOther.trim()}`);
+    if (meds && words.some((w) => meds.includes(w))) add('MUKERRER', `Hasta zaten kullanıyor: ${a.medications.trim()}`);
+    if (d?.cls === 'NSAII') {
+      if (a.medFlags.includes('KAN_SULANDIRICI')) add('ETKILESIM', 'Kan sulandırıcı kullanıyor: NSAİİ kanama riskini artırır');
+      if (a.diseases.includes('KANAMA')) add('ETKILESIM', 'Kanama-pıhtılaşma bozukluğu var');
+      if (a.pregnancy === 'GEBE') add('ETKILESIM', 'Gebe: NSAİİ önerilmez');
+    }
+    if (d?.active === 'metronidazol' && a.alcohol !== 'YOK') add('ETKILESIM', 'Alkol kullanıyor: metronidazol ile alınmamalı');
+  }
+  return out;
+}
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const WORDS = ['Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı', 'Yedi', 'Sekiz', 'Dokuz', 'On'];
+export const rxRoman = (n: number) => ROMAN[n - 1] ?? String(n);
+/** Kutu sayısı reçete yazımıyla: "I (Bir) B" */
+export const rxBoxes = (n: number) => `${rxRoman(n)} (${WORDS[n - 1] ?? n}) B`;
+
+export interface RxTemplate {
+  id: string;
+  name: string;
+  diagnosis: string;
+  items: RxItem[];
+  active: boolean;
+}
+export type RxTemplateInput = Omit<RxTemplate, 'id'>;
+
+export interface PrescriptionView {
+  id: string;
+  /** Protokol no */
+  no: number;
+  patient: { id: string; name: string; nationalId: string | null; phone: string };
+  doctor: { id: string; name: string };
+  diagnosis: string;
+  items: RxItem[];
+  /** Yazıldığı anda görülen ve gerekçeyle geçilen uyarılar */
+  conflicts: RxConflict[];
+  overrideReason: string | null;
+  smsAt: string | null;
+  smsText: string | null;
+  createdAt: string;
+}
+
+export interface PrescriptionInput {
+  diagnosis: string;
+  items: RxItem[];
+  /** Çakışma varsa zorunlu (en az 5 karakter) */
+  overrideReason?: string | null;
+}
+
+/** Hastaya giden reçete SMS'i. */
+export function rxSmsText(p: Pick<PrescriptionView, 'patient' | 'doctor' | 'items' | 'createdAt'>, clinic: string): string {
+  const day = new Date(p.createdAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
+  const lines = p.items.map((it, i) => `${i + 1}) ${it.name} ${it.usage}${it.note ? ` ${it.note}` : ''}`);
+  return `Sayın ${p.patient.name}, ${clinic} ${day} tarihli reçeteniz (${p.doctor.name}): ${lines.join('; ')}. Geçmiş olsun.`;
 }

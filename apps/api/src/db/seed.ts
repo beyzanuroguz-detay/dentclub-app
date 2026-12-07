@@ -69,6 +69,20 @@ export const SEED_MESSAGES: { event: string; channel: 'SMS' | 'WHATSAPP' | 'EPOS
   { event: 'KONTROL_HATIRLATMA', channel: 'SMS', title: 'Kontrol zamanı', body: 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}' },
 ];
 
+export const SEED_RX = [
+  { name: 'Çekim sonrası', diagnosis: 'Post op med', items: [
+    { name: 'Amoklavin 1 gr tb.', boxes: 1, usage: '2x1', note: null },
+    { name: 'Apranax Forte 550 mg tb.', boxes: 1, usage: '2x1', note: 'Tok karnına' },
+    { name: 'Klorhex gargara', boxes: 1, usage: '3x1', note: null },
+  ] },
+  { name: 'Çekim sonrası (penisilin alerjisi)', diagnosis: 'Post op med', items: [
+    { name: 'Cleocin 300 mg kaps.', boxes: 1, usage: '3x1', note: null },
+    { name: 'Parol 500 mg tb.', boxes: 1, usage: '3x1', note: null },
+    { name: 'Klorhex gargara', boxes: 1, usage: '3x1', note: null },
+  ] },
+  { name: 'Ağrı kesici', diagnosis: 'Pulpitis', items: [{ name: 'Arveles 25 mg tb.', boxes: 1, usage: '2x1', note: 'Tok karnına' }] },
+];
+
 export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
   await db
     .insert(schema.units)
@@ -76,6 +90,8 @@ export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
     .onConflictDoNothing();
   await db.insert(schema.procedureTypes).values(SEED_PROCEDURES).onConflictDoNothing();
   await db.insert(schema.messageTemplates).values(SEED_MESSAGES).onConflictDoNothing();
+  // Reçete şablonları (klinik örneği: çekim sonrası); hekimler Ayarlar > Reçete şablonları'ndan düzenler
+  await db.insert(schema.rxTemplates).values(SEED_RX).onConflictDoNothing();
 
   // Örnek hekimler, vardiyaları ve örnek fiyat listesi (SEED_DOCTORS=1 ile)
   if (process.env.SEED_DOCTORS === '1') {

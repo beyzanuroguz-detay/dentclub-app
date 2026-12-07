@@ -136,4 +136,15 @@ export const httpApi: Api = {
   progress: (pid) => call(`/patients/${pid}/progress`),
   delayedTreatments: () => call('/sessions/delayed'),
   saveInstitution: (input, id) => call(id ? `/institutions/${id}` : '/institutions', json(id ? 'PUT' : 'POST', input)),
+  accessLogs: (q) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]));
+    return call(`/access-logs?${p}`);
+  },
+  messageTemplates: () => call('/message-templates'),
+  saveMessageTemplate: (input, id) => call(id ? `/message-templates/${id}` : '/message-templates', json(id ? 'PUT' : 'POST', input)),
+  channels: () => call('/settings/channels'),
+  saveChannels: (input) => call('/settings/channels', json('PUT', input)),
+  importRows: (kind, rows, dryRun) => call(`/import/${kind}`, json('POST', { rows, dryRun })),
+  backupStatus: () => call('/backup'),
+  backupNow: () => call('/backup', { method: 'POST' }),
 };

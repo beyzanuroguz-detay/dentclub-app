@@ -1,8 +1,14 @@
 import { Portal } from '../components/Portal';
 import { ConsentTemplates } from '../components/ConsentTemplates';
 import { PriceList } from '../components/PriceList';
+import { AccessLog } from '../components/AccessLog';
+import { DataImport } from '../components/DataImport';
+import { MessageTemplates } from '../components/MessageTemplates';
 import {
   isDoctorRole,
+  PERMISSION_LABELS,
+  PERMISSIONS,
+  ROLE_PERMISSIONS,
   STAFF_ROLE_HINTS,
   STAFF_ROLE_LABELS,
   STAFF_ROLES,
@@ -11,7 +17,7 @@ import {
   type StaffUser,
   type StaffUserInput,
 } from '@dentclub/shared';
-import { Clock, KeyRound, Pencil, Plus, ShieldCheck, X } from 'lucide-react';
+import { Check, Clock, KeyRound, Minus, Pencil, Plus, ShieldCheck, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Avatar } from '../components/Avatar';
@@ -44,14 +50,14 @@ const TABS = [
   { id: 'kullanicilar', label: 'Kullanıcılar' },
   { id: 'fiyat', label: 'Fiyat listesi' },
   { id: 'onam', label: 'Onam şablonları' },
-  { id: 'log', label: 'Erişim logu', soon: 'DENT-12' },
-  { id: 'mesaj', label: 'Mesaj şablonları', soon: 'DENT-12' },
-  { id: 'aktarim', label: 'Veri aktarımı', soon: 'DENT-12' },
+  { id: 'yetki', label: 'Yetkiler' },
+  { id: 'log', label: 'Erişim logu' },
+  { id: 'mesaj', label: 'Mesajlar' },
+  { id: 'aktarim', label: 'Aktarım ve yedek' },
 ] as const;
 
 export function Settings({ toneOf, onChanged }: { toneOf(id: string): number | null; onChanged(): void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('kullanicilar');
-  const current = TABS.find((t) => t.id === tab)!;
   return (
     <section className="page settings">
       <header className="page-head">
@@ -71,13 +77,45 @@ export function Settings({ toneOf, onChanged }: { toneOf(id: string): number | n
         <PriceList />
       ) : tab === 'onam' ? (
         <ConsentTemplates />
+      ) : tab === 'yetki' ? (
+        <PermissionMatrix />
+      ) : tab === 'log' ? (
+        <AccessLog />
+      ) : tab === 'mesaj' ? (
+        <MessageTemplates />
       ) : (
-        <div className="glass card soon-inline">
-          <h2>{current.label}</h2>
-          <p className="muted">Bu bölüm Jira {'soon' in current ? current.soon : ''} kapsamında sırayla geliştirilecek.</p>
-        </div>
+        <DataImport />
       )}
     </section>
+  );
+}
+
+/** Rol × yetki tablosu (DENT-2 kararı; kaynak packages/shared/src/roles.ts). Salt okunur. */
+function PermissionMatrix() {
+  return (
+    <div className="glass card">
+      <div className="card-head">
+        <div>
+          <h2>Yetki matrisi</h2>
+          <span className="muted">Rollerin yetkileri klinik kararıyla sabittir; kişiye rol Kullanıcılar sekmesinden verilir. Fiyat ve indirim yalnız yönetici hekimdedir.</span>
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table className="appt-table perm-table">
+          <thead><tr><th>Yetki</th>{STAFF_ROLES.map((r) => <th key={r}>{STAFF_ROLE_LABELS[r]}</th>)}</tr></thead>
+          <tbody>
+            {PERMISSIONS.map((p) => (
+              <tr key={p}>
+                <td>{PERMISSION_LABELS[p]}</td>
+                {STAFF_ROLES.map((r) => (
+                  <td key={r}>{ROLE_PERMISSIONS[r].includes(p) ? <Check className="yes" size={15} strokeWidth={2} aria-label="var" /> : <Minus className="no" size={14} strokeWidth={1.5} aria-label="yok" />}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 

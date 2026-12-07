@@ -1,4 +1,12 @@
 import type {
+  AccessLogPage,
+  AccessLogQuery,
+  BackupStatus,
+  ChannelSettings,
+  ImportKind,
+  ImportResult,
+  MessageTemplate,
+  MessageTemplateInput,
   DelayedTreatment,
   PatientProgress,
   SessionInput,
@@ -144,6 +152,14 @@ export interface Api {
   approveSession(id: string, satisfactionNote?: string | null): Promise<SessionView>;
   progress(patientId: string): Promise<PatientProgress>;
   delayedTreatments(): Promise<DelayedTreatment[]>;
+  accessLogs(q: AccessLogQuery): Promise<AccessLogPage>;
+  messageTemplates(): Promise<MessageTemplate[]>;
+  saveMessageTemplate(input: MessageTemplateInput, id?: string): Promise<MessageTemplate>;
+  channels(): Promise<ChannelSettings>;
+  saveChannels(input: ChannelSettings): Promise<ChannelSettings>;
+  importRows(kind: ImportKind, rows: { row: number; values: Record<string, string> }[], dryRun: boolean): Promise<ImportResult>;
+  backupStatus(): Promise<BackupStatus>;
+  backupNow(): Promise<BackupStatus>;
 }
 
 export interface PatientListQuery {

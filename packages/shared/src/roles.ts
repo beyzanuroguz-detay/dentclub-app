@@ -57,6 +57,16 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   HASTA: ['randevu:oku', 'plan:oku'],
 };
 
+/** Ayarlar > Yetki matrisi için okunur adlar. */
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  'randevu:oku': 'Randevuları görme', 'randevu:yaz': 'Randevu verme / değiştirme', 'hasta:oku': 'Hasta kartını görme', 'hasta:yaz': 'Hasta kaydı / düzenleme',
+  'anamnez:yaz': 'Anamnez doldurma', 'plan:oku': 'Tedavi planını görme', 'plan:yaz': 'Tedavi planı hazırlama', 'plan:indirim': 'İndirim ve kalem fiyatı',
+  'fiyat:oku': 'Fiyat listesini görme', 'onam:yaz': 'Onam imzalatma', 'seans:yaz': 'Seans girme', 'seans:onayla': 'Seans onaylama',
+  'memnuniyet:oku': 'Memnuniyet notu', 'recete:yaz': 'Reçete', 'lab:yaz': 'Laboratuvar işleri', 'odeme:oku': 'Ödemeleri görme', 'odeme:yaz': 'Tahsilat girme',
+  'hakedis:oku': 'Hakediş', 'kurum:oku': 'Kurum anlaşmaları', 'stok:yaz': 'Stok', 'rapor:oku': 'Raporlar', 'rapor:tum-hekimler': 'Tüm hekimlerin rakamları',
+  'ayar:yonet': 'Ayarlar ve kullanıcılar', 'log:oku': 'Erişim logu (KVKK)',
+};
+
 export function hasPermission(role: Role, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
 }

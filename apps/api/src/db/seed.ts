@@ -60,12 +60,22 @@ export const SEED_CONSENTS: { kind: 'GENEL' | 'ISLEM'; title: string; body: stri
     aftercare: 'Geçici kronla yapışkan ve sert gıdalardan kaçının. Diş ipi kullanırken ipi yandan çekin. Kalıcı kron sonrası ilk günlerde hafif hassasiyet normaldir.' },
 ];
 
+/** Örnek mesaj şablonları (DENT-12). Klinik kendi metniyle değiştirir. */
+export const SEED_MESSAGES: { event: string; channel: 'SMS' | 'WHATSAPP' | 'EPOSTA'; title: string; body: string }[] = [
+  { event: 'RANDEVU_ONAY', channel: 'SMS', title: 'Randevu onayı (SMS)', body: 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}' },
+  { event: 'RANDEVU_HATIRLATMA', channel: 'SMS', title: 'Randevu hatırlatma (SMS)', body: 'Sayın {hasta}, yarın {saat} randevunuzu hatırlatırız. Gelemeyecekseniz lütfen bizi arayın. {klinik}' },
+  { event: 'RANDEVU_HATIRLATMA', channel: 'WHATSAPP', title: 'Randevu hatırlatma (WhatsApp)', body: 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak için bu mesaja "Evet" yazabilirsiniz. {klinik}' },
+  { event: 'TEDAVI_SONRASI', channel: 'WHATSAPP', title: 'Tedavi sonrası bilgilendirme', body: 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}' },
+  { event: 'KONTROL_HATIRLATMA', channel: 'SMS', title: 'Kontrol zamanı', body: 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}' },
+];
+
 export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
   await db
     .insert(schema.units)
     .values(SEED_UNITS.map((name) => ({ name })))
     .onConflictDoNothing();
   await db.insert(schema.procedureTypes).values(SEED_PROCEDURES).onConflictDoNothing();
+  await db.insert(schema.messageTemplates).values(SEED_MESSAGES).onConflictDoNothing();
 
   // Örnek hekimler, vardiyaları ve örnek fiyat listesi (SEED_DOCTORS=1 ile)
   if (process.env.SEED_DOCTORS === '1') {

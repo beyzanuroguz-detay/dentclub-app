@@ -775,3 +775,229 @@ export interface DelayedTreatment {
   lastAt: string | null;
   days: number;
 }
+
+// ── Ayarlar: erişim logu, mesaj şablonları, veri aktarımı, yedek (DENT-12) ──
+
+export interface AccessLogEntry {
+  id: string;
+  at: string;
+  user: Named | null;
+  patient: Named | null;
+  action: string;
+  detail: string | null;
+}
+
+export interface AccessLogPage {
+  items: AccessLogEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AccessLogQuery {
+  userId?: string;
+  patientId?: string;
+  /** Hasta adı / soyadı içinde arama */
+  q?: string;
+  /** İşlem öneki: 'hasta', 'plan', 'onam' … */
+  action?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+}
+
+/** İşlem kodunun ekranda okunacak adı ("hasta:goruntule" → "Hasta · görüntüle"). */
+export function accessActionLabel(action: string): string {
+  const [area, verb = ''] = action.split(':');
+  const AREA: Record<string, string> = {
+    hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
+    anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek',
+  };
+  const VERB: Record<string, string> = {
+    goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
+    'kayit-ekle': 'kayıt ekle', 'kayit-kapat': 'kayıt kapat', 'uyari-gecildi': 'uyarı geçildi', 'surum-goruntule': 'sürüm görüntüle',
+    'imza-goruntule': 'imza görüntüle', 'kvkk-imza-goruntule': 'KVKK imzası görüntüle', 'yeni-surum': 'yeni sürüm', ac: 'aç',
+    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste',
+  };
+  return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
+}
+
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek'] as const;
+
+export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
+export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
+
+export const MESSAGE_EVENTS = {
+  RANDEVU_ONAY: 'Randevu oluşturulunca',
+  RANDEVU_HATIRLATMA: 'Randevu hatırlatma',
+  TEDAVI_SONRASI: 'Tedavi sonrası bilgilendirme',
+  KONTROL_HATIRLATMA: 'Kontrol zamanı',
+  ODEME_HATIRLATMA: 'Ödeme hatırlatma',
+  DOGUM_GUNU: 'Doğum günü',
+  KAMPANYA: 'Kampanya / duyuru',
+} as const;
+export type MessageEvent = keyof typeof MESSAGE_EVENTS;
+/** Ticari ileti: yalnız İYS izni olan hastaya gider. */
+export const MARKETING_EVENTS: MessageEvent[] = ['DOGUM_GUNU', 'KAMPANYA'];
+
+export const MESSAGE_VARIABLES = {
+  hasta: 'Hasta adı soyadı',
+  tarih: 'Randevu tarihi',
+  saat: 'Randevu saati',
+  hekim: 'Hekim',
+  klinik: 'Klinik adı',
+  tutar: 'Tutar',
+} as const;
+
+/** {hasta}, {tarih} … değişkenlerini doldurur; bilinmeyen değişken olduğu gibi kalır. */
+export function renderMessage(body: string, vars: Partial<Record<keyof typeof MESSAGE_VARIABLES, string>>): string {
+  return body.replace(/\{(\w+)\}/g, (m, k: string) => (vars as Record<string, string | undefined>)[k] ?? m);
+}
+
+/** Şablonda tanımsız değişken var mı? */
+export function unknownMessageVars(body: string): string[] {
+  return [...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !(k in MESSAGE_VARIABLES));
+}
+
+export const SMS_SEGMENT = 155;
+
+export interface MessageTemplate {
+  id: string;
+  event: MessageEvent;
+  channel: MessageChannel;
+  title: string;
+  body: string;
+  active: boolean;
+  updatedAt: string;
+}
+export type MessageTemplateInput = Pick<MessageTemplate, 'event' | 'channel' | 'title' | 'body' | 'active'>;
+
+export interface ChannelSettings {
+  clinicName: string;
+  sms: { enabled: boolean; sender: string };
+  whatsapp: { enabled: boolean; number: string };
+  eposta: { enabled: boolean; from: string };
+  /** Randevudan kaç saat önce hatırlatılır */
+  reminderHours: number;
+}
+export const DEFAULT_CHANNELS: ChannelSettings = {
+  clinicName: 'Dentclub',
+  sms: { enabled: false, sender: 'DENTCLUB' },
+  whatsapp: { enabled: false, number: '' },
+  eposta: { enabled: false, from: '' },
+  reminderHours: 24,
+};
+
+export const IMPORT_KINDS = { HASTA: 'Hastalar', RANDEVU: 'Randevular', PLAN: 'Tedavi planları', BAKIYE: 'Açılış bakiyeleri' } as const;
+export type ImportKind = keyof typeof IMPORT_KINDS;
+
+export interface ImportField {
+  key: string;
+  label: string;
+  required: boolean;
+  /** Başlık eşleştirmede tanınan adlar (küçük harf, Türkçe karakterli) */
+  aliases: string[];
+}
+
+const HASTA_KEY: ImportField[] = [
+  { key: 'tc', label: 'TC kimlik no', required: false, aliases: ['tc', 'tc no', 'tc kimlik', 'tc kimlik no', 'kimlik no', 'tckn'] },
+  { key: 'telefon', label: 'Telefon', required: false, aliases: ['telefon', 'tel', 'gsm', 'cep', 'cep telefonu', 'telefon no'] },
+  { key: 'adSoyad', label: 'Hasta adı soyadı', required: false, aliases: ['hasta', 'ad soyad', 'adı soyadı', 'hasta adı', 'isim'] },
+];
+
+export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
+  HASTA: [
+    { key: 'ad', label: 'Ad', required: true, aliases: ['ad', 'adı', 'isim', 'hasta adı'] },
+    { key: 'soyad', label: 'Soyad', required: true, aliases: ['soyad', 'soyadı', 'soyisim'] },
+    { key: 'adSoyad', label: 'Ad soyad (tek sütun)', required: false, aliases: ['ad soyad', 'adı soyadı', 'hasta', 'hasta adı soyadı'] },
+    { key: 'telefon', label: 'Telefon', required: true, aliases: ['telefon', 'tel', 'gsm', 'cep', 'cep telefonu', 'telefon no'] },
+    { key: 'tc', label: 'TC kimlik no', required: false, aliases: ['tc', 'tc no', 'tc kimlik', 'tc kimlik no', 'kimlik no', 'tckn'] },
+    { key: 'dogumTarihi', label: 'Doğum tarihi', required: false, aliases: ['doğum tarihi', 'dogum tarihi', 'd. tarihi', 'doğum'] },
+    { key: 'eposta', label: 'E-posta', required: false, aliases: ['e-posta', 'eposta', 'email', 'e-mail', 'mail'] },
+    { key: 'adres', label: 'Adres', required: false, aliases: ['adres'] },
+    { key: 'not', label: 'Not', required: false, aliases: ['not', 'notlar', 'açıklama', 'aciklama'] },
+  ],
+  RANDEVU: [
+    ...HASTA_KEY,
+    { key: 'hekim', label: 'Hekim', required: true, aliases: ['hekim', 'doktor', 'dt', 'diş hekimi'] },
+    { key: 'tarih', label: 'Tarih', required: true, aliases: ['tarih', 'randevu tarihi', 'gün'] },
+    { key: 'saat', label: 'Saat', required: true, aliases: ['saat', 'randevu saati', 'başlangıç'] },
+    { key: 'sure', label: 'Süre (dk)', required: false, aliases: ['süre', 'sure', 'dakika', 'süre (dk)'] },
+    { key: 'not', label: 'Not', required: false, aliases: ['not', 'işlem', 'açıklama', 'aciklama'] },
+  ],
+  PLAN: [
+    ...HASTA_KEY,
+    { key: 'hekim', label: 'Hekim', required: true, aliases: ['hekim', 'doktor', 'dt'] },
+    { key: 'baslik', label: 'Plan başlığı', required: false, aliases: ['plan', 'plan adı', 'başlık', 'baslik', 'tedavi planı'] },
+    { key: 'kalem', label: 'İşlem', required: true, aliases: ['işlem', 'islem', 'tedavi', 'kalem', 'hizmet'] },
+    { key: 'dis', label: 'Diş no', required: false, aliases: ['diş', 'dis', 'diş no', 'dis no'] },
+    { key: 'adet', label: 'Adet', required: false, aliases: ['adet', 'miktar'] },
+    { key: 'tutar', label: 'Birim fiyat (TL)', required: true, aliases: ['tutar', 'fiyat', 'ücret', 'birim fiyat', 'tl'] },
+    { key: 'durum', label: 'Durum (onaylandı / teklif)', required: false, aliases: ['durum', 'onay'] },
+  ],
+  BAKIYE: [
+    ...HASTA_KEY,
+    { key: 'tutar', label: 'Bakiye (TL, borç +)', required: true, aliases: ['bakiye', 'borç', 'borc', 'tutar', 'kalan'] },
+    { key: 'not', label: 'Açıklama', required: false, aliases: ['açıklama', 'aciklama', 'not'] },
+  ],
+};
+
+export interface ImportRowError {
+  /** Dosyadaki satır no (başlık 1. satır) */
+  row: number;
+  message: string;
+}
+
+export interface ImportResult {
+  kind: ImportKind;
+  dryRun: boolean;
+  total: number;
+  created: number;
+  skipped: number;
+  errors: ImportRowError[];
+}
+
+/** "1.250,50" / "1250.5" / "₺1.250" → kuruş. Geçersizse null. */
+export function parseTlToKurus(v: string): number | null {
+  let s = String(v).replace(/[₺\sTLtl]/g, '');
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+/** "31.12.2024", "31/12/2024", "2024-12-31" → "2024-12-31". */
+export function parseTrDate(v: string): string | null {
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return iso(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+  if (m) return iso(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  return null;
+}
+function iso(y: number, mo: number, d: number): string | null {
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.toISOString().slice(0, 10);
+}
+
+/** "9:30", "09.30", "0930" → "09:30". */
+export function parseTime(v: string): string | null {
+  const m = String(v).trim().match(/^(\d{1,2})[:.]?(\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2]}`;
+}
+
+export interface BackupStatus {
+  enabled: boolean;
+  /** Yedek klasörü (yalnız yöneticiye gösterilir) */
+  dir: string | null;
+  hour: number;
+  keep: number;
+  running: boolean;
+  last: { at: string; file: string; sizeBytes: number } | null;
+  lastError: string | null;
+  nextAt: string | null;
+}

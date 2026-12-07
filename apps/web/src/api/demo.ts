@@ -4,6 +4,15 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  DEFAULT_CHANNELS,
+  IMPORT_FIELDS,
+  parseTime,
+  parseTlToKurus,
+  parseTrDate,
+  unknownMessageVars,
+  type AccessLogEntry,
+  type ChannelSettings,
+  type MessageTemplate,
   STAGE_DELAY_DAYS,
   type DelayedTreatment,
   type PlanProgressItem,
@@ -606,7 +615,145 @@ const hideNote = (s: SessionView): SessionView => {
   return { ...rest, items: s.items.map((i) => ({ ...i })) };
 };
 
+// ── Ayarlar (DENT-12): API kurallarının aynası ────────────────────────
+const LOG_ACTIONS = ['hasta:goruntule', 'hasta:goruntule', 'randevu:listele', 'plan:goruntule', 'anamnez:surum-goruntule', 'dis:goruntule', 'onam:imzala', 'seans:ekle', 'goruntu:ac', 'hasta:guncelle'];
+let logDb: AccessLogEntry[] | null = null;
+function demoLogs(): AccessLogEntry[] {
+  if (!logDb) {
+    logDb = Array.from({ length: 140 }, (_, i) => {
+      const u = staff[i % staff.length];
+      const p = patients[(i * 7) % patients.length];
+      const action = LOG_ACTIONS[(i * 3) % LOG_ACTIONS.length];
+      return { id: `l${i}`, at: new Date(Date.now() - i * 47 * 60_000).toISOString(), user: { id: u.id, name: u.fullName }, patient: { id: p.id, name: `${p.firstName} ${p.lastName}` }, action, detail: null };
+    });
+  }
+  return logDb;
+}
+const SEED_MSG: [MessageTemplate['event'], MessageTemplate['channel'], string, string][] = [
+  ['RANDEVU_ONAY', 'SMS', 'Randevu onayı (SMS)', 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}'],
+  ['RANDEVU_HATIRLATMA', 'SMS', 'Randevu hatırlatma (SMS)', 'Sayın {hasta}, yarın {saat} randevunuzu hatırlatırız. Gelemeyecekseniz lütfen bizi arayın. {klinik}'],
+  ['RANDEVU_HATIRLATMA', 'WHATSAPP', 'Randevu hatırlatma (WhatsApp)', 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak için bu mesaja "Evet" yazabilirsiniz. {klinik}'],
+  ['TEDAVI_SONRASI', 'WHATSAPP', 'Tedavi sonrası bilgilendirme', 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}'],
+  ['KONTROL_HATIRLATMA', 'SMS', 'Kontrol zamanı', 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}'],
+];
+const msgDb: MessageTemplate[] = SEED_MSG.map(([event, channel, title, body], i) => ({ id: `m${i}`, event, channel, title, body, active: true, updatedAt: daysAgo(20) }));
+let channelDb: ChannelSettings = { ...DEFAULT_CHANNELS, sms: { enabled: true, sender: 'DENTCLUB' } };
+const lowerTr = (v: string) => v.toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+const docName = (v: string) => lowerTr(v.replace(/^dt\.?\s*/i, ''));
+
+export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'saveMessageTemplate' | 'channels' | 'saveChannels' | 'importRows' | 'backupStatus' | 'backupNow'> = {
+  async accessLogs(q) {
+    await sleep(80);
+    needPerm('log:oku');
+    const t = q.q ? lowerTr(q.q) : '';
+    const all = demoLogs().filter((l) =>
+      (!q.userId || l.user?.id === q.userId) && (!q.patientId || l.patient?.id === q.patientId) && (!q.action || l.action.startsWith(`${q.action}:`)) &&
+      (!t || lowerTr(l.patient?.name ?? '').includes(t)) && (!q.from || l.at.slice(0, 10) >= q.from) && (!q.to || l.at.slice(0, 10) <= q.to));
+    const page = q.page ?? 1;
+    return { items: all.slice((page - 1) * 50, page * 50), total: all.length, page, pageSize: 50 };
+  },
+  async messageTemplates() {
+    await sleep(60);
+    needPerm('ayar:yonet');
+    return msgDb.map((m) => ({ ...m }));
+  },
+  async saveMessageTemplate(input, id) {
+    await sleep();
+    needPerm('ayar:yonet');
+    const f: { field: string; message: string }[] = [];
+    const title = input.title.trim();
+    const body = input.body.trim();
+    if (title.length < 3) f.push({ field: 'title', message: 'Başlık gerekli' });
+    if (body.length < 10) f.push({ field: 'body', message: 'Mesaj metni gerekli' });
+    const bad = unknownMessageVars(body);
+    if (bad.length) f.push({ field: 'body', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    if (msgDb.some((m) => m.id !== id && m.title === title)) throw new ApiError(409, 'Bu başlıkla bir şablon zaten var.');
+    const v = { ...input, title, body, updatedAt: new Date().toISOString() };
+    if (id) {
+      const m = msgDb.find((x) => x.id === id);
+      if (!m) throw new ApiError(404, 'Şablon bulunamadı.');
+      return { ...Object.assign(m, v) };
+    }
+    const m = { id: uid(), ...v };
+    msgDb.push(m);
+    return { ...m };
+  },
+  async channels() {
+    await sleep(60);
+    needPerm('ayar:yonet');
+    return structuredClone(channelDb);
+  },
+  async saveChannels(input) {
+    await sleep();
+    needPerm('ayar:yonet');
+    const f: { field: string; message: string }[] = [];
+    if (input.clinicName.trim().length < 2) f.push({ field: 'clinicName', message: 'Klinik adı gerekli' });
+    if (input.sms.enabled && input.sms.sender.trim().length < 3) f.push({ field: 'sms.sender', message: 'SMS başlığı gerekli' });
+    if (input.sms.sender.length > 11) f.push({ field: 'sms.sender', message: 'SMS başlığı en fazla 11 karakter' });
+    if (input.whatsapp.enabled && input.whatsapp.number.replace(/\D/g, '').length < 10) f.push({ field: 'whatsapp.number', message: 'WhatsApp numarası gerekli' });
+    if (input.eposta.enabled && !/^\S+@\S+\.\S+$/.test(input.eposta.from)) f.push({ field: 'eposta.from', message: 'Gönderen e-posta geçersiz' });
+    if (!(input.reminderHours >= 1 && input.reminderHours <= 72)) f.push({ field: 'reminderHours', message: '1–72 saat olmalı' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    channelDb = structuredClone({ ...input, whatsapp: { ...input.whatsapp, number: input.whatsapp.number.replace(/\D/g, '') } });
+    return structuredClone(channelDb);
+  },
+  /** Önizlemede satırlar API kurallarıyla kontrol edilir ve sayılır; kayıt yazılmaz. */
+  async importRows(kind, rows, dryRun) {
+    await sleep(300);
+    needPerm('ayar:yonet');
+    const errors: { row: number; message: string }[] = [];
+    let created = 0;
+    let skipped = 0;
+    const req = IMPORT_FIELDS[kind].filter((x) => x.required);
+    const doctor = (v: string) => staff.filter((u) => isDoctorRole(u.role) && (u.email === lowerTr(v) || docName(u.fullName) === docName(v) || docName(u.fullName).split(' ').includes(docName(v)))).length === 1;
+    const patient = (v: Record<string, string>) => {
+      if (v.tc) return patients.some((p) => p.nationalId === v.tc) || `TC ${v.tc} ile hasta bulunamadı`;
+      const ph = (v.telefon ?? '').replace(/\D/g, '').replace(/^90/, '').replace(/^0/, '');
+      return !ph ? 'Hasta için TC ya da telefon gerekli' : patients.some((p) => p.phone === ph) || `${ph} telefonlu hasta bulunamadı`;
+    };
+    for (const { row, values } of rows) {
+      const v = { ...values };
+      if (kind === 'HASTA' && !v.ad && v.adSoyad) { const parts = v.adSoyad.trim().split(/\s+/); v.soyad = parts.length > 1 ? parts.pop()! : ''; v.ad = parts.join(' '); }
+      const miss = req.filter((x) => !v[x.key]?.trim());
+      let e: string | null = miss.length ? `Eksik: ${miss.map((x) => x.label).join(', ')}` : null;
+      if (!e && kind === 'HASTA') {
+        const ph = v.telefon.replace(/\D/g, '').replace(/^90/, '').replace(/^0/, '');
+        if (ph.length !== 10) e = 'Telefon 10 haneli olmalı';
+        else if (v.tc && !isValidTc(v.tc)) e = 'TC kimlik no geçersiz';
+        else if (v.dogumTarihi && !parseTrDate(v.dogumTarihi)) e = 'Doğum tarihi okunamadı (GG.AA.YYYY)';
+        else if ((v.tc && patients.some((p) => p.nationalId === v.tc)) || patients.some((p) => p.phone === ph && lowerTr(`${p.firstName} ${p.lastName}`) === lowerTr(`${v.ad} ${v.soyad}`))) { skipped++; continue; }
+      } else if (!e) {
+        const p = patient(v);
+        if (p !== true) e = p;
+        else if ((kind === 'RANDEVU' || kind === 'PLAN') && !doctor(v.hekim)) e = `Hekim bulunamadı: ${v.hekim}`;
+        else if (kind === 'RANDEVU' && (!parseTrDate(v.tarih) || !parseTime(v.saat))) e = 'Tarih/saat okunamadı (GG.AA.YYYY, SS:DD)';
+        else if ((kind === 'PLAN' || kind === 'BAKIYE') && parseTlToKurus(v.tutar) === null) e = 'Tutar okunamadı';
+        else if (kind === 'PLAN' && v.dis && !isValidTooth(Number(v.dis))) e = `Diş no geçersiz: ${v.dis}`;
+        else if (kind === 'BAKIYE' && parseTlToKurus(v.tutar) === 0) { skipped++; continue; }
+      }
+      if (e) errors.push({ row, message: e });
+      else created++;
+    }
+    return { kind, dryRun, total: rows.length, created, skipped, errors };
+  },
+  async backupStatus() {
+    await sleep(60);
+    needPerm('ayar:yonet');
+    const last = new Date(`${clinicDate()}T03:00:00+03:00`);
+    return { enabled: true, dir: 'C:\\DentclubYedek', hour: 3, keep: 14, running: false, last: { at: last.toISOString(), file: `dentclub-${clinicDate().replace(/-/g, '')}-0300.dump`, sizeBytes: 18_400_000 }, lastError: null, nextAt: new Date(last.getTime() + 86400_000).toISOString() };
+  },
+  async backupNow() {
+    await sleep(900);
+    needPerm('ayar:yonet');
+    const s = await demoSettingsApi.backupStatus();
+    const now = new Date();
+    return { ...s, last: { at: now.toISOString(), file: `dentclub-${clinicDate().replace(/-/g, '')}-${now.toTimeString().slice(0, 5).replace(':', '')}.dump`, sizeBytes: 18_420_000 } };
+  },
+};
+
 export const demoApi: Api = {
+  ...demoSettingsApi,
   async login(email) {
     await sleep();
     const u = DEMO_USERS.find((x) => x.email === email.trim().toLowerCase());

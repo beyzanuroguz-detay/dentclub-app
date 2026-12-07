@@ -450,3 +450,44 @@ export const sessionItems = pgTable(
   },
   (t) => [index('session_items_session_idx').on(t.sessionId), index('session_items_plan_item_idx').on(t.planItemId)],
 );
+
+// ── Ayarlar (DENT-12) ──────────────────────────────────────────────────
+
+export const messageChannelEnum = pgEnum('message_channel', ['SMS', 'WHATSAPP', 'EPOSTA']);
+
+/** Hastaya giden mesaj şablonları. {hasta}, {tarih} gibi değişkenler gönderimde doldurulur. */
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: id(),
+    event: text('event').notNull(),
+    channel: messageChannelEnum('channel').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('message_templates_title_uq').on(t.title)],
+);
+
+/** Klinik ayarları (anahtar → JSON). Ör. 'kanallar'. */
+export const clinicSettings = pgTable('clinic_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** Eski sistemden aktarılan açılış bakiyesi (borç +, alacak −). Ödeme modülü (DENT-14) bunu başlangıç alır. */
+export const openingBalances = pgTable(
+  'opening_balances',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    amountKurus: integer('amount_kurus').notNull(),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('opening_balances_patient_idx').on(t.patientId)],
+);

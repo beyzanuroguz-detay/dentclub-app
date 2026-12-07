@@ -18,12 +18,17 @@ import { PatientsController } from './patients/patients.controller';
 import { PatientsService } from './patients/patients.service';
 import { ReportsController } from './reports/reports.controller';
 import { ReportsService } from './reports/reports.service';
+import { AccessLogsService } from './settings/access-logs.service';
+import { BackupService } from './settings/backup.service';
+import { ImportService } from './settings/import.service';
+import { MessagesService } from './settings/messages.service';
+import { SettingsController } from './settings/settings.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 
-/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans. */
+/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService],
 })
 export class ClinicModule {}

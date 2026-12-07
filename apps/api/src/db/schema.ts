@@ -13,6 +13,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  serial,
   smallint,
   text,
   time,
@@ -490,4 +491,61 @@ export const openingBalances = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('opening_balances_patient_idx').on(t.patientId)],
+);
+
+// ── Laboratuvar (DENT-15) ──────────────────────────────────────────────
+
+/** Çalışılan laboratuvarlar (klinikte 3 lab; hekim iş başına seçer). */
+export const laboratories = pgTable(
+  'laboratories',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    contact: text('contact'),
+    note: text('note'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('laboratories_name_uq').on(t.name)],
+);
+
+/** Lab iş emri. Durumu asistan günceller (lab portalı yok); maliyet işe bağlıdır. */
+export const labOrders = pgTable(
+  'lab_orders',
+  {
+    id: id(),
+    no: serial('no').notNull(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    labId: uuid('lab_id').notNull().references(() => laboratories.id),
+    planItemId: uuid('plan_item_id').references(() => planItems.id),
+    workType: text('work_type').notNull(),
+    teeth: text('teeth'),
+    shade: text('shade'),
+    note: text('note'),
+    status: text('status').notNull().default('HAZIRLANIYOR'),
+    sentAt: date('sent_at'),
+    dueDate: date('due_date').notNull(),
+    deliveredAt: date('delivered_at'),
+    costKurus: integer('cost_kurus'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('lab_orders_patient_idx').on(t.patientId), index('lab_orders_status_due_idx').on(t.status, t.dueDate)],
+);
+
+/** İş emrinin durum geçmişi. */
+export const labOrderEvents = pgTable(
+  'lab_order_events',
+  {
+    id: id(),
+    orderId: uuid('order_id').notNull().references(() => labOrders.id, { onDelete: 'cascade' }),
+    status: text('status').notNull(),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('lab_order_events_order_idx').on(t.orderId)],
 );

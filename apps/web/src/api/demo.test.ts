@@ -155,3 +155,18 @@ describe('önizleme: seans (DENT-11)', () => {
     expect((await demoApi.progress('h0')).delay).toBeNull();
   });
 });
+
+describe('önizleme laboratuvar (DENT-15)', () => {
+  it('geciken iş uyarıda görünür, akış ve yetki kuralları API ile aynı', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    const late = await demoApi.labAlerts();
+    expect(late.some((o) => o.no === 1001 && o.lateDays === 2)).toBe(true);
+    const o = (await demoApi.labOrders({ view: 'acik' })).find((x) => x.status === 'HAZIRLANIYOR')!;
+    await expect(demoApi.updateLabOrder(o.id, { labId: 'l0' })).rejects.toMatchObject({ status: 403 });
+    await expect(demoApi.setLabStatus(o.id, { status: 'TAKILDI' })).rejects.toMatchObject({ status: 409 });
+    const sent = await demoApi.setLabStatus(o.id, { status: 'LABDA' });
+    expect(sent.events.at(-1)?.status).toBe('LABDA');
+    const g = (await demoApi.labOrders({ view: 'hepsi' })).find((x) => x.status === 'GELDI')!;
+    await expect(demoApi.setLabStatus(g.id, { status: 'LABDA' })).rejects.toMatchObject({ status: 400 });
+  });
+});

@@ -6,6 +6,7 @@ import {
   type MetaView,
 } from '@dentclub/shared';
 import { CalendarDays, Filter, Plus } from 'lucide-react';
+import { LabAlerts } from './Lab';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { AlertChip } from '../components/Anamnesis';
@@ -94,6 +95,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
       </header>
 
       {error && <div className="alert" role="alert">{error}</div>}
+      {can('lab:yaz') && <LabAlerts />}
 
       <div className="kpis stagger">
         <article className="glass card kpi-card">

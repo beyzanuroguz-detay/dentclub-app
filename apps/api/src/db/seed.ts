@@ -79,6 +79,13 @@ export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
 
   // Örnek hekimler, vardiyaları ve örnek fiyat listesi (SEED_DOCTORS=1 ile)
   if (process.env.SEED_DOCTORS === '1') {
+    // Örnek laboratuvarlar (klinik 3 lab ile çalışır; gerçek adlar Ayarlar > Laboratuvarlar'dan girilir)
+    await db.insert(schema.laboratories).values([
+      { name: 'Örnek Dental Lab', phone: '2120000001', contact: 'Teknisyen A' },
+      { name: 'Örnek Zirkonyum Lab', phone: '2120000002', contact: 'Teknisyen B' },
+      { name: 'Örnek Protez Lab', phone: '2120000003', contact: 'Teknisyen C' },
+    ]).onConflictDoNothing();
+
     await db.insert(schema.priceItems).values(SEED_PRICES).onConflictDoNothing();
     const prices = await db.select({ id: schema.priceItems.id, name: schema.priceItems.name }).from(schema.priceItems);
     await db

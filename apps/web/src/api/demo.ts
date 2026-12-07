@@ -4,6 +4,13 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  LAB_STATUS_LABELS,
+  LAB_TRANSITIONS,
+  labFittingWindow,
+  labLateDays,
+  type LabOrderView,
+  type LabStatus,
+  type LabView,
   DEFAULT_CHANNELS,
   IMPORT_FIELDS,
   parseTime,
@@ -752,8 +759,149 @@ export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'sav
   },
 };
 
+// ── Laboratuvar (DENT-15): API kurallarının aynası ─────────────────────
+const labDb: LabView[] = [
+  { id: 'l0', name: 'Örnek Dental Lab', phone: '2120000001', contact: 'Teknisyen A', note: null, active: true },
+  { id: 'l1', name: 'Örnek Zirkonyum Lab', phone: '2120000002', contact: 'Teknisyen B', note: 'Zirkonyum ve e.max', active: true },
+  { id: 'l2', name: 'Örnek Protez Lab', phone: '2120000003', contact: 'Teknisyen C', note: 'Hareketli protez', active: true },
+];
+type DemoLabOrder = Omit<LabOrderView, 'fitting' | 'lateDays' | 'patient' | 'doctor' | 'lab'> & { patientId: string; doctorId: string; labId: string };
+const labOrderDb: DemoLabOrder[] = [];
+const dayOf = (n: number) => clinicDayIso(new Date(Date.now() + n * 86400_000));
+function clinicDayIso(d: Date) {
+  return new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
+}
+function labView(o: DemoLabOrder): LabOrderView {
+  const p = findPatient(o.patientId);
+  const closed = o.status === 'TAKILDI' || o.status === 'IPTAL';
+  const { patientId: _p, doctorId: _d, labId: _l, ...rest } = o;
+  return {
+    ...rest, events: [...o.events],
+    patient: { id: p.id, name: `${p.firstName} ${p.lastName}` },
+    doctor: { id: o.doctorId, name: staff.find((u) => u.id === o.doctorId)?.fullName ?? '' },
+    lab: { id: o.labId, name: labDb.find((l) => l.id === o.labId)?.name ?? '' },
+    fitting: closed ? null : labFittingWindow(o.dueDate), lateDays: labLateDays(o, dayOf(0)),
+  };
+}
+function findLabOrder(id: string) {
+  const o = labOrderDb.find((x) => x.id === id);
+  if (!o) throw new ApiError(404, 'İş emri bulunamadı.');
+  return o;
+}
+const activeLab = (id: string) => {
+  if (!labDb.some((l) => l.id === id && l.active)) throw new ApiError(400, 'Laboratuvar geçerli değil.');
+};
+const isDoc = () => !!session && isDoctorRole(session.role);
+
+export const demoLabApi: Pick<Api, 'labs' | 'saveLab' | 'labOrders' | 'labOrder' | 'labAlerts' | 'createLabOrder' | 'updateLabOrder' | 'setLabStatus'> = {
+  async labs(all) {
+    await sleep(60);
+    needPerm('lab:yaz');
+    return labDb.filter((l) => all || l.active).map((l) => ({ ...l })).sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveLab(input, id) {
+    await sleep();
+    needPerm('ayar:yonet');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Laboratuvar adı gerekli' }]);
+    if (labDb.some((l) => l.name === name && l.id !== id)) throw new ApiError(409, 'Bu adla bir laboratuvar var.');
+    const v: LabView = { id: id ?? uid(), name, phone: input.phone?.trim() || null, contact: input.contact?.trim() || null, note: input.note?.trim() || null, active: input.active ?? true };
+    const i = labDb.findIndex((l) => l.id === id);
+    if (id && i < 0) throw new ApiError(404, 'Laboratuvar bulunamadı.');
+    if (i >= 0) labDb[i] = v;
+    else labDb.push(v);
+    return { ...v };
+  },
+  async labOrders(q) {
+    await sleep(80);
+    needPerm('lab:yaz');
+    const today = dayOf(0);
+    return labOrderDb
+      .filter((o) => (!q.labId || o.labId === q.labId) && (!q.patientId || o.patientId === q.patientId))
+      .filter((o) => (q.view === 'hepsi' ? true : q.view === 'geciken' ? labLateDays(o, today) > 0 : o.status !== 'TAKILDI' && o.status !== 'IPTAL'))
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || b.no - a.no)
+      .map(labView);
+  },
+  async labOrder(id) {
+    await sleep(40);
+    needPerm('lab:yaz');
+    return labView(findLabOrder(id));
+  },
+  async labAlerts() {
+    await sleep(60);
+    needPerm('lab:yaz');
+    const own = session!.role === 'HEKIM' || session!.role === 'GECE_HEKIMI';
+    return labOrderDb.filter((o) => labLateDays(o, dayOf(0)) > 0 && (!own || o.doctorId === session!.id)).map(labView);
+  },
+  async createLabOrder(input) {
+    await sleep();
+    needPerm('lab:yaz');
+    findPatient(input.patientId);
+    if (!staff.some((u) => u.id === input.doctorId && u.role !== 'ASISTAN')) throw new ApiError(400, 'İşin hekimi geçerli değil.');
+    activeLab(input.labId);
+    if (!input.workType.trim()) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'workType', message: 'İşin türü gerekli' }]);
+    if (input.dueDate < dayOf(0)) throw new ApiError(400, 'Teslim tarihi geçmişte olamaz.');
+    const status: LabStatus = input.sendNow ? 'LABDA' : 'HAZIRLANIYOR';
+    const now = new Date().toISOString();
+    const o: DemoLabOrder = {
+      id: uid(), no: labOrderDb.reduce((m, x) => Math.max(m, x.no), 1000) + 1, patientId: input.patientId, doctorId: input.doctorId, labId: input.labId,
+      planItemId: input.planItemId ?? null, workType: input.workType.trim(), teeth: input.teeth?.trim() || null, shade: input.shade?.trim() || null, note: input.note?.trim() || null,
+      status, sentAt: input.sendNow ? dayOf(0) : null, dueDate: input.dueDate, deliveredAt: null, costKurus: input.costKurus ?? null,
+      createdBy: session!.fullName, createdAt: now, events: [{ at: now, status, note: null, by: session!.fullName }],
+    };
+    labOrderDb.push(o);
+    return labView(o);
+  },
+  async updateLabOrder(id, input) {
+    await sleep();
+    needPerm('lab:yaz');
+    const o = findLabOrder(id);
+    if (o.status === 'TAKILDI' || o.status === 'IPTAL') throw new ApiError(409, 'Biten ya da iptal edilen iş değiştirilemez.');
+    if (input.labId && input.labId !== o.labId) {
+      if (!isDoc()) throw new ApiError(403, 'Laboratuvarı hekim seçer.');
+      if (o.status !== 'HAZIRLANIYOR') throw new ApiError(409, 'Laba gönderilmiş işin laboratuvarı değiştirilemez.');
+      activeLab(input.labId);
+      o.labId = input.labId;
+    }
+    if (input.dueDate) o.dueDate = input.dueDate;
+    if (input.costKurus !== undefined) o.costKurus = input.costKurus;
+    if (input.shade !== undefined) o.shade = input.shade?.trim() || null;
+    if (input.note !== undefined) o.note = input.note?.trim() || null;
+    return labView(o);
+  },
+  async setLabStatus(id, input) {
+    await sleep();
+    needPerm('lab:yaz');
+    const o = findLabOrder(id);
+    const from = o.status;
+    if (!LAB_TRANSITIONS[from].includes(input.status)) throw new ApiError(409, `"${LAB_STATUS_LABELS[from]}" durumundaki iş "${LAB_STATUS_LABELS[input.status]}" yapılamaz.`);
+    const today = dayOf(0);
+    if (input.status === 'LABDA') {
+      if (input.dueDate) {
+        if (input.dueDate < today) throw new ApiError(400, 'Teslim tarihi geçmişte olamaz.');
+        o.dueDate = input.dueDate;
+      } else if (from !== 'HAZIRLANIYOR') throw new ApiError(400, 'Laba geri gönderirken yeni teslim tarihi girilmeli.');
+      o.sentAt = today;
+      o.deliveredAt = null;
+    }
+    if (input.status === 'GELDI') o.deliveredAt = today;
+    o.status = input.status;
+    o.events.push({ at: new Date().toISOString(), status: input.status, note: input.note?.trim() || null, by: session!.fullName });
+    return labView(o);
+  },
+};
+{
+  const ev = (n: number, status: LabStatus, by: string, note: string | null = null) => ({ at: daysAgo(n), status, note, by });
+  labOrderDb.push(
+    { id: uid(), no: 1001, patientId: 'h0', doctorId: 'd2', labId: 'l1', planItemId: null, workType: 'İmplant üstü zirkonyum kron', teeth: '47', shade: 'A2', note: 'Vidalı, açı düzeltmeli abutment', status: 'LABDA', sentAt: dayOf(-9), dueDate: dayOf(-2), deliveredAt: null, costKurus: 250000, createdBy: 'Dt. Nazlı Alpdoğan', createdAt: daysAgo(9), events: [ev(9, 'HAZIRLANIYOR', 'Dt. Nazlı Alpdoğan'), ev(9, 'LABDA', 'Selin Koç', 'Kuryeyle gitti')] },
+    { id: uid(), no: 1002, patientId: 'h3', doctorId: 'd1', labId: 'l0', planItemId: null, workType: 'Metal destekli porselen köprü', teeth: '14-16', shade: 'A3', note: null, status: 'GELDI', sentAt: dayOf(-8), dueDate: dayOf(-1), deliveredAt: dayOf(-1), costKurus: 360000, createdBy: 'Selin Koç', createdAt: daysAgo(8), events: [ev(8, 'HAZIRLANIYOR', 'Selin Koç'), ev(8, 'LABDA', 'Selin Koç'), ev(1, 'GELDI', 'Selin Koç')] },
+    { id: uid(), no: 1003, patientId: 'h1', doctorId: 'd1', labId: 'l2', planItemId: null, workType: 'Alt tam protez', teeth: null, shade: null, note: 'Ölçü kaşığı bireysel', status: 'HAZIRLANIYOR', sentAt: null, dueDate: dayOf(6), deliveredAt: null, costKurus: 420000, createdBy: 'Selin Koç', createdAt: daysAgo(0), events: [ev(0, 'HAZIRLANIYOR', 'Selin Koç')] },
+  );
+}
+
 export const demoApi: Api = {
   ...demoSettingsApi,
+  ...demoLabApi,
   async login(email) {
     await sleep();
     const u = DEMO_USERS.find((x) => x.email === email.trim().toLowerCase());

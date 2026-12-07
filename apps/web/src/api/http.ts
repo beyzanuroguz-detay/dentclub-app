@@ -147,4 +147,12 @@ export const httpApi: Api = {
   importRows: (kind, rows, dryRun) => call(`/import/${kind}`, json('POST', { rows, dryRun })),
   backupStatus: () => call('/backup'),
   backupNow: () => call('/backup', { method: 'POST' }),
+  labs: (all) => call(`/labs${all ? '?all=1' : ''}`),
+  saveLab: (input, id) => call(id ? `/labs/${id}` : '/labs', json(id ? 'PATCH' : 'POST', input)),
+  labOrders: (q) => call(`/lab/orders?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  labOrder: (id) => call(`/lab/orders/${id}`),
+  labAlerts: () => call('/lab/alerts'),
+  createLabOrder: (input) => call('/lab/orders', json('POST', input)),
+  updateLabOrder: (id, input) => call(`/lab/orders/${id}`, json('PATCH', input)),
+  setLabStatus: (id, input) => call(`/lab/orders/${id}/status`, json('POST', input)),
 };

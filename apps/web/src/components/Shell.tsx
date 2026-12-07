@@ -6,17 +6,19 @@ import {
   FlaskConical,
   LayoutDashboard,
   LogOut,
+  Menu,
   type LucideIcon,
   Package,
   SlidersHorizontal,
   Users,
   Wallet,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { IS_DEMO } from '../api';
 import { useSession } from '../session';
 import { Brand, type Theme, ThemeToggle } from '../theme';
 import { Avatar } from './Avatar';
+import { NotificationBell } from './Notifications';
 import './shell.css';
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -50,7 +52,7 @@ const NAV: NavItem[] = [
 ];
 
 /** Mobil alt menüde gösterilecek bölümler (en fazla 5). */
-const MOBILE = ['pano', 'takvim', 'hastalar', 'odemeler', 'raporlar'];
+const MOBILE = ['pano', 'takvim', 'hastalar', 'planlar'];
 
 interface Props {
   route: string;
@@ -65,7 +67,9 @@ export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Pr
   const { user, logout, can } = useSession();
   if (!user) return null;
   const items = NAV.filter((n) => can(n.perm));
-  const mobile = items.filter((n) => MOBILE.includes(n.route)).slice(0, 5);
+  const mobile = items.filter((n) => MOBILE.includes(n.route)).slice(0, 4);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => setMenu(false), [fullRoute]);
 
   return (
     <div className="shell">
@@ -96,6 +100,7 @@ export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Pr
       <div className="main">
         <div className="topbar">
           {IS_DEMO && <span className="demo-tag">Önizleme · örnek veriler</span>}
+          <NotificationBell />
           <ThemeToggle theme={theme} onChange={onTheme} />
           <button className="icon-btn mobile-only" onClick={logout} aria-label="Çıkış yap">
             <LogOut size={16} strokeWidth={1.5} />
@@ -111,7 +116,27 @@ export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Pr
             <span>{n.short}</span>
           </a>
         ))}
+        <a href="#" className={menu ? 'on' : ''} onClick={(e) => { e.preventDefault(); setMenu(!menu); }} aria-expanded={menu}>
+          <Menu size={20} strokeWidth={1.25} aria-hidden="true" />
+          <span>Menü</span>
+        </a>
       </nav>
+      {menu && (
+        <div className="menu-sheet" onClick={() => setMenu(false)}>
+          <nav aria-label="Tüm bölümler" onClick={(e) => e.stopPropagation()}>
+            {items.map((n) => (
+              <a key={n.route} href={`#${n.route}`} className={`${route === n.route ? 'on' : ''} ${n.soon ? 'soon-item' : ''}`}>
+                <n.icon size={18} strokeWidth={1.25} aria-hidden="true" />
+                <span>{n.label}</span>
+              </a>
+            ))}
+            <div className="me">
+              <Avatar name={user.fullName} tone={toneOf(user.id)} />
+              <div><strong>{user.fullName}</strong><small>{ROLE_LABELS[user.role]}</small></div>
+            </div>
+          </nav>
+        </div>
+      )}
     </div>
   );
 }

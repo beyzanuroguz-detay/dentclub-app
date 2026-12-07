@@ -152,6 +152,10 @@ export interface Api {
   approveSession(id: string, satisfactionNote?: string | null): Promise<SessionView>;
   progress(patientId: string): Promise<PatientProgress>;
   delayedTreatments(): Promise<DelayedTreatment[]>;
+  notifications(): Promise<import('@dentclub/shared').NotificationPage>;
+  readNotifications(ids?: string[]): Promise<import('@dentclub/shared').NotificationPage>;
+  pushKey(): Promise<{ publicKey: string | null }>;
+  pushSubscribe(sub: PushSubscriptionJSON): Promise<void>;
   accessLogs(q: AccessLogQuery): Promise<AccessLogPage>;
   messageTemplates(): Promise<MessageTemplate[]>;
   saveMessageTemplate(input: MessageTemplateInput, id?: string): Promise<MessageTemplate>;

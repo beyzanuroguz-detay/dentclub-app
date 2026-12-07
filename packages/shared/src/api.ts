@@ -1001,3 +1001,28 @@ export interface BackupStatus {
   lastError: string | null;
   nextAt: string | null;
 }
+
+// ── Bildirimler (DENT-13) ───────────────────────────────────────
+
+export const NOTIFICATION_KINDS = {
+  HASTA_GELDI: 'Hasta geldi',
+  YENI_RANDEVU: 'Yeni randevu',
+  RANDEVU_IPTAL: 'Randevu iptal',
+  SEANS_ONAY: 'Seans onayı bekliyor',
+} as const;
+export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
+
+export interface NotificationView {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  /** Açılacak sayfa, ör. "hastalar/<id>". */
+  link: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+export interface NotificationPage {
+  items: NotificationView[];
+  unread: number;
+}

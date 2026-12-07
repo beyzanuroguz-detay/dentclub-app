@@ -15,6 +15,7 @@ import {
   type MessageTemplate,
   STAGE_DELAY_DAYS,
   type DelayedTreatment,
+  type NotificationView,
   type PlanProgressItem,
   type SessionView,
   type ConsentStatus,
@@ -1364,6 +1365,19 @@ async chart(pid) {
     needPerm('plan:oku');
     return delaysOf();
   },
+  async notifications() {
+    await sleep(60);
+    return { items: [...notifDb], unread: notifDb.filter((n) => !n.readAt).length };
+  },
+  async readNotifications(ids) {
+    const now = new Date().toISOString();
+    for (const n of notifDb) if (!n.readAt && (!ids || ids.includes(n.id))) n.readAt = now;
+    return demoApi.notifications();
+  },
+  async pushKey() {
+    return { publicKey: null };
+  },
+  async pushSubscribe() {},
 };
 seedPlans();
 // örnek: bir hastanın genel onamı alınmış
@@ -1373,4 +1387,16 @@ consentDb.push({ id: uid(), patientId: 'h3', templateId: 't0', kind: 'GENEL', ti
   const p = planDb.find((x) => x.patientId === 'h0' && x.status === 'ONAYLANDI')!;
   const it = p.options[0].items.find((i) => i.stage === 1)!;
   sessionDb.push({ id: uid(), patientId: 'h0', doctor: { id: 'd2', name: 'Dt. Nazlı Alpdoğan' }, date: daysAgo(45).slice(0, 10), durationMin: 90, note: 'Cerrahi aşama sorunsuz.', status: 'ONAYLANDI', enteredBy: 'Selin Koç', approvedBy: 'Dt. Nazlı Alpdoğan', approvedAt: daysAgo(45), satisfactionNote: 'Hasta memnun, biraz kaygılıydı.', createdAt: daysAgo(45), items: [{ id: uid(), planItemId: it.id, tooth: it.tooth, name: it.name, completed: true, material: 'Straumann BLT 4.1×10 mm', lot: 'LOT 0M2K7', note: null }] });
+}
+
+// Bildirim örnekleri ve Nazlı Hanım'ın onayını bekleyen seans ve bildirimler
+const notifDb: NotificationView[] = [
+  { id: 'n1', kind: 'HASTA_GELDI', title: 'Hastanız geldi', body: `${findPatient('h6').firstName} ${findPatient('h6').lastName} · bekleme salonunda`, link: 'hastalar/h6', readAt: null, createdAt: new Date(Date.now() - 6 * 60_000).toISOString() },
+  { id: 'n2', kind: 'SEANS_ONAY', title: 'Seans onayınızı bekliyor', body: `${findPatient('h0').firstName} ${findPatient('h0').lastName} · giren: Selin Koç`, link: 'hastalar/h0/seans', readAt: null, createdAt: new Date(Date.now() - 50 * 60_000).toISOString() },
+  { id: 'n3', kind: 'YENI_RANDEVU', title: 'Yeni randevu', body: `${findPatient('h9').firstName} ${findPatient('h9').lastName} · yarın 14:00 · Protez prova`, link: 'hastalar/h9', readAt: daysAgo(0), createdAt: daysAgo(1) },
+];
+{
+  const p = planDb.find((x) => x.patientId === 'h0' && x.status === 'ONAYLANDI')!;
+  const it = p.options[0].items.find((i) => i.stage === 2) ?? p.options[0].items[0];
+  sessionDb.push({ id: uid(), patientId: 'h0', doctor: { id: 'd2', name: 'Dt. Nazlı Alpdoğan' }, date: clinicDate(), durationMin: 40, note: 'Ölçü alındı, renk A2.', status: 'BEKLIYOR', enteredBy: 'Selin Koç', approvedBy: null, approvedAt: null, satisfactionNote: null, createdAt: new Date(Date.now() - 50 * 60_000).toISOString(), items: [{ id: uid(), planItemId: it.id, tooth: it.tooth, name: it.name, completed: false, material: null, lot: null, note: null }] });
 }

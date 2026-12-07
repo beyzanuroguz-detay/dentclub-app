@@ -57,6 +57,13 @@
       "when": 1796645162800,
       "tag": "0007_ayarlar",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796645948717,
+      "tag": "0008_hekim_mobil",
+      "breakpoints": true
     }
   ]
 }

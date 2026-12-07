@@ -52,3 +52,43 @@
   .pillbar a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 999px; color: var(--ink-2); text-decoration: none; font-size: 11px; font-weight: 500; transition: background-color var(--ease), color var(--ease); }
   .pillbar a.on { background: var(--soft-2); color: var(--ink); font-weight: 600; }
 }
+
+/* Bildirim zili (DENT-13) */
+.bell { position: relative; }
+.bell .icon-btn { position: relative; }
+.bell-n { position: absolute; top: 4px; right: 4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--bad); color: #fff; font-style: normal; font-size: 10.5px; line-height: 17px; text-align: center; }
+.bell-panel { position: absolute; right: 0; top: 52px; z-index: 45; width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; display: grid; gap: 4px; padding: 14px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow-pop); }
+.bell-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 6px 8px; }
+.bell-head .link { background: none; border: 0; color: var(--accent-ink); font-size: 13px; cursor: pointer; }
+.bell-push { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--soft); }
+.bell-item { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.bell-item:hover { background: var(--soft); }
+.bell-item.unread { box-shadow: inset 3px 0 0 var(--accent); }
+.bell-item:not(.unread) { opacity: 0.7; }
+.bell-item strong { font-size: 14px; font-weight: 500; }
+.menu-sheet { display: none; }
+
+/* Telefon: tüm bölümlere menüden erişim, taşmayan içerik */
+@media (max-width: 860px) {
+  .topbar { padding-top: 16px; gap: 8px; }
+  .demo-tag { font-size: 11px; padding: 0 10px; }
+  .menu-sheet { display: block; position: fixed; inset: 0; z-index: 39; background: var(--scrim); }
+  .menu-sheet nav { position: absolute; left: 12px; right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 80px); display: grid; gap: 2px; padding: 12px; border-radius: 24px; background: var(--card); box-shadow: var(--shadow-pop); max-height: 70vh; overflow: auto; }
+  .menu-sheet nav a { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border-radius: 14px; color: var(--ink-2); text-decoration: none; }
+  .menu-sheet nav a.on { background: var(--soft-2); color: var(--ink); font-weight: 500; }
+  .menu-sheet nav a.soon-item { opacity: 0.55; }
+  .menu-sheet .me { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .page-head { align-items: stretch; }
+  .page-head > * { min-width: 0; }
+  .card table { display: block; max-width: 100%; overflow-x: auto; }
+  .dialog-back { padding: 12px; }
+  .dialog { max-height: calc(100dvh - 24px); border-radius: 22px; }
+}
+@media (max-width: 600px) {
+  :root { --pad: 20px; }
+  h1 { font-size: 32px; }
+  h2 { font-size: 26px; }
+  .dialog-back { padding: 0; align-items: end; }
+  .dialog { width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; }
+  .page-head .btn, .page-head .seg { max-width: 100%; }
+}

@@ -147,4 +147,8 @@ export const httpApi: Api = {
   importRows: (kind, rows, dryRun) => call(`/import/${kind}`, json('POST', { rows, dryRun })),
   backupStatus: () => call('/backup'),
   backupNow: () => call('/backup', { method: 'POST' }),
+  notifications: () => call('/notifications'),
+  readNotifications: (ids) => call('/notifications/read', json('POST', { ids })),
+  pushKey: () => call('/push/key'),
+  pushSubscribe: (sub) => call('/push/subscribe', json('POST', sub)),
 };

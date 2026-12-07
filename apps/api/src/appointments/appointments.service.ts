@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { AccessLogService } from '../common/access-log.service';
 import { clinicDayRange, clinicToday, toClinicLocal } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
+import { NotificationsService } from '../mobile/notifications.service';
 import { appointments, patients, procedureTypes, shifts, units, users } from '../db/schema';
 
 export const createAppointmentSchema = z.object({
@@ -46,11 +47,18 @@ export const PATIENT_ID = sql.raw('"patients"."id"');
 /** Hastanın son anamnezindeki kritik uyarılar. */
 export const latestCritical = sql<string[]>`coalesce((select ar.critical from anamnesis_records ar where ar.patient_id = ${PATIENT_ID} order by ar.version desc limit 1), '{}')`;
 
+/** Bildirim metni için klinik saatiyle "12.12 14:30". */
+function when(iso: string): string {
+  const { date, time } = toClinicLocal(new Date(iso));
+  return `${date.slice(8, 10)}.${date.slice(5, 7)} ${time.slice(0, 5)}`;
+}
+
 @Injectable()
 export class AppointmentsService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private baseQuery() {
@@ -151,7 +159,16 @@ export class AppointmentsService {
       })
       .returning({ id: appointments.id });
     await this.accessLog.log({ userId, patientId: input.patientId, action: 'randevu:olustur' });
-    return this.getById(a.id);
+    const view = await this.getById(a.id);
+    if (input.doctorId !== userId) {
+      await this.notifications.notify(input.doctorId, {
+        kind: 'YENI_RANDEVU',
+        title: input.isEmergency ? 'Acil randevu eklendi' : 'Yeni randevu',
+        body: `${view.patient.name} · ${when(view.startsAt)}${view.procedure ? ` · ${view.procedure.name}` : ''}`,
+        link: `hastalar/${view.patient.id}`,
+      });
+    }
+    return view;
   }
 
   async changeStatus(id: string, input: StatusChangeInput, userId: string): Promise<AppointmentView> {
@@ -167,6 +184,12 @@ export class AppointmentsService {
       .set({ status: input.status, cancelReason: input.status === 'IPTAL' ? input.cancelReason : null })
       .where(eq(appointments.id, id));
     await this.accessLog.log({ userId, patientId: current.patient.id, action: `randevu:${input.status.toLowerCase()}` });
+    // 2.6: hasta geldiğinde hekim telefonundan öğrenir
+    if (current.doctor.id !== userId && (input.status === 'GELDI' || input.status === 'IPTAL')) {
+      await this.notifications.notify(current.doctor.id, input.status === 'GELDI'
+        ? { kind: 'HASTA_GELDI', title: 'Hastanız geldi', body: `${current.patient.name} · ${when(current.startsAt)} randevusu${current.unit ? ` · ${current.unit.name}` : ''}`, link: `hastalar/${current.patient.id}` }
+        : { kind: 'RANDEVU_IPTAL', title: 'Randevu iptal edildi', body: `${current.patient.name} · ${when(current.startsAt)} · ${input.cancelReason}`, link: 'takvim' });
+    }
     return this.getById(id);
   }
 

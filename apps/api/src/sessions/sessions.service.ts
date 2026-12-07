@@ -10,11 +10,12 @@ import {
   type SessionStatus,
   type SessionView,
 } from '@dentclub/shared';
-import { and, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, ne, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { ConsentsService } from '../consents/consents.service';
+import { NotificationsService } from '../mobile/notifications.service';
 import { Database, DB } from '../db/db.module';
 import { appointments, patients, planItems, planOptions, sessionItems, treatmentPlans, treatmentSessions, users } from '../db/schema';
 import type { SessionParsed } from './sessions.schema';
@@ -30,17 +31,24 @@ export class SessionsService {
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
     private readonly consents: ConsentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(patientId: string, user: AuthUser): Promise<SessionView[]> {
     await this.patient(patientId);
+    const list = await this.views(eq(treatmentSessions.patientId, patientId), user);
+    await this.accessLog.log({ userId: user.id, patientId, action: 'seans:listele' });
+    return list;
+  }
+
+  private async views(where: SQL, user: AuthUser): Promise<SessionView[]> {
     const rows = await this.db
       .select({ s: treatmentSessions, doctorName: doctor.fullName, by: enterer.fullName, ok: approver.fullName })
       .from(treatmentSessions)
       .innerJoin(doctor, eq(doctor.id, treatmentSessions.doctorId))
       .innerJoin(enterer, eq(enterer.id, treatmentSessions.enteredById))
       .leftJoin(approver, eq(approver.id, treatmentSessions.approvedById))
-      .where(eq(treatmentSessions.patientId, patientId))
+      .where(where)
       .orderBy(desc(treatmentSessions.date), desc(treatmentSessions.createdAt));
     const items = rows.length
       ? await this.db
@@ -50,7 +58,6 @@ export class SessionsService {
           .where(inArray(sessionItems.sessionId, rows.map((r) => r.s.id)))
       : [];
     const seeNote = hasPermission(user.role as Role, 'memnuniyet:oku');
-    await this.accessLog.log({ userId: user.id, patientId, action: 'seans:listele' });
     return rows.map(({ s, doctorName, by, ok }) => ({
       id: s.id, patientId: s.patientId, doctor: { id: s.doctorId, name: doctorName }, date: s.date, durationMin: s.durationMin, note: s.note,
       status: s.status as SessionStatus, enteredBy: by, approvedBy: ok, approvedAt: s.approvedAt?.toISOString() ?? null, createdAt: s.createdAt.toISOString(),
@@ -102,6 +109,10 @@ export class SessionsService {
       return s.id;
     });
     await this.accessLog.log({ userId: user.id, patientId, action: 'seans:ekle', detail: `${ids.length} kalem${missing.length || !status.general ? ' · onam uyarısı onaylandı' : ''}` });
+    if (!approve && d.id !== user.id) {
+      const [p] = await this.db.select({ f: patients.firstName, l: patients.lastName }).from(patients).where(eq(patients.id, patientId));
+      await this.notifications.notify(d.id, { kind: 'SEANS_ONAY', title: 'Seans onayınızı bekliyor', body: `${p.f} ${p.l} · ${ids.length} işlem · giren: ${user.fullName ?? 'asistan'}`, link: `hastalar/${patientId}/seans` });
+    }
     return (await this.list(patientId, user)).find((s) => s.id === id)!;
   }
 

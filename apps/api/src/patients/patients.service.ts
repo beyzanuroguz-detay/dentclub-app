@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  anamnesisDue,
   hasPermission,
   PATIENT_SOURCES,
   visitStateOf,
@@ -13,7 +14,7 @@ import {
 } from '@dentclub/shared';
 import { and, asc, count, desc, eq, ilike, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { AppointmentsService } from '../appointments/appointments.service';
+import { AppointmentsService, latestCritical, PATIENT_ID } from '../appointments/appointments.service';
 import type { AuthUser } from '../auth/decorators';
 import { clinicDayRange, clinicToday } from '../common/clinic-time';
 import { AccessLogService } from '../common/access-log.service';
@@ -40,8 +41,8 @@ export const quickPatientSchema = z.object({
 export type QuickPatientInput = z.infer<typeof quickPatientSchema>;
 
 const noShowCount = sql<number>`(
-  select count(*)::int from ${appointments}
-  where ${appointments.patientId} = ${patients.id} and ${appointments.status} = 'GELMEDI'
+  select count(*)::int from ${appointments} a
+  where a.patient_id = ${PATIENT_ID} and a.status = 'GELMEDI'
 )`;
 
 const nameSearch = (term: string): SQL | undefined => {
@@ -92,12 +93,12 @@ export class PatientsService {
     const today = clinicDayRange(clinicToday(now));
     const todayStatuses = sql<AppointmentStatus[]>`coalesce((
       select array_agg(a.status::text) from ${appointments} a
-      where a.patient_id = ${patients.id} and a.starts_at >= ${today.from.toISOString()} and a.starts_at < ${today.to.toISOString()}
+      where a.patient_id = ${PATIENT_ID} and a.starts_at >= ${today.from.toISOString()} and a.starts_at < ${today.to.toISOString()}
     ), '{}')`;
     const conds: (SQL | undefined)[] = [nameSearch(query.q)];
     if (query.filter === 'kvkk-eksik') conds.push(isNull(patients.kvkkConsentAt));
     if (query.filter === 'bugun') {
-      conds.push(sql`exists (select 1 from ${appointments} a where a.patient_id = ${patients.id}
+      conds.push(sql`exists (select 1 from ${appointments} a where a.patient_id = ${PATIENT_ID}
         and a.starts_at >= ${today.from.toISOString()} and a.starts_at < ${today.to.toISOString()} and a.status <> 'IPTAL')`);
     }
     const where = and(...conds);
@@ -113,8 +114,9 @@ export class PatientsService {
         kvkkAt: patients.kvkkConsentAt,
         noShowCount,
         todayStatuses,
-        lastVisit: sql<string | null>`(select max(a.starts_at) from ${appointments} a where a.patient_id = ${patients.id} and a.status = 'TAMAMLANDI')`,
-        nextVisit: sql<string | null>`(select min(a.starts_at) from ${appointments} a where a.patient_id = ${patients.id} and a.starts_at > ${now.toISOString()} and a.status in ('PLANLANDI','ONAYLANDI'))`,
+        alerts: latestCritical,
+        lastVisit: sql<string | null>`(select max(a.starts_at) from ${appointments} a where a.patient_id = ${PATIENT_ID} and a.status = 'TAMAMLANDI')`,
+        nextVisit: sql<string | null>`(select min(a.starts_at) from ${appointments} a where a.patient_id = ${PATIENT_ID} and a.starts_at > ${now.toISOString()} and a.status in ('PLANLANDI','ONAYLANDI'))`,
       })
       .from(patients)
       .where(where)
@@ -135,6 +137,7 @@ export class PatientsService {
       lastVisit: iso(r.lastVisit),
       nextVisit: iso(r.nextVisit),
       visitState: visitStateOf(r.todayStatuses),
+      alerts: r.alerts,
     }));
     return { items, total, page: query.page, pageSize: query.pageSize };
   }
@@ -142,7 +145,14 @@ export class PatientsService {
   /** K-02: hasta kartı. Kurum bilgisi yalnız kurum:oku yetkisinde döner. */
   async detail(id: string, user: AuthUser, now = new Date()): Promise<PatientDetail> {
     const [row] = await this.db
-      .select({ p: patients, institutionName: institutions.name, consentBy: users.fullName, noShowCount })
+      .select({
+        p: patients,
+        institutionName: institutions.name,
+        consentBy: users.fullName,
+        noShowCount,
+        alerts: latestCritical,
+        anamnesisAt: sql<string | null>`(select max(ar.created_at) from anamnesis_records ar where ar.patient_id = ${PATIENT_ID})`,
+      })
       .from(patients)
       .leftJoin(institutions, eq(institutions.id, patients.institutionId))
       .leftJoin(users, eq(users.id, patients.kvkkConsentById))
@@ -182,6 +192,8 @@ export class PatientsService {
       marketingConsent: p.marketingConsent,
       noShowCount: row.noShowCount,
       visitState: visitStateOf(todayStatuses),
+      alerts: row.alerts,
+      anamnesisDue: anamnesisDue(row.anamnesisAt ? new Date(row.anamnesisAt).toISOString() : null, now),
       appointments: history,
       createdAt: p.createdAt.toISOString(),
     };
@@ -272,7 +284,7 @@ export class PatientsService {
         name: institutions.name,
         note: institutions.note,
         active: institutions.active,
-        patientCount: sql<number>`(select count(*)::int from ${patients} where ${patients.institutionId} = ${institutions.id})`,
+        patientCount: sql<number>`(select count(*)::int from ${patients} where patients.institution_id = institutions.id)`,
       })
       .from(institutions)
       .orderBy(desc(institutions.active), asc(institutions.name));

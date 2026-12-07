@@ -37,6 +37,15 @@ const INACTIVE = ['IPTAL', 'GELMEDI'] as const;
 
 const doctor = alias(users, 'doctor');
 
+/**
+ * Alt sorgularda dış tablodaki hasta kimliği. Tek tablodan seçimde Drizzle sütunu
+ * tablo adı olmadan yazar ("id"); alt sorguda bu iç tabloya bağlanır. Bu yüzden açık yazılır.
+ */
+export const PATIENT_ID = sql.raw('"patients"."id"');
+
+/** Hastanın son anamnezindeki kritik uyarılar. */
+export const latestCritical = sql<string[]>`coalesce((select ar.critical from anamnesis_records ar where ar.patient_id = ${PATIENT_ID} order by ar.version desc limit 1), '{}')`;
+
 @Injectable()
 export class AppointmentsService {
   constructor(
@@ -58,6 +67,7 @@ export class AppointmentsService {
         patientLast: patients.lastName,
         patientPhone: patients.phone,
         noShowCount: sql<number>`(select count(*)::int from ${appointments} a2 where a2.patient_id = ${patients.id} and a2.status = 'GELMEDI')`,
+        alerts: latestCritical,
         doctorId: doctor.id,
         doctorName: doctor.fullName,
         unitId: units.id,
@@ -80,7 +90,7 @@ export class AppointmentsService {
       status: r.status,
       isEmergency: r.isEmergency,
       note: r.note,
-      patient: { id: r.patientId, name: `${r.patientFirst} ${r.patientLast}`, phone: r.patientPhone, noShowCount: r.noShowCount },
+      patient: { id: r.patientId, name: `${r.patientFirst} ${r.patientLast}`, phone: r.patientPhone, noShowCount: r.noShowCount, alerts: r.alerts },
       doctor: { id: r.doctorId, name: r.doctorName },
       unit: r.unitId ? { id: r.unitId, name: r.unitName! } : null,
       procedure: r.procedureId ? { id: r.procedureId, name: r.procedureName! } : null,

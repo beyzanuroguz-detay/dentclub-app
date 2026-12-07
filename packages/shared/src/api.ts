@@ -91,7 +91,7 @@ export interface AppointmentView {
   status: AppointmentStatus;
   isEmergency: boolean;
   note: string | null;
-  patient: { id: string; name: string; phone: string; noShowCount: number };
+  patient: { id: string; name: string; phone: string; noShowCount: number; alerts: string[] };
   doctor: Named;
   unit: Named | null;
   procedure: Named | null;
@@ -145,6 +145,7 @@ export interface PatientListItem extends PatientSummary {
   lastVisit: string | null;
   nextVisit: string | null;
   visitState: PatientVisitState;
+  alerts: string[];
 }
 
 export interface PatientPage {
@@ -180,6 +181,9 @@ export interface PatientDetail {
   marketingConsent: boolean;
   noShowCount: number;
   visitState: PatientVisitState;
+  /** Son anamnezdeki kritik uyarılar. */
+  alerts: string[];
+  anamnesisDue: boolean;
   appointments: AppointmentView[];
   createdAt: string;
 }
@@ -293,4 +297,103 @@ export interface StaffUserInput {
   shifts: ShiftView[];
   /** Yalnız yeni kullanıcıda zorunlu (ilk şifre). */
   password?: string;
+}
+
+// ── Anamnez (DENT-7) ─────────────────────────────────────────────────────
+
+export const ANAMNESIS_DISEASES = {
+  KALP: 'Kalp hastalığı / kalp kapak hastalığı',
+  HIPERTANSIYON: 'Yüksek tansiyon',
+  DIYABET: 'Diyabet (şeker)',
+  ASTIM: 'Astım / KOAH',
+  KANAMA: 'Kanama-pıhtılaşma bozukluğu',
+  EPILEPSI: 'Epilepsi (sara)',
+  BOBREK: 'Böbrek hastalığı',
+  KARACIGER: 'Karaciğer hastalığı',
+  TIROID: 'Tiroid hastalığı',
+  KANSER: 'Kanser / radyoterapi / kemoterapi',
+  OSTEOPOROZ: 'Kemik erimesi (osteoporoz)',
+  ROMATIZMA: 'Romatizmal hastalık',
+} as const;
+export const ANAMNESIS_INFECTIONS = {
+  HEPATIT_B: 'Hepatit B',
+  HEPATIT_C: 'Hepatit C',
+  HIV: 'HIV',
+  TUBERKULOZ: 'Tüberküloz (verem)',
+  UCUK: 'Aktif uçuk',
+} as const;
+export const ANAMNESIS_ALLERGIES = {
+  PENISILIN: 'Penisilin',
+  LOKAL_ANESTEZIK: 'Lokal anestezik (uyuşturma)',
+  LATEKS: 'Lateks (eldiven)',
+  NSAII: 'Ağrı kesici / aspirin (NSAİİ)',
+} as const;
+export const ANAMNESIS_MED_FLAGS = {
+  KAN_SULANDIRICI: 'Kan sulandırıcı (aspirin, coumadin, NOAC…)',
+  BIFOSFONAT: 'Kemik erimesi ilacı (bifosfonat)',
+  KORTIZON: 'Kortizon (uzun süreli)',
+} as const;
+export const PREGNANCY_STATES = { YOK: 'Yok', GEBE: 'Gebe', EMZIRIYOR: 'Emziriyor', BILINMIYOR: 'Bilinmiyor' } as const;
+export const HABIT_LEVELS = { YOK: 'Kullanmıyor', ARA_SIRA: 'Ara sıra', DUZENLI: 'Düzenli' } as const;
+
+export interface AnamnesisData {
+  diseases: (keyof typeof ANAMNESIS_DISEASES)[];
+  diseasesOther: string;
+  medications: string;
+  medFlags: (keyof typeof ANAMNESIS_MED_FLAGS)[];
+  pregnancy: keyof typeof PREGNANCY_STATES;
+  pregnancyWeek: number | null;
+  infections: (keyof typeof ANAMNESIS_INFECTIONS)[];
+  allergies: (keyof typeof ANAMNESIS_ALLERGIES)[];
+  allergiesOther: string;
+  surgeries: string;
+  smoking: keyof typeof HABIT_LEVELS;
+  cigarettesPerDay: number | null;
+  alcohol: keyof typeof HABIT_LEVELS;
+  notes: string;
+}
+
+export const EMPTY_ANAMNESIS: AnamnesisData = {
+  diseases: [], diseasesOther: '', medications: '', medFlags: [], pregnancy: 'YOK', pregnancyWeek: null,
+  infections: [], allergies: [], allergiesOther: '', surgeries: '', smoking: 'YOK', cigarettesPerDay: null, alcohol: 'YOK', notes: '',
+};
+
+/** İşlem öncesi hekimin mutlaka görmesi gerekenler. Kural tek yerde: API kaydederken ve önizleme aynı fonksiyonu kullanır. */
+export function criticalAlerts(d: AnamnesisData): string[] {
+  const out: string[] = [];
+  for (const a of d.allergies) out.push(`${ANAMNESIS_ALLERGIES[a]} alerjisi`);
+  if (d.allergiesOther.trim()) out.push(`Alerji: ${d.allergiesOther.trim()}`);
+  if (d.medFlags.includes('KAN_SULANDIRICI')) out.push('Kan sulandırıcı kullanıyor');
+  if (d.medFlags.includes('BIFOSFONAT')) out.push('Bifosfonat kullanıyor (çekim/implant riski)');
+  if (d.diseases.includes('KANAMA')) out.push('Kanama-pıhtılaşma bozukluğu');
+  if (d.diseases.includes('KALP')) out.push('Kalp hastalığı');
+  if (d.diseases.includes('DIYABET')) out.push('Diyabet');
+  if (d.diseases.includes('EPILEPSI')) out.push('Epilepsi');
+  if (d.diseases.includes('KANSER')) out.push('Kanser / radyoterapi öyküsü');
+  if (d.pregnancy === 'GEBE') out.push(d.pregnancyWeek ? `Gebe (${d.pregnancyWeek}. hafta)` : 'Gebe');
+  for (const i of d.infections) out.push(ANAMNESIS_INFECTIONS[i]);
+  return out;
+}
+
+/** Anamnez 6 ayda bir güncellenir. */
+export const ANAMNESIS_REFRESH_DAYS = 182;
+export function anamnesisDue(updatedAt: string | null, now = new Date()): boolean {
+  return !updatedAt || now.getTime() - new Date(updatedAt).getTime() > ANAMNESIS_REFRESH_DAYS * 86_400_000;
+}
+
+export interface AnamnesisVersion {
+  version: number;
+  data: AnamnesisData;
+  critical: string[];
+  by: string | null;
+  at: string;
+}
+
+export interface AnamnesisView {
+  current: AnamnesisVersion | null;
+  /** Yeniden eskiye; veri olmadan özet. */
+  history: Omit<AnamnesisVersion, 'data'>[];
+  due: boolean;
+  /** Bu kullanıcının bugün gerekçe yazarak geçtiği uyarılar. */
+  overriddenToday: { by: string; reason: string; at: string } | null;
 }

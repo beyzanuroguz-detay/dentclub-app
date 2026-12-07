@@ -10,6 +10,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   smallint,
@@ -197,4 +198,34 @@ export const accessLogs = pgTable(
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('access_logs_patient_idx').on(t.patientId, t.at), index('access_logs_user_idx').on(t.userId, t.at)],
+);
+
+/** Anamnez (DENT-7): her güncelleme yeni sürümdür; eskiler silinmez. */
+export const anamnesisRecords = pgTable(
+  'anamnesis_records',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    data: jsonb('data').notNull(),
+    /** Kayıt anında türetilen kritik uyarılar (listelerde hızlı okumak için). */
+    critical: text('critical').array().notNull().default(sql`'{}'::text[]`),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('anamnesis_patient_version_uq').on(t.patientId, t.version)],
+);
+
+/** Hekimin kritik uyarıyı gerekçe yazarak geçmesi. */
+export const alertOverrides = pgTable(
+  'alert_overrides',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    anamnesisVersion: integer('anamnesis_version'),
+    reason: text('reason').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('alert_overrides_patient_idx').on(t.patientId, t.at)],
 );

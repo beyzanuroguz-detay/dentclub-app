@@ -1,4 +1,5 @@
 import { Portal } from '../components/Portal';
+import { ConsentTemplates } from '../components/ConsentTemplates';
 import { PriceList } from '../components/PriceList';
 import {
   isDoctorRole,
@@ -42,6 +43,7 @@ export function shiftSummary(shifts: ShiftView[]): string {
 const TABS = [
   { id: 'kullanicilar', label: 'Kullanıcılar' },
   { id: 'fiyat', label: 'Fiyat listesi' },
+  { id: 'onam', label: 'Onam şablonları' },
   { id: 'log', label: 'Erişim logu', soon: 'DENT-12' },
   { id: 'mesaj', label: 'Mesaj şablonları', soon: 'DENT-12' },
   { id: 'aktarim', label: 'Veri aktarımı', soon: 'DENT-12' },
@@ -67,6 +69,8 @@ export function Settings({ toneOf, onChanged }: { toneOf(id: string): number | n
         <Users toneOf={toneOf} onChanged={onChanged} />
       ) : tab === 'fiyat' ? (
         <PriceList />
+      ) : tab === 'onam' ? (
+        <ConsentTemplates />
       ) : (
         <div className="glass card soon-inline">
           <h2>{current.label}</h2>

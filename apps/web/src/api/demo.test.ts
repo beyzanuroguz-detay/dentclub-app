@@ -118,3 +118,18 @@ describe('önizleme: tedavi planı (DENT-9)', () => {
     expect((await demoApi.campaignPlans()).some((x) => x.id === r.id)).toBe(true);
   });
 });
+
+describe('önizleme: onam (DENT-10)', () => {
+  it('onaylı plandaki işlem için onam eksik görünür, imzalanınca kapanır; çocukta veli imzalar', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    const st = await demoApi.consentStatus('h0');
+    expect(st.general).toBe(false);
+    const m = st.missing.find((x) => x.tooth === 47 && x.name === 'İmplant')!;
+    expect(m.templateTitle).toContain('İmplant');
+    const sig = 'data:image/png;base64,AAAA';
+    await expect(demoApi.signConsent('h0', { templateId: m.templateId!, planItemIds: [], signerName: 'Ad Soyad', signerRelation: 'HASTA', signature: sig })).rejects.toThrow('en az bir');
+    await demoApi.signConsent('h0', { templateId: m.templateId!, planItemIds: [m.planItemId], signerName: 'Ad Soyad', signerRelation: 'HASTA', signature: sig });
+    expect((await demoApi.consentStatus('h0')).missing.some((x) => x.planItemId === m.planItemId)).toBe(false);
+    await expect(demoApi.signConsent('h7', { templateId: 't0', planItemIds: [], signerName: 'Çocuk', signerRelation: 'HASTA', signature: sig })).rejects.toThrow('veli');
+  });
+});

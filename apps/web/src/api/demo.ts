@@ -4,6 +4,9 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  type ConsentStatus,
+  type ConsentTemplate,
+  type PatientConsentView,
   discountOf,
   type DiscountType,
   type PlanInput,
@@ -522,6 +525,42 @@ function seedPlans() {
   mk('h9', 'Diş taşı + beyazlatma', 'REDDEDILDI', 40, [{ label: 'A', title: 'Temizlik ve beyazlatma', items: [{ priceItemId: F('Diş taşı temizliği') }, { priceItemId: F('Ofis tipi beyazlatma'), stage: 2 }] }], { rejectReason: 'FIYAT', rejectNote: null, decidedAt: daysAgo(39), decidedBy: 'Dt. Nazlı Alpdoğan' });
 }
 
+// ── Onam (DENT-10) ─────────────────────────────────────────────────────
+const ORNEK = 'ÖRNEK METİN — kliniğin onaylı metniyle değiştirilmelidir.\n\n';
+const PF = (...names: string[]) => priceDb.filter((p) => names.includes(p.name)).map((p) => p.id);
+const tplDb: ConsentTemplate[] = [
+  { id: 't0', kind: 'GENEL', title: 'Genel bilgilendirme ve onam (TDB)', version: 1, active: true, priceItemIds: [], aftercare: null,
+    body: ORNEK + 'Muayene, röntgen ve tedavilerim hakkında hekimim tarafından bilgilendirildim. Tedavinin amacı, olası riskleri, alternatifleri ve tedavi yapılmazsa doğabilecek sonuçlar anlatıldı. Sorularım yanıtlandı. Sağlık bilgilerimi eksiksiz ve doğru verdiğimi, değişiklik olursa bildireceğimi beyan ederim.' },
+  { id: 't1', kind: 'ISLEM', title: 'Kanal tedavisi onamı', version: 1, active: true, priceItemIds: PF('Kanal tedavisi'),
+    body: ORNEK + 'Kanal tedavisinin birden fazla seans sürebileceği, tedavi sonrası birkaç gün hassasiyet olabileceği, nadiren tedavinin tekrarlanması ya da dişin çekilmesi gerekebileceği anlatıldı.',
+    aftercare: 'Uyuşukluk geçene kadar yemek yemeyin. Geçici dolgu varsa o taraftan sert gıda çiğnemeyin. Şişlik ya da şiddetli ağrı olursa kliniği arayın.' },
+  { id: 't2', kind: 'ISLEM', title: 'Diş çekimi onamı', version: 1, active: true, priceItemIds: PF('Çekim', 'Gömülü diş çekimi'),
+    body: ORNEK + 'Diş çekimi sonrası kanama, şişlik, ağrı ve nadiren kuru soket olabileceği anlatıldı. Kan sulandırıcı ilaç kullanımımı hekimime bildirdim.',
+    aftercare: 'Tamponu 30 dakika ısırın. İlk 24 saat tükürmeyin, gargara yapmayın, sigara içmeyin. Soğuk kompres uygulayın.' },
+  { id: 't3', kind: 'ISLEM', title: 'İmplant cerrahisi onamı', version: 1, active: true, priceItemIds: PF('İmplant'),
+    body: ORNEK + 'İmplant cerrahisinin aşamaları, iyileşme süresi, implantın kemikle kaynaşmama olasılığı ve sigaranın başarıyı düşürdüğü anlatıldı.',
+    aftercare: 'İlk gün soğuk kompres uygulayın, ağzınızı çalkalamayın. Dikiş alımı için kontrol randevunuza gelin.' },
+  { id: 't4', kind: 'ISLEM', title: 'Kron / köprü onamı', version: 1, active: true, priceItemIds: PF('Zirkonyum kron', 'Metal destekli porselen kron'),
+    body: ORNEK + 'Kron/köprü için dişlerin küçültüleceği, geçici kron kullanılacağı, ileride hassasiyet ya da kanal tedavisi gerekebileceği anlatıldı.',
+    aftercare: 'Geçici kronla yapışkan ve sert gıdalardan kaçının. İlk günlerde hafif hassasiyet normaldir.' },
+];
+type DemoConsent = PatientConsentView & { patientId: string; signature: string; keys: string[] };
+const consentDb: DemoConsent[] = [];
+const ckey = (pid: string | null, tooth: number | null) => `${pid}:${tooth ?? ''}`;
+function consentStatusOf(pid: string): ConsentStatus {
+  const done = new Set(consentDb.filter((c) => c.patientId === pid).flatMap((c) => c.keys));
+  const tplOf = (id: string | null) => (id ? tplDb.find((t) => t.kind === 'ISLEM' && t.active && t.priceItemIds.includes(id)) : undefined);
+  const missing = planDb
+    .filter((p) => p.patientId === pid && p.status === 'ONAYLANDI')
+    .flatMap((p) => (p.options.find((o) => o.id === p.chosenOptionId)?.items ?? []).map((i) => ({ i, planId: p.id })))
+    .filter(({ i }) => tplOf(i.priceItemId) && !done.has(ckey(i.priceItemId, i.tooth)))
+    .map(({ i, planId }) => {
+      const t = tplOf(i.priceItemId)!;
+      return { planItemId: i.id, planId, tooth: i.tooth, name: i.name, templateId: t.id, templateTitle: t.title };
+    });
+  return { general: consentDb.some((c) => c.patientId === pid && c.kind === 'GENEL'), missing };
+}
+
 export const demoApi: Api = {
   async login(email) {
     await sleep();
@@ -1015,5 +1054,70 @@ async chart(pid) {
     Object.assign(p, { status: 'REDDEDILDI', rejectReason: reason as RejectReason, rejectNote: note?.trim() || null, chosenOptionId: null, decidedAt: now, decidedBy: session!.fullName, updatedAt: now });
     return planView(p);
   },
+  async consentTemplates(all) {
+    await sleep(60);
+    return tplDb.filter((t) => t.active || (all && can('ayar:yonet'))).map((t) => ({ ...t, priceItemIds: [...t.priceItemIds] }));
+  },
+  async saveConsentTemplate(input, id) {
+    await sleep();
+    assertAdmin();
+    const f: { field: string; message: string }[] = [];
+    if (input.title.trim().length < 3) f.push({ field: 'title', message: 'Başlık gerekli' });
+    if (input.body.trim().length < 20) f.push({ field: 'body', message: 'Onam metni gerekli' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    if (tplDb.some((t) => t.id !== id && t.title.toLocaleLowerCase('tr') === input.title.trim().toLocaleLowerCase('tr'))) throw new ApiError(409, 'Bu başlıkla bir şablon zaten var.');
+    const v = { ...input, title: input.title.trim(), body: input.body.trim(), aftercare: input.aftercare?.trim() || null };
+    if (id) {
+      const t = tplDb.find((x) => x.id === id);
+      if (!t) throw new ApiError(404, 'Şablon bulunamadı.');
+      const changed = t.body !== v.body || t.aftercare !== v.aftercare || t.title !== v.title;
+      Object.assign(t, v, { version: changed ? t.version + 1 : t.version });
+      return { ...t };
+    }
+    const t = { id: uid(), ...v, version: 1 };
+    tplDb.push(t);
+    return { ...t };
+  },
+  async consents(pid) {
+    await sleep(80);
+    findPatient(pid);
+    return consentDb.filter((c) => c.patientId === pid).sort((a, b) => b.signedAt.localeCompare(a.signedAt)).map(({ patientId: _p, signature: _s, keys: _k, ...c }) => c);
+  },
+  async consentStatus(pid) {
+    await sleep(60);
+    findPatient(pid);
+    return consentStatusOf(pid);
+  },
+  async signConsent(pid, input) {
+    await sleep();
+    needPerm('onam:yaz');
+    const p = findPatient(pid);
+    const t = tplDb.find((x) => x.id === input.templateId && x.active);
+    if (!t) throw new ApiError(400, 'Onam şablonu bulunamadı ya da pasif.');
+    const f: { field: string; message: string }[] = [];
+    if (input.signerName.trim().length < 3) f.push({ field: 'signerName', message: 'İmzalayanın adı gerekli' });
+    if (!/^data:image\/png;base64,/.test(input.signature)) f.push({ field: 'signature', message: 'İmza gerekli' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    if (isMinor(p.birthDate) && input.signerRelation === 'HASTA') throw new ApiError(400, 'Hasta 18 yaşından küçük: onamı veli ya da vasi imzalamalı.');
+    const items = planDb.filter((x) => x.patientId === pid).flatMap((x) => x.options.flatMap((o) => o.items)).filter((i) => input.planItemIds.includes(i.id));
+    if (items.length !== new Set(input.planItemIds).size) throw new ApiError(400, 'Seçilen tedavi kalemleri bu hastaya ait değil.');
+    if (t.kind === 'ISLEM' && !items.length) throw new ApiError(400, 'İşlem onamı en az bir tedavi kalemine bağlanmalı.');
+    const c: DemoConsent = {
+      id: uid(), patientId: pid, templateId: t.id, kind: t.kind, title: t.title, templateVersion: t.version, body: t.body, aftercare: t.aftercare,
+      items: items.map((i) => ({ planItemId: i.id, tooth: i.tooth, name: i.name })), keys: items.map((i) => ckey(i.priceItemId, i.tooth)),
+      signerName: input.signerName.trim(), signerRelation: input.signerRelation, signedAt: new Date().toISOString(), takenBy: session!.fullName, signature: input.signature,
+    };
+    consentDb.push(c);
+    const { patientId: _p, signature: _s, keys: _k, ...v } = c;
+    return v;
+  },
+  async consentSignature(id) {
+    await sleep(40);
+    const c = consentDb.find((x) => x.id === id);
+    if (!c) throw new ApiError(404, 'Onam bulunamadı.');
+    return { signature: c.signature };
+  },
 };
 seedPlans();
+// örnek: bir hastanın genel onamı alınmış
+consentDb.push({ id: uid(), patientId: 'h3', templateId: 't0', kind: 'GENEL', title: tplDb[0].title, templateVersion: 1, body: tplDb[0].body, aftercare: null, items: [], keys: [], signerName: `${findPatient('h3').firstName} ${findPatient('h3').lastName}`, signerRelation: 'HASTA', signedAt: daysAgo(12), takenBy: 'Selin Koç', signature: SAMPLE_SIGNATURE });

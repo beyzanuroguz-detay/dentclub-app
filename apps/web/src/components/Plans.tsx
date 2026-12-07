@@ -16,6 +16,7 @@ import {
 import { Check, ClipboardList, Copy, History, Pencil, Plus, Printer, Send, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
+import { ConsentWarning } from './Consents';
 import { shortDay } from '../format';
 import { useSession } from '../session';
 import './plans.css';
@@ -147,6 +148,7 @@ function PlanDetail({ plan, onOpen, onEdit, onChanged }: { plan: PlanView; onOpe
           Bu, planın eski bir sürümü (v{plan.version}). <button className="link" onClick={() => onOpen(latest.id)}>Güncel sürümü aç (v{latest.version})</button>
         </div>
       )}
+      {plan.status === 'ONAYLANDI' && <ConsentWarning patientId={plan.patient.id} />}
       {plan.status === 'REDDEDILDI' && (
         <div className="note-line">
           Ret nedeni: <strong>{plan.rejectReason ? REJECT_REASONS[plan.rejectReason] : '—'}</strong>

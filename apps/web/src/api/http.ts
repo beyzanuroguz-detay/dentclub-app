@@ -124,5 +124,11 @@ export const httpApi: Api = {
   offerPlan: (id) => call(`/plans/${id}/offer`, { method: 'POST' }),
   approvePlan: (id, optionId) => call(`/plans/${id}/approve`, json('POST', { optionId })),
   rejectPlan: (id, reason, note) => call(`/plans/${id}/reject`, json('POST', { reason, note })),
+  consentTemplates: (all) => call(`/consent-templates${all ? '?all=1' : ''}`),
+  saveConsentTemplate: (input, id) => call(id ? `/consent-templates/${id}` : '/consent-templates', json(id ? 'PUT' : 'POST', input)),
+  consents: (pid) => call(`/patients/${pid}/consents`),
+  consentStatus: (pid) => call(`/patients/${pid}/consent-status`),
+  signConsent: (pid, input) => call(`/patients/${pid}/consents`, json('POST', input)),
+  consentSignature: (id) => call(`/consents/${id}/signature`),
   saveInstitution: (input, id) => call(id ? `/institutions/${id}` : '/institutions', json(id ? 'PUT' : 'POST', input)),
 };

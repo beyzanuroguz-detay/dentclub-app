@@ -637,3 +637,62 @@ export function discountOf(subtotal: number, type: DiscountType, value: number):
   if (type === 'YUZDE') return Math.round((subtotal * Math.min(100, Math.max(0, value))) / 100);
   return 0;
 }
+
+// ── Dijital onam ve bilgilendirme (DENT-10) ────────────────────────────────
+
+/** GENEL: TDB genel onam (her hastadan bir kez); ISLEM: işleme özel onam. */
+export type ConsentKind = 'GENEL' | 'ISLEM';
+export const SIGNER_RELATIONS = { HASTA: 'Hastanın kendisi', VELI: 'Veli', VASI: 'Vasi' } as const;
+export type SignerRelation = keyof typeof SIGNER_RELATIONS;
+
+export interface ConsentTemplate {
+  id: string;
+  kind: ConsentKind;
+  title: string;
+  /** Hastanın okuyup imzaladığı metin. */
+  body: string;
+  /** İşlem sonrası hastaya verilen bilgilendirme (fiyat içermez). */
+  aftercare: string | null;
+  /** Bu onamı gerektiren fiyat listesi işlemleri. */
+  priceItemIds: string[];
+  version: number;
+  active: boolean;
+}
+export interface ConsentTemplateInput {
+  kind: ConsentKind;
+  title: string;
+  body: string;
+  aftercare?: string | null;
+  priceItemIds: string[];
+  active: boolean;
+}
+
+/** İmzalı onam: imza anındaki metnin kopyası saklanır, silinmez. */
+export interface PatientConsentView {
+  id: string;
+  templateId: string;
+  kind: ConsentKind;
+  title: string;
+  templateVersion: number;
+  body: string;
+  aftercare: string | null;
+  /** Bağlı tedavi kalemleri (plan kalemi + diş + işlem adı). */
+  items: { planItemId: string; tooth: number | null; name: string }[];
+  signerName: string;
+  signerRelation: SignerRelation;
+  signedAt: string;
+  takenBy: string;
+}
+export interface ConsentInput {
+  templateId: string;
+  planItemIds: string[];
+  signerName: string;
+  signerRelation: SignerRelation;
+  signature: string;
+}
+
+/** Onam durumu: genel onam var mı, onaylı plan kalemlerinden hangilerinin onamı eksik. */
+export interface ConsentStatus {
+  general: boolean;
+  missing: { planItemId: string; planId: string; tooth: number | null; name: string; templateId: string | null; templateTitle: string | null }[];
+}

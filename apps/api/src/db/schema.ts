@@ -362,3 +362,54 @@ export const planItems = pgTable(
   },
   (t) => [index('plan_items_option_idx').on(t.optionId)],
 );
+
+// ── Dijital onam (DENT-10) ─────────────────────────────────────────────
+
+/** Onam şablonları. Metin değişince sürüm artar; imzalı onamlar eski metnin kopyasını tutar. */
+export const consentTemplates = pgTable('consent_templates', {
+  id: id(),
+  kind: text('kind').notNull(), // GENEL | ISLEM
+  title: text('title').notNull().unique(),
+  body: text('body').notNull(),
+  aftercare: text('aftercare'),
+  priceItemIds: uuid('price_item_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  version: integer('version').notNull().default(1),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** İmzalı onam. Süresiz saklanır; güncelleme ve silme yoktur. */
+export const patientConsents = pgTable(
+  'patient_consents',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    templateId: uuid('template_id').notNull().references(() => consentTemplates.id),
+    templateVersion: integer('template_version').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    aftercare: text('aftercare'),
+    signerName: text('signer_name').notNull(),
+    signerRelation: text('signer_relation').notNull(), // HASTA | VELI | VASI
+    signature: text('signature').notNull(),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
+    takenById: uuid('taken_by_id').notNull().references(() => users.id),
+  },
+  (t) => [index('patient_consents_patient_idx').on(t.patientId)],
+);
+
+/** Onamın bağlı olduğu tedavi kalemleri (plan revize edilse de işlem + diş ile eşleşir). */
+export const consentItems = pgTable(
+  'consent_items',
+  {
+    id: id(),
+    consentId: uuid('consent_id').notNull().references(() => patientConsents.id),
+    planItemId: uuid('plan_item_id'),
+    priceItemId: uuid('price_item_id'),
+    tooth: smallint('tooth'),
+    name: text('name').notNull(),
+  },
+  (t) => [index('consent_items_consent_idx').on(t.consentId)],
+);

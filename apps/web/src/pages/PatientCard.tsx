@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AlertTag, AnamnesisCard } from '../components/Anamnesis';
 import { DentalTab } from '../components/Dental';
+import { ConsentsTab } from '../components/Consents';
 import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
 import { KvkkDialog } from '../components/KvkkDialog';
@@ -26,6 +27,7 @@ const TABS = [
   { id: 'sema', label: 'Muayene ve şema' },
   { id: 'goruntu', label: 'Görüntüler' },
   { id: 'plan', label: 'Tedavi planı' },
+  { id: 'onam', label: 'Onamlar' },
 ] as const;
 
 interface Props {
@@ -46,7 +48,7 @@ export function PatientCard({ id, version, onAppointment, onToast, initialTab }:
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>(initialTab === 'plan' ? 'plan' : 'genel');
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>(TABS.find((t) => t.id === initialTab)?.id ?? 'genel');
 
   useEffect(() => {
     setP(null);
@@ -114,6 +116,7 @@ export function PatientCard({ id, version, onAppointment, onToast, initialTab }:
       {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
+      {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
 
       {tab === 'genel' && (
         <div className="pc-cols">

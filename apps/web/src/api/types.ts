@@ -1,4 +1,9 @@
 import type {
+  ConsentInput,
+  ConsentStatus,
+  ConsentTemplate,
+  ConsentTemplateInput,
+  PatientConsentView,
   PlanInput,
   PlanStatus,
   PlanSummary,
@@ -124,6 +129,12 @@ export interface Api {
   offerPlan(id: string): Promise<PlanView>;
   approvePlan(id: string, optionId: string): Promise<PlanView>;
   rejectPlan(id: string, reason: RejectReason, note?: string): Promise<PlanView>;
+  consentTemplates(all?: boolean): Promise<ConsentTemplate[]>;
+  saveConsentTemplate(input: ConsentTemplateInput, id?: string): Promise<ConsentTemplate>;
+  consents(patientId: string): Promise<PatientConsentView[]>;
+  consentStatus(patientId: string): Promise<ConsentStatus>;
+  signConsent(patientId: string, input: ConsentInput): Promise<PatientConsentView>;
+  consentSignature(id: string): Promise<{ signature: string }>;
 }
 
 export interface PatientListQuery {

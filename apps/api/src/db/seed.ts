@@ -41,6 +41,25 @@ export const SEED_PRICES: { name: string; category: string; priceKurus: number; 
   { name: 'Ofis tipi beyazlatma', category: 'Estetik', priceKurus: 400000, perTooth: false },
 ];
 
+// ÖRNEK onam şablonları. Klinik, TDB'nin güncel genel onam metnini ve kendi işlem onamlarını Ayarlar > Onam şablonları'ndan girmelidir.
+const ORNEK = 'ÖRNEK METİN — kliniğin onaylı metniyle değiştirilmelidir.\n\n';
+export const SEED_CONSENTS: { kind: 'GENEL' | 'ISLEM'; title: string; body: string; aftercare: string | null; prices: string[] }[] = [
+  { kind: 'GENEL', title: 'Genel bilgilendirme ve onam (TDB)', prices: [], aftercare: null,
+    body: ORNEK + 'Muayene, röntgen ve tedavilerim hakkında hekimim tarafından bilgilendirildim. Tedavinin amacı, olası riskleri, alternatifleri ve tedavi yapılmazsa doğabilecek sonuçlar anlatıldı. Sorularım yanıtlandı. Sağlık bilgilerimi eksiksiz ve doğru verdiğimi, değişiklik olursa bildireceğimi beyan ederim. Bu onamı istediğim zaman geri alabileceğimi biliyorum.' },
+  { kind: 'ISLEM', title: 'Kanal tedavisi onamı', prices: ['Kanal tedavisi'],
+    body: ORNEK + 'Kanal tedavisinin birden fazla seans sürebileceği, tedavi sonrası birkaç gün hassasiyet olabileceği, nadiren tedavinin tekrarlanması ya da dişin çekilmesi gerekebileceği anlatıldı. Kanal tedavisi gören dişin kırılmaya karşı kron ile korunması önerilebilir.',
+    aftercare: 'Uyuşukluk geçene kadar yemek yemeyin. Geçici dolgu varsa o taraftan sert gıda çiğnemeyin. Birkaç gün hafif ağrı olabilir; hekiminizin önerdiği ağrı kesiciyi kullanın. Şişlik ya da şiddetli ağrı olursa kliniği arayın.' },
+  { kind: 'ISLEM', title: 'Diş çekimi onamı', prices: ['Çekim', 'Gömülü diş çekimi'],
+    body: ORNEK + 'Diş çekimi sonrası kanama, şişlik, ağrı, çene açmada kısıtlılık ve nadiren kuru soket, komşu dişlerde hassasiyet ya da geçici uyuşukluk olabileceği anlatıldı. Kan sulandırıcı ilaç kullanımımı hekimime bildirdim.',
+    aftercare: 'Tamponu 30 dakika ısırın. İlk 24 saat tükürmeyin, gargara yapmayın, sigara içmeyin, sıcak içecek almayın. Soğuk kompres uygulayın. Kanama durmazsa ya da ateş olursa kliniği arayın.' },
+  { kind: 'ISLEM', title: 'İmplant cerrahisi onamı', prices: ['İmplant'],
+    body: ORNEK + 'İmplant cerrahisinin aşamaları, iyileşme süresi, kemik yetersizliğinde ek işlem gerekebileceği, implantın kemikle kaynaşmama olasılığı ve sigaranın başarıyı düşürdüğü anlatıldı. Düzenli kontrol ve ağız bakımı gerektiğini biliyorum.',
+    aftercare: 'İlk gün soğuk kompres uygulayın, ağzınızı çalkalamayın. Reçete edilen ilaçları düzenli kullanın. Dikiş alımı için kontrol randevunuza gelin. Sigara iyileşmeyi bozar.' },
+  { kind: 'ISLEM', title: 'Kron / köprü onamı', prices: ['Zirkonyum kron', 'Metal destekli porselen kron'],
+    body: ORNEK + 'Kron/köprü için dişlerin küçültüleceği, geçici kron kullanılacağı, renk ve form uyumunun prova ile belirleneceği, ileride hassasiyet ya da kanal tedavisi gerekebileceği anlatıldı.',
+    aftercare: 'Geçici kronla yapışkan ve sert gıdalardan kaçının. Diş ipi kullanırken ipi yandan çekin. Kalıcı kron sonrası ilk günlerde hafif hassasiyet normaldir.' },
+];
+
 export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
   await db
     .insert(schema.units)
@@ -51,6 +70,11 @@ export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
   // Örnek hekimler, vardiyaları ve örnek fiyat listesi (SEED_DOCTORS=1 ile)
   if (process.env.SEED_DOCTORS === '1') {
     await db.insert(schema.priceItems).values(SEED_PRICES).onConflictDoNothing();
+    const prices = await db.select({ id: schema.priceItems.id, name: schema.priceItems.name }).from(schema.priceItems);
+    await db
+      .insert(schema.consentTemplates)
+      .values(SEED_CONSENTS.map(({ prices: names, ...c }) => ({ ...c, priceItemIds: prices.filter((p) => names.includes(p.name)).map((p) => p.id) })))
+      .onConflictDoNothing();
     const pw = await hashPassword(process.env.SEED_DOCTOR_PASSWORD ?? 'degistirin-1234');
     const docs = [
       { fullName: 'Dt. Bersu Leylek', email: 'bersu@dentclub.local', role: 'YONETICI' as const, days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' },

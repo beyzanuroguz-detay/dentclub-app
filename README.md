@@ -30,6 +30,16 @@ pnpm --filter @dentclub/api db:seed         # ünitler, işlem süreleri, ilk y�
 pnpm dev                                    # web: http://localhost:3000  api: http://localhost:4000/api
 ```
 
+### PostgreSQL kurulumu (ekipte kullanılan)
+
+- **macOS:** [Postgres.app](https://postgresapp.com) (PostgreSQL 16). Uygulamayı açıp "Initialize" deyin; `createuser`/`createdb`
+  komutları için Postgres.app'in `bin` klasörünü PATH'e ekleyin.
+- **Windows:** PostgreSQL 16 kurulumu, veri klasörü `C:\pgdata`, Windows servisi `postgresql-dentclub`.
+  Servisi başlatmak/durdurmak için: `Start-Service postgresql-dentclub` / `Stop-Service postgresql-dentclub` (yönetici PowerShell).
+- Her iki ortamda da `apps/api/.env` içindeki `DATABASE_URL` aynı biçimdedir: `postgresql://dentclub:<şifre>@localhost:5432/dentclub`.
+  Şifreler ve giriş bilgileri repoya yazılmaz.
+- Yeni bir branch'e geçtikten sonra `pnpm --filter @dentclub/shared build` ve `pnpm --filter @dentclub/api db:migrate` çalıştırın.
+
 ## Komutlar
 
 | Komut | Açıklama |

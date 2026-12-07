@@ -1,94 +1,99 @@
 /*
   VOICE   Lüks, sade, zarif: Dentclub logosunun havası.
-  IDEA    Buzlu cam paneller, arkada bronz ve krem ışık lekeleri, kumlu doku.
-  COLOUR  Koyu (varsayılan): #1E1B1C zemin, krem #EADFD3, şampanya #C8B49A, bronz #8A6E52.
-          Aydınlık: #F5F0EA zemin, antrasit #2B2627, şampanya #B89B78, kum #D9C7B0.
+  IDEA    Buzlu cam paneller, arkada mürdüm ve krem ışık lekeleri, kumlu doku.
+  COLOUR  DentClub marka paleti (Instagram): mürdüm-antrasit #362F37, krem #FAECDF, nude #D8C3B4.
+          Koyu: zemin #221D23, kart #362F37, ışık #5A4A5C. Aydınlık: zemin #FAF5F0, beyaz cam.
+          Kahve/bronz ton kullanılmaz.
   TYPE    Başlık ve büyük rakamlar Cormorant Garamond, logo Cinzel, gövde Inter.
   LAYOUT  Masaüstünde sol cam menü; mobilde alta yüzen hap menü.
 */
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #1E1B1C;
-  --base: #2B2627;
-  --glow-a: rgba(138, 110, 82, 0.62);
-  --glow-b: rgba(234, 223, 211, 0.2);
-  --glow-c: rgba(200, 180, 154, 0.16);
+  --bg: #221D23;
+  --base: #362F37;
+  --glow-a: rgba(90, 74, 92, 0.78);
+  --glow-b: rgba(250, 236, 223, 0.12);
+  --glow-c: rgba(216, 195, 180, 0.12);
   --grain-opacity: 0.04;
-  --card: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
-  --card-strong: rgba(43, 38, 39, 0.9);
-  --card-border: rgba(234, 223, 211, 0.14);
-  --card-highlight: inset 0 1px 0 rgba(234, 223, 211, 0.08);
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.38);
-  --side: rgba(43, 38, 39, 0.5);
-  --primary: #EADFD3;
-  --on-primary: #2B2627;
-  --accent: #C8B49A;
-  --ink: #EADFD3;
-  --ink-2: #A89E94;
-  --soft: rgba(234, 223, 211, 0.06);
-  --soft-2: rgba(234, 223, 211, 0.1);
-  --line: rgba(234, 223, 211, 0.1);
-  --field: rgba(255, 255, 255, 0.05);
-  --field-border: rgba(234, 223, 211, 0.16);
-  --ok: #7FB38F;
-  --wait: #D9A85B;
-  --bad: #C8645A;
+  --card: linear-gradient(135deg, rgba(54, 47, 55, 0.74), rgba(54, 47, 55, 0.44));
+  --card-strong: rgba(54, 47, 55, 0.95);
+  --card-border: rgba(250, 236, 223, 0.13);
+  --card-highlight: inset 0 1px 0 rgba(250, 236, 223, 0.08);
+  --shadow: 0 24px 60px rgba(14, 10, 15, 0.45);
+  --side: rgba(54, 47, 55, 0.55);
+  --primary: #FAECDF;
+  --on-primary: #362F37;
+  --accent: #D8C3B4;
+  --accent-ink: #D8C3B4;
+  --ink: #FAECDF;
+  --ink-2: #B3A6AE;
+  --soft: rgba(250, 236, 223, 0.06);
+  --soft-2: rgba(250, 236, 223, 0.1);
+  --line: rgba(250, 236, 223, 0.1);
+  --field: rgba(250, 236, 223, 0.05);
+  --field-border: rgba(250, 236, 223, 0.16);
+  --ok: #7FA88A;
+  --wait: #D2A464;
+  --bad: #C0676A;
   /* rozet yazısı koyu zeminde krem ile açılır: okunurluk */
-  --badge-mix: #EADFD3;
+  --badge-mix: #FAECDF;
   --badge-text: 62%;
   --badge-bg: 24%;
-  --doc-0: #EADFD3;
-  --doc-0-ink: #2B2627;
-  --doc-1: #C8B49A;
-  --doc-1-ink: #2B2627;
-  --doc-2: #8A6E52;
-  --doc-2-ink: #EADFD3;
-  --logo-bg: #2B2627;
-  --logo-ink: #EADFD3;
-  --bar: rgba(200, 180, 154, 0.42);
-  --scrim: rgba(20, 18, 19, 0.6);
+  /* hekim tonları: krem, nude, mürdüm-gri */
+  --doc-0: #FAECDF;
+  --doc-0-ink: #362F37;
+  --doc-1: #D8C3B4;
+  --doc-1-ink: #362F37;
+  --doc-2: #7D7079;
+  --doc-2-ink: #FAECDF;
+  --logo-bg: #362F37;
+  --logo-ink: #FAECDF;
+  --bar: rgba(216, 195, 180, 0.4);
+  --scrim: rgba(22, 18, 23, 0.62);
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #F5F0EA;
+  --bg: #FAF5F0;
   --base: #FFFFFF;
-  --glow-a: rgba(217, 199, 176, 1);
-  --glow-b: rgba(184, 155, 120, 0.75);
-  --glow-c: rgba(184, 155, 120, 0.42);
+  --glow-a: rgba(216, 195, 180, 0.95);
+  --glow-b: rgba(201, 178, 164, 0.6);
+  --glow-c: rgba(90, 74, 92, 0.16);
   --grain-opacity: 0.035;
-  --card: linear-gradient(135deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.24));
-  --card-strong: rgba(255, 255, 255, 0.86);
+  --card: linear-gradient(135deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
+  --card-strong: rgba(255, 255, 255, 0.88);
   --card-border: rgba(255, 255, 255, 0.9);
   --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow: 0 24px 60px rgba(138, 110, 82, 0.18);
-  --side: rgba(255, 255, 255, 0.4);
-  --primary: #2B2627;
-  --on-primary: #EADFD3;
-  --accent: #B89B78;
-  --ink: #2B2627;
-  --ink-2: #7A7068;
-  --soft: rgba(43, 38, 39, 0.04);
-  --soft-2: rgba(43, 38, 39, 0.07);
-  --line: rgba(43, 38, 39, 0.08);
-  --field: rgba(255, 255, 255, 0.62);
+  --shadow: 0 24px 60px rgba(54, 47, 55, 0.14);
+  --side: rgba(255, 255, 255, 0.45);
+  --primary: #362F37;
+  --on-primary: #FAECDF;
+  --accent: #C9B2A4;
+  /* nude açık zeminde yazı için zayıf kalır: rakam ve vurgulu yazıda mürdüm */
+  --accent-ink: #5A4A5C;
+  --ink: #362F37;
+  --ink-2: #7D7079;
+  --soft: rgba(54, 47, 55, 0.04);
+  --soft-2: rgba(54, 47, 55, 0.07);
+  --line: rgba(54, 47, 55, 0.08);
+  --field: rgba(255, 255, 255, 0.66);
   --field-border: rgba(255, 255, 255, 0.95);
-  --ok: #4E8A62;
-  --wait: #B7832F;
-  --bad: #B4483E;
-  --badge-mix: #2B2627;
-  --badge-text: 88%;
-  --badge-bg: 16%;
-  --doc-0: #2B2627;
-  --doc-0-ink: #EADFD3;
-  --doc-1: #B89B78;
-  --doc-1-ink: #2B2627;
-  --doc-2: #D9C7B0;
-  --doc-2-ink: #2B2627;
-  --logo-bg: #2B2627;
-  --logo-ink: #EADFD3;
-  --bar: rgba(184, 155, 120, 0.45);
-  --scrim: rgba(43, 38, 39, 0.35);
+  --ok: #7FA88A;
+  --wait: #D2A464;
+  --bad: #C0676A;
+  --badge-mix: #362F37;
+  --badge-text: 78%;
+  --badge-bg: 22%;
+  --doc-0: #362F37;
+  --doc-0-ink: #FAECDF;
+  --doc-1: #C9B2A4;
+  --doc-1-ink: #362F37;
+  --doc-2: #7D7079;
+  --doc-2-ink: #FAECDF;
+  --logo-bg: #362F37;
+  --logo-ink: #FAECDF;
+  --bar: rgba(201, 178, 164, 0.5);
+  --scrim: rgba(54, 47, 55, 0.35);
 }
 :root {
   --serif: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;

@@ -4,7 +4,7 @@
 .kpi-card { gap: 8px; padding: 22px 24px; }
 .kpi-card > span, .kpi-card > div > span:first-child { font-size: 14px; font-weight: 500; color: var(--ink-2); }
 .kpi-card b { display: block; font-family: var(--serif); font-size: 40px; font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums; }
-.kpi-card b.accent { color: var(--accent); }
+.kpi-card b.accent { color: var(--accent-ink); }
 .kpi-card small { font-size: 13px; color: var(--ink-2); }
 .kpi-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .kpi-card.with-ring { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

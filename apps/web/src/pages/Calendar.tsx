@@ -6,7 +6,7 @@ import {
   type MetaView,
 } from '@dentclub/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
 import { api } from '../api';
 import { Avatar } from '../components/Avatar';
 import { addDays, clinicDate, fromMin, hm, longDay, minutesOfDay, phone, toMin, weekday } from '../format';
@@ -149,27 +149,33 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
                 onClick={(e) => slotClick(e, d.id)}
               >
                 {offShift(shifts, dayStart, dayEnd).map(([s, e]) => (
-                  <div key={s} className="off" style={{ top: (s - dayStart) * PX, height: (e - s) * PX }} />
+                  <div key={s} className="cal-off" style={{ top: (s - dayStart) * PX, height: (e - s) * PX }} />
                 ))}
                 {mine.map((a) => {
                   const s = minutesOfDay(a.startsAt);
                   const e = Math.max(s + SLOT, minutesOfDay(a.endsAt) || 24 * 60);
                   const h = (e - s) * PX - 2;
+                  const flag = a.isEmergency ? 'Acil' : a.patient.alerts[0] ?? (a.patient.noShowCount >= 2 ? 'Gelmeme riski' : null);
                   const overlaps = mine.some((b) => b !== a && b.startsAt < a.endsAt && b.endsAt > a.startsAt && b.status !== 'IPTAL');
                   return (
                     <button
                       key={a.id}
-                      className={`blk st-${a.status} ${h < 56 ? 'short' : ''} ${overlaps && a.isEmergency ? 'half' : ''} ${selected?.id === a.id ? 'sel' : ''}`}
+                      className={`blk st-${a.status} ${h < 56 ? 'short' : h < 84 ? 'compact' : ''} ${overlaps && a.isEmergency ? 'half' : ''} ${selected?.id === a.id ? 'sel' : ''}`}
                       style={{ top: (s - dayStart) * PX, height: h }}
                       onClick={() => setSelected(a)}
                       title={`${hm(a.startsAt)} ${a.patient.name}`}
                     >
-                      <span className="blk-time"><i className="dot" aria-hidden="true" />{hm(a.startsAt)}–{hm(a.endsAt)}<span className="sr">, {APPOINTMENT_STATUS_LABELS[a.status]}</span></span>
+                      <span className="blk-top">
+                        <span className="blk-time"><i className="dot" aria-hidden="true" />{hm(a.startsAt)}–{hm(a.endsAt)}<span className="sr">, {APPOINTMENT_STATUS_LABELS[a.status]}</span></span>
+                        {flag && (
+                          <span className="blk-flag" title={a.patient.alerts.join(' · ') || flag}>
+                            {a.patient.alerts.length > 0 && !a.isEmergency && <AlertTriangle size={11} strokeWidth={2} aria-hidden="true" />}
+                            <span>{flag}</span>
+                          </span>
+                        )}
+                      </span>
                       <strong>{a.patient.name}</strong>
                       <span className="blk-meta">{[a.procedure?.name, a.unit?.name].filter(Boolean).join(' · ')}</span>
-                      {(a.isEmergency || a.patient.alerts.length > 0 || a.patient.noShowCount >= 2) && (
-                        <span className="blk-flag">{a.isEmergency ? 'Acil' : a.patient.alerts.length ? `⚠ ${a.patient.alerts[0]}` : 'Gelmeme riski'}</span>
-                      )}
                     </button>
                   );
                 })}

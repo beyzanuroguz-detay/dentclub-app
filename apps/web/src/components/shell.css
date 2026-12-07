@@ -1,6 +1,6 @@
 .shell { min-height: 100vh; display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: 0; }
 .side { position: sticky; top: 16px; margin: 16px 0 16px 16px; height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 28px; padding: 28px 16px 16px; background: var(--side); }
-.logo { flex: none; align-self: center; border-radius: 50%; background: var(--logo-bg); color: var(--logo-ink); display: grid; place-content: center; justify-items: center; gap: 0.3em; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(234, 223, 211, 0.12); }
+.logo { flex: none; align-self: center; border-radius: 50%; background: var(--logo-bg); color: var(--logo-ink); display: grid; place-content: center; justify-items: center; gap: 0.3em; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(250, 236, 223, 0.12); }
 .logo span:first-child { font-family: var(--serif); font-weight: 500; font-size: 3em; line-height: 0.9; letter-spacing: -0.07em; }
 .logo span:last-child { font-family: Cinzel, serif; font-size: 0.6em; letter-spacing: 0.3em; padding-left: 0.3em; }
 .logo { font-size: 16px; }

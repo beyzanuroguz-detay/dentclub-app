@@ -11,6 +11,7 @@ import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { LabPage } from './pages/Lab';
 import { PaymentsPage } from './components/Payments';
+import { PublicReminder, RecallPage } from './pages/Recall';
 import { Login } from './pages/Login';
 import { PatientCard } from './pages/PatientCard';
 import { Settings } from './pages/Settings';
@@ -53,6 +54,7 @@ export function App() {
     [meta],
   );
 
+  if (section === 'r' && sub) return (<><Backdrop /><PublicReminder token={sub} /></>);
   if (!ready) return <Backdrop />;
   if (!user) return (<><Backdrop /><Login theme={theme} onTheme={setTheme} /></>);
 
@@ -86,8 +88,9 @@ export function App() {
         {section === 'planlar' && can('plan:oku') && <PlansPage />}
         {section === 'lab' && can('lab:yaz') && <LabPage meta={meta} onAppointment={(patient, d) => setDraft({ date: d, patient })} />}
         {section === 'odemeler' && can('odeme:oku') && <PaymentsPage />}
+        {section === 'hatirlatma' && can('hasta:oku') && <RecallPage />}
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
-        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'ayarlar'].includes(section) && <Soon item={section} />}
+        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'hatirlatma', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {newPatient && (
           <PatientForm

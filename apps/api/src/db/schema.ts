@@ -665,3 +665,26 @@ export const payments = pgTable(
   },
   (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
 );
+
+// ── Hatırlatmalar (DENT-17) ────────────────────────────────────────────
+
+/** Hastaya giden her hatırlatmanın kaydı (gönderilen, atlanan, hatalı). Randevu hatırlatmasında onay/erteleme bağlantısı token'ı. */
+export const outboundMessages = pgTable(
+  'outbound_messages',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(),
+    channel: messageChannelEnum('channel'),
+    body: text('body'),
+    status: text('status').notNull(),
+    error: text('error'),
+    token: text('token').unique(),
+    reply: text('reply'),
+    repliedAt: timestamp('replied_at', { withTimezone: true }),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('outbound_patient_kind_idx').on(t.patientId, t.kind, t.createdAt), index('outbound_appointment_idx').on(t.appointmentId)],
+);

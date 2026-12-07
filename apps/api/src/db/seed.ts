@@ -63,10 +63,13 @@ export const SEED_CONSENTS: { kind: 'GENEL' | 'ISLEM'; title: string; body: stri
 /** Örnek mesaj şablonları (DENT-12). Klinik kendi metniyle değiştirir. */
 export const SEED_MESSAGES: { event: string; channel: 'SMS' | 'WHATSAPP' | 'EPOSTA'; title: string; body: string }[] = [
   { event: 'RANDEVU_ONAY', channel: 'SMS', title: 'Randevu onayı (SMS)', body: 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}' },
-  { event: 'RANDEVU_HATIRLATMA', channel: 'SMS', title: 'Randevu hatırlatma (SMS)', body: 'Sayın {hasta}, yarın {saat} randevunuzu hatırlatırız. Gelemeyecekseniz lütfen bizi arayın. {klinik}' },
-  { event: 'RANDEVU_HATIRLATMA', channel: 'WHATSAPP', title: 'Randevu hatırlatma (WhatsApp)', body: 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak için bu mesaja "Evet" yazabilirsiniz. {klinik}' },
+  { event: 'RANDEVU_HATIRLATMA', channel: 'SMS', title: 'Randevu hatırlatma (SMS)', body: 'Sayın {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için: {link} {klinik}' },
+  { event: 'RANDEVU_HATIRLATMA', channel: 'WHATSAPP', title: 'Randevu hatırlatma (WhatsApp)', body: 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için bağlantıya dokunun: {link} {klinik}' },
   { event: 'TEDAVI_SONRASI', channel: 'WHATSAPP', title: 'Tedavi sonrası bilgilendirme', body: 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}' },
   { event: 'KONTROL_HATIRLATMA', channel: 'SMS', title: 'Kontrol zamanı', body: 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}' },
+  { event: 'YARIM_TEDAVI', channel: 'SMS', title: 'Yarım kalan tedavi', body: 'Sayın {hasta}, tedavinizin devam eden aşamaları için sizi bekliyoruz. Uygun gününüzü bildirmek için bizi arayabilirsiniz. {klinik}' },
+  { event: 'UZUN_SURE', channel: 'SMS', title: 'Uzun süredir gelmeyen', body: 'Sayın {hasta}, uzun zamandır görüşemedik. Diş sağlığınız için kontrole bekleriz; randevu için bizi arayabilirsiniz. {klinik}' },
+  { event: 'DOGUM_GUNU', channel: 'SMS', title: 'Doğum günü', body: 'Doğum gününüzü kutlarız {hasta}. Size özel küçük bir hediyemiz var; uygun olduğunuzda kliniğimize bekleriz. {klinik}' },
   { event: 'ODEME_HATIRLATMA', channel: 'SMS', title: 'Ödeme hatırlatma (SMS)', body: 'Sayın {hasta}, {tarih} tarihli ödemenizi hatırlatırız. Bilgi için bizi arayabilirsiniz. {klinik}' },
 ];
 

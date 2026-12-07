@@ -26,6 +26,16 @@ import {
   parseTlToKurus,
   parseTrDate,
   unknownMessageVars,
+  adIssues,
+  addMonthsIso,
+  MARKETING_EVENTS,
+  RECALL_RULES,
+  renderMessage,
+  type OutboundKind,
+  type OutboundMessageView,
+  type RecallCandidate,
+  type RecallKind,
+  type ReminderReply,
   type AccessLogEntry,
   type ChannelSettings,
   type MessageTemplate,
@@ -654,10 +664,13 @@ function demoLogs(): AccessLogEntry[] {
 }
 const SEED_MSG: [MessageTemplate['event'], MessageTemplate['channel'], string, string][] = [
   ['RANDEVU_ONAY', 'SMS', 'Randevu onayı (SMS)', 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}'],
-  ['RANDEVU_HATIRLATMA', 'SMS', 'Randevu hatırlatma (SMS)', 'Sayın {hasta}, yarın {saat} randevunuzu hatırlatırız. Gelemeyecekseniz lütfen bizi arayın. {klinik}'],
-  ['RANDEVU_HATIRLATMA', 'WHATSAPP', 'Randevu hatırlatma (WhatsApp)', 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak için bu mesaja "Evet" yazabilirsiniz. {klinik}'],
+  ['RANDEVU_HATIRLATMA', 'SMS', 'Randevu hatırlatma (SMS)', 'Sayın {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için: {link} {klinik}'],
+  ['RANDEVU_HATIRLATMA', 'WHATSAPP', 'Randevu hatırlatma (WhatsApp)', 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için bağlantıya dokunun: {link} {klinik}'],
   ['TEDAVI_SONRASI', 'WHATSAPP', 'Tedavi sonrası bilgilendirme', 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}'],
   ['KONTROL_HATIRLATMA', 'SMS', 'Kontrol zamanı', 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}'],
+  ['YARIM_TEDAVI', 'SMS', 'Yarım kalan tedavi', 'Sayın {hasta}, tedavinizin devam eden aşamaları için sizi bekliyoruz. Uygun gününüzü bildirmek için bizi arayabilirsiniz. {klinik}'],
+  ['UZUN_SURE', 'SMS', 'Uzun süredir gelmeyen', 'Sayın {hasta}, uzun zamandır görüşemedik. Diş sağlığınız için kontrole bekleriz; randevu için bizi arayabilirsiniz. {klinik}'],
+  ['DOGUM_GUNU', 'SMS', 'Doğum günü', 'Doğum gününüzü kutlarız {hasta}. Size özel küçük bir hediyemiz var; uygun olduğunuzda kliniğimize bekleriz. {klinik}'],
 ];
 const msgDb: MessageTemplate[] = SEED_MSG.map(([event, channel, title, body], i) => ({ id: `m${i}`, event, channel, title, body, active: true, updatedAt: daysAgo(20) }));
 let channelDb: ChannelSettings = { ...DEFAULT_CHANNELS, sms: { enabled: true, sender: 'DENTCLUB' } };
@@ -690,6 +703,7 @@ export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'sav
     if (body.length < 10) f.push({ field: 'body', message: 'Mesaj metni gerekli' });
     const bad = unknownMessageVars(body);
     if (bad.length) f.push({ field: 'body', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
+    for (const m of adIssues(body)) f.push({ field: 'body', message: `Reklam yasağı: ${m}` });
     if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
     if (msgDb.some((m) => m.id !== id && m.title === title)) throw new ApiError(409, 'Bu başlıkla bir şablon zaten var.');
     const v = { ...input, title, body, updatedAt: new Date().toISOString() };
@@ -1103,7 +1117,136 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
   },
 };
 
+// ── Hatırlatmalar (DENT-17) — API kurallarının aynası ──
+interface DemoOut extends OutboundMessageView { patientId: string; appointmentId: string | null; token: string | null }
+const outDb: DemoOut[] = [];
+const recallSeed = (i: number): { lastVisit: string | null; open: number } => {
+  const today = clinicDate();
+  if (i < 17) return { lastVisit: addDays(today, -10), open: 0 };
+  if (i % 4 === 1) return { lastVisit: addDays(addMonthsIso(today, -7), -i), open: 0 };
+  if (i % 4 === 2) return { lastVisit: addMonthsIso(today, -14), open: 0 };
+  if (i % 4 === 3) return { lastVisit: addDays(today, -45 - i), open: (i % 3) + 1 };
+  return { lastVisit: addDays(today, -20), open: 0 };
+};
+function demoCandidates(): Record<RecallKind, RecallCandidate[]> {
+  const today = clinicDate();
+  const lists = { KONTROL_HATIRLATMA: [], YARIM_TEDAVI: [], UZUN_SURE: [], DOGUM_GUNU: [] } as Record<RecallKind, RecallCandidate[]>;
+  patients.forEach((p, i) => {
+    const s = recallSeed(i);
+    const last = (k: RecallKind) => outDb.filter((o) => o.patientId === p.id && o.kind === k && o.status === 'GONDERILDI').map((o) => o.createdAt).sort().at(-1) ?? null;
+    const c = (kind: RecallKind, detail: string | null): RecallCandidate => ({ patient: { id: p.id, name: `${p.firstName} ${p.lastName}`, phone: p.phone }, kind, lastVisit: s.lastVisit, detail, iys: p.marketingConsent, lastSentAt: last(kind) });
+    if (i === 18 || i === 21 || (p.birthDate && p.birthDate.slice(5) === today.slice(5))) lists.DOGUM_GUNU.push(c('DOGUM_GUNU', null));
+    if (i < 17) return;
+    if (s.open) return void lists.YARIM_TEDAVI.push(c('YARIM_TEDAVI', `${s.open} kalem yapılmadı · ${i % 2 ? 'İmplant' : 'Kanal tedavisi'}`));
+    const lv = s.lastVisit!;
+    if (lv <= addMonthsIso(today, -RECALL_RULES.uzunSureAy)) lists.UZUN_SURE.push(c('UZUN_SURE', null));
+    else if (lv <= addMonthsIso(today, -RECALL_RULES.kontrolAy)) lists.KONTROL_HATIRLATMA.push(c('KONTROL_HATIRLATMA', null));
+  });
+  return lists;
+}
+function demoDispatch(p: DemoPatient, kind: OutboundKind, extra: { appointmentId?: string; vars?: Record<string, string>; record?: boolean } = {}): { ok: boolean; reason?: string; token?: string } {
+  let reason: string | undefined;
+  let body: string | null = null;
+  let channel: DemoOut['channel'] = null;
+  if (MARKETING_EVENTS.includes(kind) && !p.marketingConsent) reason = 'Ticari ileti izni (İYS) yok';
+  else {
+    const tpls = msgDb.filter((m) => m.event === kind && m.active);
+    const tpl = (channelDb.whatsapp.enabled && tpls.find((t) => t.channel === 'WHATSAPP')) || (channelDb.sms.enabled && tpls.find((t) => t.channel === 'SMS')) || null;
+    if (!tpl) reason = 'Etkin kanal ya da şablon yok';
+    else {
+      channel = tpl.channel;
+      body = renderMessage(tpl.body, { hasta: `${p.firstName} ${p.lastName}`, klinik: channelDb.clinicName, ...extra.vars });
+      const ad = adIssues(body);
+      if (ad.length) reason = `Şablon reklam kuralına aykırı: ${ad[0]}`;
+    }
+  }
+  const token = extra.appointmentId ? uid() + uid() + uid() : null;
+  if (!reason || extra.record) {
+    outDb.unshift({ id: uid(), patientId: p.id, patient: { id: p.id, name: `${p.firstName} ${p.lastName}` }, appointmentId: extra.appointmentId ?? null, token, kind, channel, status: reason ? 'ATLANDI' : 'GONDERILDI', error: reason ?? null, body, reply: null, by: extra.appointmentId ? null : session?.fullName ?? null, createdAt: new Date().toISOString() });
+  }
+  return { ok: !reason, reason, token: token ?? undefined };
+}
+function demoReminders() {
+  const today = clinicDate();
+  [today, addDays(today, 1), addDays(today, 2)].forEach(ensureDay);
+  const now = Date.now();
+  const until = now + channelDb.reminderHours * 3_600_000;
+  for (const r of rows) {
+    const t = new Date(r.startsAt).getTime();
+    if (t <= now || t > until || !['PLANLANDI', 'ONAYLANDI'].includes(r.status) || outDb.some((o) => o.appointmentId === r.id)) continue;
+    const local = new Date(t + 3 * 3_600_000).toISOString();
+    const token = uid() + uid() + uid();
+    const d = doctors.find((x) => x.id === r.doctorId)!;
+    demoDispatch(findPatient(r.patientId), 'RANDEVU_HATIRLATMA', { appointmentId: r.id, record: true, vars: { tarih: `${local.slice(8, 10)}.${local.slice(5, 7)}.${local.slice(0, 4)}`, saat: local.slice(11, 16), hekim: d.name, link: `${location.origin}${location.pathname}#r/${token}` } });
+    outDb[0].token = token;
+  }
+}
+function byToken(token: string) {
+  const o = outDb.find((x) => x.token === token && x.status === 'GONDERILDI');
+  const r = o && rows.find((x) => x.id === o.appointmentId);
+  if (!o || !r) throw new ApiError(404, 'Bağlantı geçersiz.');
+  return { o, r };
+}
+const publicView = (token: string) => {
+  const { o, r } = byToken(token);
+  const p = findPatient(r.patientId);
+  return { firstName: p.firstName, startsAt: r.startsAt, doctor: doctors.find((d) => d.id === r.doctorId)!.name, clinicName: channelDb.clinicName, reply: o.reply, closed: !o.reply && (new Date(r.startsAt).getTime() <= Date.now() || !['PLANLANDI', 'ONAYLANDI'].includes(r.status)) };
+};
+
+export const demoRecallApi: Pick<Api, 'recall' | 'sendRecall' | 'publicReminder' | 'answerReminder'> = {
+  async recall() {
+    await sleep();
+    needPerm('hasta:oku');
+    demoReminders();
+    const now = Date.now();
+    const until = now + (Math.max(channelDb.reminderHours, 24) + 24) * 3_600_000;
+    const upcoming = rows
+      .filter((r) => { const t = new Date(r.startsAt).getTime(); return t > now && t <= until; })
+      .map((r) => {
+        const o = outDb.find((x) => x.appointmentId === r.id);
+        const p = findPatient(r.patientId);
+        return { appointmentId: r.id, patient: { id: p.id, name: `${p.firstName} ${p.lastName}` }, doctor: doctors.find((d) => d.id === r.doctorId)!.name, startsAt: r.startsAt, status: r.status, sentAt: o?.createdAt ?? null, messageStatus: o?.status ?? null, reply: o?.reply ?? null, token: o?.status === 'GONDERILDI' ? o.token : null };
+      })
+      .filter((u) => ['PLANLANDI', 'ONAYLANDI'].includes(u.status) || u.reply === 'ERTELE')
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    return { upcoming, lists: demoCandidates(), log: outDb.slice(0, 100).map(({ patientId: _p, appointmentId: _a, token: _t, ...o }) => o) };
+  },
+  async sendRecall(kind, patientIds) {
+    await sleep();
+    needPerm('randevu:yaz');
+    const today = clinicDate();
+    const allowed = new Map(demoCandidates()[kind].map((c) => [c.patient.id, c]));
+    const res = { sent: 0, skipped: [] as { name: string; reason: string }[] };
+    for (const id of patientIds) {
+      const p = findPatient(id);
+      const name = `${p.firstName} ${p.lastName}`;
+      const c = allowed.get(id);
+      const last = c?.lastSentAt;
+      const recent = !c ? 'Listede değil' : !last ? null : kind === 'DOGUM_GUNU' ? (last.slice(0, 4) === today.slice(0, 4) ? 'Bu yıl gönderildi' : null) : last.slice(0, 10) > addDays(today, -RECALL_RULES.tekrarGun) ? `Son ${RECALL_RULES.tekrarGun} günde gönderildi` : null;
+      if (recent) { res.skipped.push({ name, reason: recent }); continue; }
+      const r = demoDispatch(p, kind);
+      if (r.ok) res.sent++;
+      else res.skipped.push({ name, reason: r.reason! });
+    }
+    return res;
+  },
+  async publicReminder(token) {
+    await sleep();
+    return publicView(token);
+  },
+  async answerReminder(token, reply: ReminderReply) {
+    await sleep();
+    const { o, r } = byToken(token);
+    if (o.reply === reply) return publicView(token);
+    if (o.reply || publicView(token).closed) throw new ApiError(409, 'Bu bağlantı artık kullanılamaz. Lütfen kliniği arayın.');
+    o.reply = reply;
+    r.status = reply === 'ONAY' ? 'ONAYLANDI' : 'IPTAL';
+    return publicView(token);
+  },
+};
+
 export const demoApi: Api = {
+  ...demoRecallApi,
   ...demoSettingsApi,
   ...demoLabApi,
   ...demoRxApi,

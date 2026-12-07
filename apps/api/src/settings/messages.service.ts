@@ -1,5 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { DEFAULT_CHANNELS, MESSAGE_CHANNELS, MESSAGE_EVENTS, unknownMessageVars, type ChannelSettings, type MessageTemplate } from '@dentclub/shared';
+import { DEFAULT_CHANNELS, MESSAGE_CHANNELS, MESSAGE_EVENTS, adIssues, unknownMessageVars, type ChannelSettings, type MessageTemplate } from '@dentclub/shared';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/decorators';
@@ -21,6 +21,7 @@ export const messageTemplateSchema = z.object({
     .superRefine((b, ctx) => {
       const bad = unknownMessageVars(b);
       if (bad.length) ctx.addIssue({ code: 'custom', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
+      for (const m of adIssues(b)) ctx.addIssue({ code: 'custom', message: `Reklam yasağı: ${m}` });
     }),
   active: z.boolean().default(true),
 });

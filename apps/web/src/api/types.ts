@@ -1,4 +1,9 @@
 import type {
+  PublicReminderView,
+  RecallKind,
+  RecallOverview,
+  RecallSendResult,
+  ReminderReply,
   PatientAccount,
   PaymentInput,
   PaymentOverview,
@@ -200,6 +205,10 @@ export interface Api {
   savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
   paymentOverview(day?: string): Promise<PaymentOverview>;
   remindInstallment(id: string): Promise<{ remindedAt: string }>;
+  recall(): Promise<RecallOverview>;
+  sendRecall(kind: RecallKind, patientIds: string[]): Promise<RecallSendResult>;
+  publicReminder(token: string): Promise<PublicReminderView>;
+  answerReminder(token: string, reply: ReminderReply): Promise<PublicReminderView>;
 }
 
 export interface PatientListQuery {

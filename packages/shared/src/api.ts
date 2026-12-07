@@ -836,10 +836,12 @@ export const MESSAGE_EVENTS = {
   ODEME_HATIRLATMA: 'Ödeme hatırlatma',
   DOGUM_GUNU: 'Doğum günü',
   KAMPANYA: 'Kampanya / duyuru',
+  YARIM_TEDAVI: 'Yarım kalan tedavi',
+  UZUN_SURE: 'Uzun süredir gelmeyen',
 } as const;
 export type MessageEvent = keyof typeof MESSAGE_EVENTS;
 /** Ticari ileti: yalnız İYS izni olan hastaya gider. */
-export const MARKETING_EVENTS: MessageEvent[] = ['DOGUM_GUNU', 'KAMPANYA'];
+export const MARKETING_EVENTS: MessageEvent[] = ['KONTROL_HATIRLATMA', 'UZUN_SURE', 'DOGUM_GUNU', 'KAMPANYA'];
 
 export const MESSAGE_VARIABLES = {
   hasta: 'Hasta adı soyadı',
@@ -847,6 +849,7 @@ export const MESSAGE_VARIABLES = {
   saat: 'Randevu saati',
   hekim: 'Hekim',
   klinik: 'Klinik adı',
+  link: 'Randevu onay / erteleme bağlantısı',
 } as const;
 /** Hastaya giden hiçbir mesajda tutar/fiyat yer almaz (klinik kararı); bu yüzden {tutar} değişkeni yoktur. */
 
@@ -1011,6 +1014,7 @@ export const NOTIFICATION_KINDS = {
   SEANS_ONAY: 'Seans onayı bekliyor',
   ODEME_GECIKME: 'Geciken taksit',
   LAB_GECIKME: 'Geciken laboratuvar işi',
+  RANDEVU_ERTELEME: 'Hasta randevuyu ertelemek istiyor',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 

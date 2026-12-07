@@ -1,5 +1,5 @@
 import {
-  MARKETING_EVENTS, MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_VARIABLES, renderMessage, SMS_SEGMENT,
+  adIssues, MARKETING_EVENTS, MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_VARIABLES, renderMessage, SMS_SEGMENT,
   type ChannelSettings, type MessageChannel, type MessageEvent, type MessageTemplate,
 } from '@dentclub/shared';
 import { Pencil, Plus, X } from 'lucide-react';
@@ -182,6 +182,7 @@ function TemplateDialog({ initial, clinic, onClose, onSaved }: { initial: Messag
             </div>
             <textarea id="mt-b" ref={ta} rows={5} value={body} onChange={(e) => setBody(e.target.value)} />
             {errors.body && <span className="err">{errors.body}</span>}
+            {adIssues(body).map((m) => <span key={m} className="err">Reklam yasağı: {m}</span>)}
           </div>
           <div className="msg-preview">
             <small className="muted">Önizleme{channel === 'SMS' ? ` · ${preview.length} karakter · ${segments} SMS` : ''}</small>

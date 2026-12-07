@@ -61,7 +61,7 @@
   --glow-c: rgba(90, 74, 92, 0.16);
   --grain-opacity: 0.035;
   --card: linear-gradient(135deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
-  --card-strong: rgba(255, 255, 255, 0.88);
+  --card-strong: rgba(255, 255, 255, 0.96);
   --card-border: rgba(255, 255, 255, 0.9);
   --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --shadow: 0 24px 60px rgba(54, 47, 55, 0.14);

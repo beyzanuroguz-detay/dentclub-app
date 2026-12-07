@@ -1,5 +1,6 @@
 import {
   APPOINTMENT_STATUS_LABELS,
+  isMinor,
   PATIENT_LANGUAGES,
   PATIENT_SOURCE_LABELS,
   type AnamnesisView,
@@ -10,6 +11,8 @@ import { ArrowLeft, CalendarPlus, FileSignature, Pencil, ShieldAlert, ShieldChec
 import { type ReactNode, useEffect, useState } from 'react';
 import { api } from '../api';
 import { AlertBand, AnamnesisCard } from '../components/Anamnesis';
+import { DentalTab } from '../components/Dental';
+import { ImagesTab } from '../components/Images';
 import { Avatar } from '../components/Avatar';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
@@ -17,6 +20,12 @@ import { age, hm, phone, shortDay } from '../format';
 import { useSession } from '../session';
 import { VisitBadge } from './Patients';
 import './patients.css';
+
+const TABS = [
+  { id: 'genel', label: 'Genel' },
+  { id: 'sema', label: 'Muayene ve şema' },
+  { id: 'goruntu', label: 'Görüntüler' },
+] as const;
 
 interface Props {
   id: string;
@@ -34,6 +43,7 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
+  const [tab, setTab] = useState<'genel' | 'sema' | 'goruntu'>('genel');
 
   useEffect(() => {
     setP(null);
@@ -100,6 +110,16 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
         </div>
       )}
 
+      <div className="seg pc-tabs" role="tablist" aria-label="Hasta kartı bölümleri">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
+
+      {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
+      {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
+
+      {tab === 'genel' && (<>
       <AnamnesisCard patientId={p.id} view={anam} onView={onAnam} />
 
       <div className="pc-grid stagger">
@@ -163,6 +183,8 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
         {past.length > 0 && <h3 className="pc-sub">Geçmiş</h3>}
         <ApptList list={past} toneOf={toneOf} />
       </div>
+
+      </>)}
 
       {editing && (
         <PatientForm

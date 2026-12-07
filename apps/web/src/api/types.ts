@@ -1,4 +1,11 @@
 import type {
+  DentalChartView,
+  ExaminationInput,
+  ExaminationView,
+  ImageUploadMeta,
+  PatientImageView,
+  ToothRecordInput,
+  ToothRecordView,
   AnamnesisData,
   AnamnesisVersion,
   AnamnesisView,
@@ -89,6 +96,16 @@ export interface Api {
   anamnesisVersion(patientId: string, version: number): Promise<AnamnesisVersion>;
   saveAnamnesis(patientId: string, data: AnamnesisData): Promise<AnamnesisView>;
   overrideAlert(patientId: string, reason: string): Promise<AnamnesisView>;
+  chart(patientId: string): Promise<DentalChartView>;
+  toothHistory(patientId: string, tooth: number): Promise<ToothRecordView[]>;
+  createExamination(patientId: string, input: ExaminationInput): Promise<ExaminationView>;
+  examination(id: string): Promise<ExaminationView>;
+  addToothRecord(patientId: string, input: ToothRecordInput): Promise<ToothRecordView>;
+  closeToothRecord(id: string): Promise<ToothRecordView>;
+  images(patientId: string, tooth?: number): Promise<PatientImageView[]>;
+  uploadImage(patientId: string, file: File, meta: ImageUploadMeta): Promise<PatientImageView>;
+  /** Görüntü dosyası (yetkili istekle alınır; <img> için object URL'e çevrilir). */
+  imageBlob(id: string): Promise<Blob>;
 }
 
 export interface PatientListQuery {

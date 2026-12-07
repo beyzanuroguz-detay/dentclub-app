@@ -82,3 +82,18 @@ describe('önizleme anamnez (DENT-7)', () => {
     expect((await demoApi.overrideAlert('h2', 'Nitril eldiven kullanılacak')).overriddenToday?.by).toBe('Dt. Gece');
   });
 });
+
+describe('önizleme muayene ve şema (DENT-8)', () => {
+  it('asistan muayene yazamaz; hekim yazar; FDI doğrulanır; kapatılan kayıt geçmişte kalır', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    await expect(demoApi.createExamination('h1', { complaint: 'Ağrı', findings: 'Çürük', records: [] })).rejects.toMatchObject({ status: 403 });
+    await demoApi.login('nazli@demo.local', '');
+    await expect(demoApi.createExamination('h1', { complaint: 'Ağrı', findings: 'Çürük', records: [{ tooth: 19, kind: 'MEVCUT', status: 'CURUK' }] })).rejects.toMatchObject({ status: 400 });
+    const e = await demoApi.createExamination('h1', { complaint: 'Ağrı', findings: 'Çürük', records: [{ tooth: 21, kind: 'MEVCUT', status: 'CURUK', surfaces: ['M'], material: 'yok' }] });
+    expect(e.records[0]).toMatchObject({ tooth: 21, surfaces: ['M'], material: null });
+    await demoApi.closeToothRecord(e.records[0].id);
+    expect((await demoApi.chart('h1')).records.some((r) => r.tooth === 21)).toBe(false);
+    expect((await demoApi.toothHistory('h1', 21))[0].closedAt).not.toBeNull();
+    expect((await demoApi.images('h3', 36)).length).toBe(2);
+  });
+});

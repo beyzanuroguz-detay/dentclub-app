@@ -1,0 +1,264 @@
+import {
+  IMAGE_KINDS,
+  IMAGE_MAX_BYTES,
+  IMAGE_MIME,
+  IMAGE_SOURCES,
+  type ImageKind,
+  type ImageSource,
+  type PatientImageView,
+} from '@dentclub/shared';
+import { Columns2, Contrast, Sun, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { api, ApiError } from '../api';
+import { clinicDate, shortDay } from '../format';
+import { useSession } from '../session';
+import './dental.css';
+
+/** Görüntüyü yetkili istekle alır, sayfa kapanınca belleği bırakır. */
+function useBlobUrl(id: string) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    let u: string | null = null;
+    let live = true;
+    api.imageBlob(id).then(
+      (b) => {
+        u = URL.createObjectURL(b);
+        if (live) setUrl(u);
+        else URL.revokeObjectURL(u);
+      },
+      () => live && setErr(true),
+    );
+    return () => {
+      live = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [id]);
+  return { url, err };
+}
+
+const day = (d: string) => shortDay(`${d}T12:00:00+03:00`);
+
+export function ImageThumb({ image, onOpen, selected, onSelect }: { image: PatientImageView; onOpen(): void; selected?: boolean; onSelect?(): void }) {
+  const { url, err } = useBlobUrl(image.id);
+  return (
+    <figure className={`thumb ${selected ? 'sel' : ''}`}>
+      <button type="button" className="thumb-img" onClick={onOpen} aria-label={`${IMAGE_KINDS[image.kind]}, ${day(image.takenAt)} — büyüt`}>
+        {url ? <img src={url} alt="" /> : <span className="muted">{err ? 'Açılamadı' : 'Yükleniyor…'}</span>}
+      </button>
+      <figcaption>
+        <strong>{IMAGE_KINDS[image.kind]}</strong>
+        <small className="muted block">{day(image.takenAt)}{image.teeth.length ? ` · ${image.teeth.join(', ')}` : ''}</small>
+        {onSelect && (
+          <label className="check inline cmp">
+            <input type="checkbox" checked={!!selected} onChange={onSelect} />
+            <span>Karşılaştır</span>
+          </label>
+        )}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Tek görüntü ya da iki tarihin yan yana karşılaştırması; parlaklık/kontrast röntgen okumayı kolaylaştırır. */
+export function ImageViewer({ images, onClose }: { images: PatientImageView[]; onClose(): void }) {
+  const [zoom, setZoom] = useState(1);
+  const [bright, setBright] = useState(100);
+  const [contrast, setContrast] = useState(100);
+  const sorted = [...images].sort((a, b) => a.takenAt.localeCompare(b.takenAt));
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="viewer" role="dialog" aria-modal="true" aria-label={sorted.length > 1 ? 'Görüntü karşılaştırma' : 'Görüntü'}>
+      <div className="viewer-bar">
+        <strong>{sorted.length > 1 ? `Karşılaştırma: ${day(sorted[0].takenAt)} → ${day(sorted[1].takenAt)}` : IMAGE_KINDS[sorted[0].kind]}</strong>
+        <div className="row">
+          <button className="icon-btn small" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label="Uzaklaştır"><ZoomOut size={16} strokeWidth={1.5} /></button>
+          <span className="num">%{Math.round(zoom * 100)}</span>
+          <button className="icon-btn small" onClick={() => setZoom((z) => Math.min(4, z + 0.25))} aria-label="Yakınlaştır"><ZoomIn size={16} strokeWidth={1.5} /></button>
+          <label className="slider"><Sun size={14} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only">Parlaklık</span><input type="range" min={50} max={200} value={bright} onChange={(e) => setBright(Number(e.target.value))} /></label>
+          <label className="slider"><Contrast size={14} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only">Kontrast</span><input type="range" min={50} max={250} value={contrast} onChange={(e) => setContrast(Number(e.target.value))} /></label>
+          <button className="btn small" onClick={() => { setZoom(1); setBright(100); setContrast(100); }}>Sıfırla</button>
+          <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+        </div>
+      </div>
+      <div className={`viewer-panes n${sorted.length}`}>
+        {sorted.map((i) => <Pane key={i.id} image={i} style={{ transform: `scale(${zoom})`, filter: `brightness(${bright}%) contrast(${contrast}%)` }} />)}
+      </div>
+    </div>
+  );
+}
+
+function Pane({ image, style }: { image: PatientImageView; style: React.CSSProperties }) {
+  const { url } = useBlobUrl(image.id);
+  return (
+    <figure className="pane">
+      <div className="pane-img">{url ? <img src={url} alt={`${IMAGE_KINDS[image.kind]} ${day(image.takenAt)}`} style={style} /> : <span className="muted">Yükleniyor…</span>}</div>
+      <figcaption>
+        <strong>{day(image.takenAt)}</strong> · {IMAGE_KINDS[image.kind]} · {IMAGE_SOURCES[image.source]}
+        {image.teeth.length > 0 && ` · diş ${image.teeth.join(', ')}`}
+        {image.note && <small className="block">{image.note}</small>}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** M-04 · Hastanın tüm görüntüleri: süz, yükle, iki tarihi karşılaştır. */
+export function ImagesTab({ patientId }: { patientId: string }) {
+  const { can } = useSession();
+  const [list, setList] = useState<PatientImageView[] | null>(null);
+  const [kind, setKind] = useState<ImageKind | 'HEPSI'>('HEPSI');
+  const [tooth, setTooth] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [viewing, setViewing] = useState<PatientImageView[] | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const toothNum = /^\d{2}$/.test(tooth) ? Number(tooth) : undefined;
+  const load = () => api.images(patientId, toothNum).then(setList);
+  useEffect(() => {
+    load();
+  }, [patientId, toothNum]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shown = list?.filter((i) => kind === 'HEPSI' || i.kind === kind) ?? [];
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]));
+
+  return (
+    <div className="glass card images-card">
+      <div className="card-head">
+        <div>
+          <h2>Röntgen ve fotoğraflar</h2>
+          <span className="muted">{list ? `${list.length} görüntü` : 'Yükleniyor…'} · karşılaştırmak için iki görüntü seçin</span>
+        </div>
+        <div className="row">
+          <button className="btn small" disabled={picked.length !== 2} onClick={() => setViewing(list!.filter((i) => picked.includes(i.id)))}><Columns2 size={14} strokeWidth={1.5} />Karşılaştır</button>
+          {can('hasta:yaz') && <button className="btn primary small" onClick={() => setUploading(true)}><Upload size={14} strokeWidth={1.5} />Görüntü yükle</button>}
+        </div>
+      </div>
+      <div className="list-tools">
+        <div className="seg" role="group" aria-label="Tür">
+          <button aria-pressed={kind === 'HEPSI'} onClick={() => setKind('HEPSI')}>Tümü</button>
+          {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <button key={k} aria-pressed={kind === k} onClick={() => setKind(k)}>{IMAGE_KINDS[k]}</button>)}
+        </div>
+        <div className="field tooth-filter">
+          <label htmlFor="img-tooth" className="sr-only">Diş numarası</label>
+          <input id="img-tooth" value={tooth} onChange={(e) => setTooth(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Diş no (ör. 36)" inputMode="numeric" />
+        </div>
+      </div>
+      {list && !shown.length && <p className="muted">Bu süzgeçte görüntü yok.</p>}
+      <div className="thumbs big">
+        {shown.map((i) => <ImageThumb key={i.id} image={i} onOpen={() => setViewing([i])} selected={picked.includes(i.id)} onSelect={() => toggle(i.id)} />)}
+      </div>
+      {viewing && <ImageViewer images={viewing} onClose={() => setViewing(null)} />}
+      {uploading && (
+        <UploadDialog
+          patientId={patientId}
+          onClose={() => setUploading(false)}
+          onSaved={() => {
+            setUploading(false);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onClose(): void; onSaved(): void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [kind, setKind] = useState<ImageKind>('PANORAMIK');
+  const [source, setSource] = useState<ImageSource>('MYRAY_X6');
+  const [teeth, setTeeth] = useState('');
+  const [takenAt, setTakenAt] = useState(clinicDate());
+  const [note, setNote] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!file) return setPreview(null);
+    const u = URL.createObjectURL(file);
+    setPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+
+  const pick = (f: File | undefined) => {
+    setErrors({});
+    if (!f) return;
+    if (!(IMAGE_MIME as readonly string[]).includes(f.type)) return setErrors({ file: 'Yalnız JPG, PNG ya da WEBP. Cihaz yazılımından bu biçimde dışa aktarın.' });
+    if (f.size > IMAGE_MAX_BYTES) return setErrors({ file: 'Dosya 25 MB sınırını aşıyor.' });
+    setFile(f);
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!file) return setErrors({ file: 'Dosya seçin.' });
+    setBusy(true);
+    try {
+      const nums = teeth.split(/[\s,;]+/).filter(Boolean).map(Number);
+      await api.uploadImage(patientId, file, { kind, source, teeth: nums, takenAt, note: note || null });
+      onSaved();
+    } catch (x) {
+      setErrors(x instanceof ApiError ? { _: x.message, ...Object.fromEntries(x.fields.map((f) => [f.field, f.message])) } : { _: 'Yüklenemedi.' });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="up-title">
+        <header>
+          <h2 id="up-title">Görüntü yükle</h2>
+          <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
+        </header>
+        <p className="muted" style={{ margin: 0 }}>Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın.</p>
+        {errors._ && <div className="alert" role="alert">{errors._}</div>}
+        <label
+          className={`drop ${preview ? 'has' : ''}`}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            pick(e.dataTransfer.files[0]);
+          }}
+        >
+          <input type="file" accept={IMAGE_MIME.join(',')} onChange={(e) => pick(e.target.files?.[0])} />
+          {preview ? <img src={preview} alt="Seçilen görüntü" /> : <span><Upload size={20} strokeWidth={1.5} aria-hidden="true" /><br />Dosyayı sürükleyin ya da seçin</span>}
+        </label>
+        {errors.file && <span className="err">{errors.file}</span>}
+        <div className="grid2">
+          <div className="field">
+            <label htmlFor="up-kind">Tür</label>
+            <select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
+              {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <option key={k} value={k}>{IMAGE_KINDS[k]}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="up-src">Kaynak</label>
+            <select id="up-src" value={source} onChange={(e) => setSource(e.target.value as ImageSource)}>
+              {(Object.keys(IMAGE_SOURCES) as ImageSource[]).map((k) => <option key={k} value={k}>{IMAGE_SOURCES[k]}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="up-date">Çekim tarihi</label>
+            <input id="up-date" type="date" value={takenAt} max={clinicDate()} onChange={(e) => setTakenAt(e.target.value)} />
+            {errors.takenAt && <span className="err">{errors.takenAt}</span>}
+          </div>
+          <div className="field">
+            <label htmlFor="up-teeth">Dişler (FDI, virgülle; panoramikte boş)</label>
+            <input id="up-teeth" value={teeth} onChange={(e) => setTeeth(e.target.value)} placeholder="Ör. 36, 37" />
+            {errors.teeth && <span className="err">{errors.teeth}</span>}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="up-note">Not (isteğe bağlı)</label>
+          <input id="up-note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <footer className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Yükleniyor…' : 'Yükle'}</button>
+        </footer>
+      </form>
+    </div>
+  );
+}

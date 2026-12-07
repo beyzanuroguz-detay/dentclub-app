@@ -28,7 +28,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(BASE + path, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
@@ -83,6 +83,29 @@ export const httpApi: Api = {
   kvkkSignature: (id) => call(`/patients/${id}/kvkk/signature`),
   institutions: () => call('/institutions'),
   users: () => call('/users'),
+  chart: (id) => call(`/patients/${id}/chart`),
+  toothHistory: (id, tooth) => call(`/patients/${id}/teeth/${tooth}`),
+  createExamination: (id, input) => call(`/patients/${id}/examinations`, json('POST', input)),
+  examination: (id) => call(`/examinations/${id}`),
+  addToothRecord: (id, input) => call(`/patients/${id}/tooth-records`, json('POST', input)),
+  closeToothRecord: (id) => call(`/tooth-records/${id}/close`, { method: 'POST' }),
+  images: (id, tooth) => call(`/patients/${id}/images${tooth ? `?tooth=${tooth}` : ''}`),
+  async uploadImage(id, file, meta) {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('kind', meta.kind);
+    fd.append('source', meta.source);
+    fd.append('teeth', meta.teeth.join(','));
+    fd.append('takenAt', meta.takenAt);
+    if (meta.note) fd.append('note', meta.note);
+    // Content-Type'ı tarayıcı (multipart sınırıyla) koyar
+    return call(`/patients/${id}/images`, { method: 'POST', body: fd });
+  },
+  async imageBlob(id) {
+    const res = await fetch(`${BASE}/images/${id}/file`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, 'Görüntü açılamadı.');
+    return res.blob();
+  },
   anamnesis: (id) => call(`/patients/${id}/anamnesis`),
   anamnesisVersion: (id, v) => call(`/patients/${id}/anamnesis/${v}`),
   saveAnamnesis: (id, data) => call(`/patients/${id}/anamnesis`, json('POST', data)),

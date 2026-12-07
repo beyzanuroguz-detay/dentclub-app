@@ -71,3 +71,4 @@
   .patient-table th:nth-child(2), .patient-table td:nth-child(2) { display: none; }
   .patient-table .badge.tiny { margin-top: 6px; }
 }
+.pc-tabs { justify-self: start; }

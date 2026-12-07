@@ -26,6 +26,16 @@ import {
   criticalAlerts,
   EMPTY_ANAMNESIS,
   type AnamnesisData,
+  type DentalChartView,
+  type ExaminationView,
+  type PatientImageView,
+  type ToothRecordInput,
+  type ToothRecordView,
+  isValidTooth,
+  MATERIAL_STATUSES,
+  SURFACE_STATUSES,
+  IMAGE_MIME,
+  IMAGE_MAX_BYTES,
   hasPermission,
   isMinor,
   isValidTc,
@@ -198,6 +208,85 @@ function view(r: Row): AppointmentView {
 }
 
 let session: SessionUser | null = null;
+
+// ── Muayene, şema, görüntüler (önizleme) ──────────────────────────────────
+type DemoRecord = ToothRecordView & { patientId: string };
+const toothDb: DemoRecord[] = [];
+const examDb: (Omit<ExaminationView, 'records'> & { patientId: string })[] = [];
+const imageDb: (PatientImageView & { patientId: string; url: string })[] = [];
+
+/** Örnek röntgen görseli (gerçek değildir): gri tonlu, diş sırası çizimi. */
+function sampleXray(label: string, wide: boolean, seed: number): string {
+  const w = wide ? 960 : 480;
+  const h = wide ? 420 : 600;
+  const teeth = wide ? 16 : 3;
+  const tw = (w - 120) / teeth;
+  let g = '';
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < teeth; i++) {
+      const x = 60 + i * tw + 4;
+      const y = row === 0 ? h * 0.12 : h * 0.54;
+      const th = h * 0.32 + ((i * 7 + seed) % 5) * 4;
+      const bright = 150 + ((i * 13 + seed * 3) % 60);
+      const filled = (i + seed + row) % 6 === 0;
+      g += `<rect x="${x}" y="${row === 0 ? y : y}" width="${tw - 8}" height="${th}" rx="${tw / 3}" fill="rgb(${bright},${bright},${bright})" opacity="0.85"/>`;
+      if (filled) g += `<rect x="${x + tw * 0.2}" y="${row === 0 ? y + th * 0.62 : y + th * 0.08}" width="${tw * 0.45}" height="${th * 0.22}" rx="4" fill="#fff"/>`;
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<defs><radialGradient id="v" cx="50%" cy="50%" r="70%"><stop offset="0" stop-color="#3a3a3a"/><stop offset="1" stop-color="#070707"/></radialGradient>
+<filter id="b"><feGaussianBlur stdDeviation="${wide ? 2.2 : 1.6}"/></filter></defs>
+<rect width="100%" height="100%" fill="url(#v)"/><g filter="url(#b)">${g}</g>
+<text x="24" y="${h - 22}" fill="#bbb" font-family="sans-serif" font-size="18">${label} · ÖRNEK GÖRÜNTÜ</text></svg>`;
+  return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+}
+
+function seedDental() {
+  const add = (patientId: string, tooth: number, kind: 'MEVCUT' | 'PLAN', status: ToothRecordView['status'], extra: Partial<ToothRecordView> = {}, by = 'Dt. Bersu Leylek', ago = 30, examinationId: string | null = null) =>
+    toothDb.push({ id: uid(), patientId, tooth, kind, status, surfaces: [], material: null, note: null, examinationId, by, at: daysAgo(ago), closedAt: null, ...extra });
+  const e1 = { id: uid(), patientId: 'h3', at: daysAgo(12), doctor: { id: 'd1', name: 'Dt. Bersu Leylek' }, complaint: 'Sol alt azı dişinde soğuğa hassasiyet', findings: '36 distal derin çürük, 46 eski amalgam dolgu kenar sızıntısı. 18 ve 28 gömülü.', note: 'Kan sulandırıcı kullanıyor: çekim gerekirse hekimiyle görüşülecek.' };
+  examDb.push(e1);
+  add('h3', 36, 'MEVCUT', 'CURUK', { surfaces: ['O', 'D'] }, undefined, 12, e1.id);
+  add('h3', 36, 'PLAN', 'KANAL', {}, undefined, 12, e1.id);
+  add('h3', 36, 'PLAN', 'KRON', {}, undefined, 12, e1.id);
+  add('h3', 46, 'MEVCUT', 'DOLGU', { surfaces: ['O'], material: 'Amalgam (eski)' }, undefined, 12, e1.id);
+  add('h3', 46, 'PLAN', 'DOLGU', { surfaces: ['O'], note: 'Kompozit ile yenilenecek' }, undefined, 12, e1.id);
+  add('h3', 26, 'MEVCUT', 'KANAL', { material: 'AH Plus + gütaperka' }, 'Dt. Nazlı Alpdoğan', 400);
+  add('h3', 26, 'MEVCUT', 'KRON', { material: 'Zirkonyum' }, 'Dt. Nazlı Alpdoğan', 380);
+  add('h3', 18, 'MEVCUT', 'EKSIK');
+  add('h3', 28, 'MEVCUT', 'EKSIK');
+  add('h3', 11, 'MEVCUT', 'DOLGU', { surfaces: ['M'], material: '3M Filtek Z550' }, 'Dt. Bersu Leylek', 200);
+  // kapatılmış eski kayıt: geçmişte görünür
+  add('h3', 11, 'MEVCUT', 'CURUK', { surfaces: ['M'], closedAt: daysAgo(200) }, 'Dt. Bersu Leylek', 210);
+  add('h0', 16, 'MEVCUT', 'DOLGU', { surfaces: ['O'], material: 'GC Essentia' }, 'Dt. Nazlı Alpdoğan', 90);
+  add('h0', 47, 'PLAN', 'IMPLANT', {}, 'Dt. Nazlı Alpdoğan', 20);
+  add('h0', 47, 'MEVCUT', 'EKSIK', {}, 'Dt. Nazlı Alpdoğan', 20);
+  add('h7', 74, 'MEVCUT', 'CURUK', { surfaces: ['O'] }, 'Dt. Bersu Leylek', 5);
+  add('h7', 74, 'PLAN', 'DOLGU', { surfaces: ['O'] }, 'Dt. Bersu Leylek', 5);
+  const img = (patientId: string, kind: PatientImageView['kind'], source: PatientImageView['source'], teeth: number[], ago: number, seed: number, note: string | null = null) =>
+    imageDb.push({ id: uid(), patientId, kind, source, teeth, takenAt: daysAgo(ago).slice(0, 10), note, mime: 'image/svg+xml', bytes: 0, by: 'Selin Koç', createdAt: daysAgo(ago), url: sampleXray(kind === 'PANORAMIK' ? 'PANORAMİK' : `PERİAPİKAL ${teeth.join(', ')}`, kind === 'PANORAMIK', seed) });
+  img('h3', 'PANORAMIK', 'MYRAY_X6', [], 400, 1, 'İlk muayene');
+  img('h3', 'PANORAMIK', 'MYRAY_X6', [], 12, 4);
+  img('h3', 'PERIAPIKAL', 'WOODPECKER', [36], 12, 2, 'Distal çürük derin');
+  img('h3', 'PERIAPIKAL', 'WOODPECKER', [36], 90, 3);
+  img('h0', 'PANORAMIK', 'MYRAY_X6', [], 20, 5);
+}
+seedDental();
+
+const records = (where: (r: DemoRecord) => boolean) => toothDb.filter(where).map(({ patientId: _p, ...r }) => r);
+const requireDoctor = () => {
+  if (!session || !hasPermission(session.role, 'seans:onayla')) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+};
+function checkRecord(r: ToothRecordInput, i: number | null) {
+  const path = (f: string) => (i === null ? f : `records.${i}.${f}`);
+  if (!isValidTooth(r.tooth)) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: path('tooth'), message: 'Geçersiz FDI diş numarası (kalıcı 11–48, süt 51–85)' }]);
+  return {
+    ...r,
+    surfaces: SURFACE_STATUSES.includes(r.status) ? [...new Set(r.surfaces ?? [])] : [],
+    material: MATERIAL_STATUSES.includes(r.status) ? r.material?.trim() || null : null,
+    note: r.note?.trim() || null,
+  };
+}
 
 function blankPatient(p: Partial<DemoPatient> & Pick<DemoPatient, 'firstName' | 'lastName' | 'phone' | 'source'>): DemoPatient {
   return {
@@ -633,5 +722,91 @@ async anamnesis(pid) {
     if (reason.trim().length < 5) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'reason', message: 'Gerekçe en az 5 karakter olmalı' }]);
     overridesDb.push({ patientId: pid, userId: session.id, by: session.fullName, reason: reason.trim(), at: new Date().toISOString() });
     return anamnesisView(pid);
+  },
+async chart(pid) {
+    await sleep(80);
+    findPatient(pid);
+    const c: DentalChartView = {
+      records: records((r) => r.patientId === pid && !r.closedAt).sort((a, b) => a.tooth - b.tooth || a.at.localeCompare(b.at)),
+      examinations: examDb.filter((e) => e.patientId === pid).sort((a, b) => b.at.localeCompare(a.at)).map(({ patientId: _p, ...e }) => e),
+    };
+    return c;
+  },
+  async toothHistory(pid, tooth) {
+    await sleep(60);
+    if (!isValidTooth(tooth)) throw new ApiError(400, 'Geçersiz FDI diş numarası.');
+    return records((r) => r.patientId === pid && r.tooth === tooth).sort((a, b) => b.at.localeCompare(a.at));
+  },
+  async createExamination(pid, input) {
+    await sleep();
+    requireDoctor();
+    findPatient(pid);
+    const f: { field: string; message: string }[] = [];
+    if (input.complaint.trim().length < 2) f.push({ field: 'complaint', message: 'Hastanın şikayeti yazılmalı' });
+    if (input.findings.trim().length < 2) f.push({ field: 'findings', message: 'Muayene bulgusu yazılmalı' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const recs = input.records.map((r, i) => checkRecord(r, i));
+    const e = { id: uid(), patientId: pid, at: new Date().toISOString(), doctor: { id: session!.id, name: session!.fullName }, complaint: input.complaint.trim(), findings: input.findings.trim(), note: input.note?.trim() || null };
+    examDb.push(e);
+    for (const r of recs) toothDb.push({ id: uid(), patientId: pid, ...r, surfaces: r.surfaces as ToothRecordView['surfaces'], examinationId: e.id, by: session!.fullName, at: e.at, closedAt: null });
+    return demoApi.examination(e.id);
+  },
+  async examination(id) {
+    await sleep(60);
+    const e = examDb.find((x) => x.id === id);
+    if (!e) throw new ApiError(404, 'Muayene bulunamadı.');
+    const { patientId: _p, ...rest } = e;
+    return { ...rest, records: records((r) => r.examinationId === id) };
+  },
+  async addToothRecord(pid, input) {
+    await sleep();
+    requireDoctor();
+    findPatient(pid);
+    const r = checkRecord(input, null);
+    const rec: DemoRecord = { id: uid(), patientId: pid, ...r, surfaces: r.surfaces as ToothRecordView['surfaces'], examinationId: null, by: session!.fullName, at: new Date().toISOString(), closedAt: null };
+    toothDb.push(rec);
+    const { patientId: _p, ...v } = rec;
+    return v;
+  },
+  async closeToothRecord(id) {
+    await sleep();
+    requireDoctor();
+    const r = toothDb.find((x) => x.id === id && !x.closedAt);
+    if (!r) throw new ApiError(404, 'Açık diş kaydı bulunamadı.');
+    r.closedAt = new Date().toISOString();
+    const { patientId: _p, ...v } = r;
+    return v;
+  },
+  async images(pid, tooth) {
+    await sleep(80);
+    findPatient(pid);
+    return imageDb
+      .filter((i) => i.patientId === pid && (!tooth || i.teeth.includes(tooth)))
+      .sort((a, b) => b.takenAt.localeCompare(a.takenAt) || b.createdAt.localeCompare(a.createdAt))
+      .map(({ patientId: _p, url: _u, ...i }) => i);
+  },
+  async uploadImage(pid, file, meta) {
+    await sleep(300);
+    findPatient(pid);
+    if (!session || !hasPermission(session.role, 'hasta:yaz')) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+    if (file.size > IMAGE_MAX_BYTES) throw new ApiError(400, 'Dosya 25 MB sınırını aşıyor.');
+    if (!(IMAGE_MIME as readonly string[]).includes(file.type)) throw new ApiError(400, 'Yalnız JPG, PNG ya da WEBP yüklenebilir. Cihaz yazılımından bu biçimlerde dışa aktarın.');
+    if (meta.teeth.some((t) => !isValidTooth(t))) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'teeth', message: 'Diş numaraları FDI olmalı (ör. 36, 46)' }]);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(meta.takenAt)) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'takenAt', message: 'Çekim tarihi gerekli' }]);
+    const url = await new Promise<string>((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(new ApiError(400, 'Dosya okunamadı.'));
+      fr.readAsDataURL(file);
+    });
+    const i = { id: uid(), patientId: pid, ...meta, teeth: [...new Set(meta.teeth)], note: meta.note?.trim() || null, mime: file.type, bytes: file.size, by: session.fullName, createdAt: new Date().toISOString(), url };
+    imageDb.push(i);
+    const { patientId: _p, url: _u, ...v } = i;
+    return v;
+  },
+  async imageBlob(id) {
+    const i = imageDb.find((x) => x.id === id);
+    if (!i) throw new ApiError(404, 'Görüntü bulunamadı.');
+    return (await fetch(i.url)).blob();
   },
 };

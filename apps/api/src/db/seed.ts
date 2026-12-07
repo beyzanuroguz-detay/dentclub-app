@@ -67,6 +67,7 @@ export const SEED_MESSAGES: { event: string; channel: 'SMS' | 'WHATSAPP' | 'EPOS
   { event: 'RANDEVU_HATIRLATMA', channel: 'WHATSAPP', title: 'Randevu hatırlatma (WhatsApp)', body: 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak için bu mesaja "Evet" yazabilirsiniz. {klinik}' },
   { event: 'TEDAVI_SONRASI', channel: 'WHATSAPP', title: 'Tedavi sonrası bilgilendirme', body: 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}' },
   { event: 'KONTROL_HATIRLATMA', channel: 'SMS', title: 'Kontrol zamanı', body: 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}' },
+  { event: 'ODEME_HATIRLATMA', channel: 'SMS', title: 'Ödeme hatırlatma (SMS)', body: 'Sayın {hasta}, {tarih} tarihli ödemenizi hatırlatırız. Bilgi için bizi arayabilirsiniz. {klinik}' },
 ];
 
 export const SEED_RX = [

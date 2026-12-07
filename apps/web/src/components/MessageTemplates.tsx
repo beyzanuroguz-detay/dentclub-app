@@ -7,7 +7,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Portal } from './Portal';
 
-const SAMPLE = { hasta: 'Ayşe Yılmaz', tarih: '12.01.2027', saat: '10:30', hekim: 'Dt. Bersu Leylek', tutar: '2.500 ₺' };
+const SAMPLE = { hasta: 'Ayşe Yılmaz', tarih: '12.01.2027', saat: '10:30', hekim: 'Dt. Bersu Leylek' };
 
 /** Ayarlar > Mesaj şablonları ve kanallar (X-05). Gönderim sağlayıcısı DENT-16 ile bağlanır. */
 export function MessageTemplates() {

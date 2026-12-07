@@ -554,6 +554,8 @@ export const labOrders = pgTable(
     dueDate: date('due_date').notNull(),
     deliveredAt: date('delivered_at'),
     costKurus: integer('cost_kurus'),
+    /** Gecikme bildirimi bir kez gider (DENT-16). */
+    lateNotifiedAt: timestamp('late_notified_at', { withTimezone: true }),
     createdById: uuid('created_by_id').notNull().references(() => users.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -610,4 +612,56 @@ export const prescriptions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('prescriptions_patient_idx').on(t.patientId, t.createdAt)],
+);
+
+// ── Ödeme ve taksit takibi (DENT-16) ───────────────────────────────────────
+
+/** Onaylı tedavi planının ödeme planı (peşin / taksit / senet). Plan başına bir tane. */
+export const paymentPlans = pgTable('payment_plans', {
+  id: id(),
+  planId: uuid('plan_id').notNull().unique().references(() => treatmentPlans.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  downKurus: integer('down_kurus').notNull().default(0),
+  note: text('note'),
+  createdById: uuid('created_by_id').references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const installments = pgTable(
+  'installments',
+  {
+    id: id(),
+    paymentPlanId: uuid('payment_plan_id').notNull().references(() => paymentPlans.id, { onDelete: 'cascade' }),
+    no: smallint('no').notNull(),
+    dueDate: date('due_date').notNull(),
+    amountKurus: integer('amount_kurus').notNull(),
+    note: text('note'),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    /** Gecikme bildirimi (hekim + asistan) bir kez gider. */
+    lateNotifiedAt: timestamp('late_notified_at', { withTimezone: true }),
+  },
+  (t) => [index('installments_plan_idx').on(t.paymentPlanId), index('installments_due_idx').on(t.dueDate)],
+);
+
+/** Klinikte alınan ödemenin kaydı. Silinmez; hatalı kayıt gerekçeyle iptal edilir. */
+export const payments = pgTable(
+  'payments',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    planId: uuid('plan_id').references(() => treatmentPlans.id),
+    amountKurus: integer('amount_kurus').notNull(),
+    method: text('method').notNull(),
+    cardInstallments: smallint('card_installments'),
+    refund: boolean('refund').notNull().default(false),
+    paidAt: date('paid_at').notNull(),
+    note: text('note'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledById: uuid('cancelled_by_id').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
 );

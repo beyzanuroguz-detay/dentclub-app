@@ -4,6 +4,15 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  allocateInstallments,
+  INSTALLMENT_UPCOMING_DAYS,
+  paymentPlanError,
+  splitInstallments,
+  type DueInstallment,
+  type PaymentOverview,
+  type PaymentPlanType,
+  type PaymentPlanView,
+  type PaymentView,
   LAB_STATUS_LABELS,
   LAB_TRANSITIONS,
   labFittingWindow,
@@ -987,10 +996,118 @@ export const demoRxApi: Pick<Api, 'rxTemplates' | 'saveRxTemplate' | 'prescripti
   },
 };
 
+// ── Ödeme ve taksit (DENT-16) — API kurallarının aynası ─────────────────────
+type DemoPayment = PaymentView & { createdByRole: string };
+const payDb: DemoPayment[] = [];
+const ppDb = new Map<string, { id: string; type: PaymentPlanType; downKurus: number; note: string | null; createdAt: string; items: { id: string; no: number; dueDate: string; amountKurus: number; note: string | null; remindedAt: string | null }[] }>();
+const approvedPlans = (pid?: string) => planDb.filter((p) => p.status === 'ONAYLANDI' && (!pid || p.patientId === pid)).map(planSummary);
+const netPaid = (planId: string | null, pid?: string) => payDb.filter((x) => !x.cancelledAt && x.planId === planId && (!pid || x.patientId === pid)).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+function ppView(planId: string): PaymentPlanView | null {
+  const pp = ppDb.get(planId);
+  if (!pp) return null;
+  return { id: pp.id, type: pp.type, downKurus: pp.downKurus, note: pp.note, createdAt: pp.createdAt, installments: allocateInstallments(pp.downKurus, pp.items, netPaid(planId), clinicDate()) };
+}
+function dueList(until: string): DueInstallment[] {
+  const mineOnly = session && (session.role === 'HEKIM' || session.role === 'GECE_HEKIMI');
+  return approvedPlans().filter((p) => !mineOnly || p.doctor.id === session!.id).flatMap((p) => {
+    const v = ppView(p.id);
+    const pt = findPatient(p.patient.id);
+    return (v?.installments ?? []).filter((i) => i.status !== 'ODENDI' && i.dueDate <= until).map((i) => ({
+      id: i.id, patient: { id: pt.id, name: `${pt.firstName} ${pt.lastName}`, phone: pt.phone }, doctor: p.doctor, planId: p.id, planTitle: p.title, type: v!.type,
+      no: i.no, count: v!.installments.length, dueDate: i.dueDate, amountKurus: i.amountKurus, paidKurus: i.paidKurus, lateDays: i.lateDays, remindedAt: i.remindedAt,
+    }));
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+}
+let paySeeded = false;
+function seedPayments() {
+  if (paySeeded) return;
+  paySeeded = true;
+  const p = approvedPlans()[0];
+  if (!p) return;
+  const t = clinicDate();
+  const rest = p.totalKurus - Math.round(p.totalKurus * 0.3);
+  ppDb.set(p.id, { id: uid(), type: 'TAKSIT', downKurus: p.totalKurus - rest, note: 'Mail order, 4 taksit', createdAt: daysAgo(16),
+    items: splitInstallments(rest, 4, addDays(t, -40)).map((x, i) => ({ ...x, id: uid(), no: i + 1, note: null, remindedAt: null })) });
+  payDb.push({ id: uid(), patientId: p.patient.id, planId: p.id, planTitle: p.title, amountKurus: p.totalKurus - rest, method: 'NAKIT', cardInstallments: null, refund: false, paidAt: addDays(t, -16), note: 'Peşinat', by: 'Selin Koç', createdAt: daysAgo(16), cancelledAt: null, cancelReason: null, createdByRole: 'ASISTAN' });
+}
+const payView = ({ createdByRole: _r, ...x }: DemoPayment): PaymentView => ({ ...x });
+
+export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment'> = {
+  async account(pid) {
+    await sleep(60);
+    needPerm('odeme:oku');
+    seedPayments();
+    findPatient(pid);
+    const plans = approvedPlans(pid).map((p) => {
+      const paid = netPaid(p.id);
+      return { planId: p.id, title: p.title, doctor: p.doctor, approvedAt: null, totalKurus: p.totalKurus, paidKurus: paid, remainingKurus: p.totalKurus - paid, paymentPlan: ppView(p.id) };
+    });
+    const gen = netPaid(null, pid);
+    const total = plans.reduce((n, a) => n + a.totalKurus, 0);
+    const paid = gen + plans.reduce((n, a) => n + a.paidKurus, 0);
+    const lateKurus = plans.flatMap((a) => a.paymentPlan?.installments ?? []).filter((i) => i.status === 'GECIKTI').reduce((n, i) => n + i.amountKurus - i.paidKurus, 0);
+    return { patientId: pid, openingKurus: 0, generalPaidKurus: gen, plans, totalKurus: total, paidKurus: paid, remainingKurus: total - paid, lateKurus, payments: payDb.filter((x) => x.patientId === pid).map(payView) };
+  },
+  async addPayment(pid, input) {
+    await sleep();
+    needPerm('odeme:yaz');
+    if (!input.amountKurus || input.amountKurus <= 0) throw new ApiError(400, 'Tutar sıfırdan büyük olmalı', [{ field: 'amountKurus', message: 'Tutar sıfırdan büyük olmalı' }]);
+    if (input.paidAt > clinicDate()) throw new ApiError(400, 'İleri tarihli ödeme girilemez.');
+    const plan = input.planId ? approvedPlans(pid).find((p) => p.id === input.planId) : null;
+    if (input.planId && !plan) throw new ApiError(409, 'Ödeme yalnız onaylı plana bağlanır.');
+    const card = input.method === 'KART' || input.method === 'MAIL_ORDER';
+    const x: DemoPayment = { id: uid(), patientId: pid, planId: input.planId ?? null, planTitle: plan?.title ?? null, amountKurus: input.amountKurus, method: input.method, cardInstallments: card ? (input.cardInstallments ?? 1) : null,
+      refund: !!input.refund, paidAt: input.paidAt, note: input.note || null, by: session!.fullName, createdAt: new Date().toISOString(), cancelledAt: null, cancelReason: null, createdByRole: session!.role };
+    payDb.push(x);
+    return payView(x);
+  },
+  async cancelPayment(id, reason) {
+    await sleep();
+    needPerm('odeme:yaz');
+    if (reason.trim().length < 5) throw new ApiError(400, 'İptal gerekçesi en az 5 karakter', [{ field: 'reason', message: 'İptal gerekçesi en az 5 karakter' }]);
+    const x = payDb.find((p) => p.id === id && !p.cancelledAt);
+    if (!x) throw new ApiError(404, 'Ödeme bulunamadı ya da zaten iptal.');
+    Object.assign(x, { cancelledAt: new Date().toISOString(), cancelReason: reason.trim() });
+    return payView(x);
+  },
+  async savePaymentPlan(planId, input) {
+    await sleep();
+    needPerm('odeme:yaz');
+    const p = approvedPlans().find((x) => x.id === planId);
+    if (!p) throw new ApiError(409, 'Ödeme planı yalnız onaylı tedavi planına yapılır.');
+    const err = paymentPlanError(input, p.totalKurus);
+    if (err) throw new ApiError(400, err);
+    const items = [...input.installments].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((x, i) => ({ id: uid(), no: i + 1, dueDate: x.dueDate, amountKurus: x.amountKurus, note: x.note ?? null, remindedAt: null }));
+    ppDb.set(planId, { id: uid(), type: input.type, downKurus: input.downKurus, note: input.note ?? null, createdAt: new Date().toISOString(), items });
+    return ppView(planId)!;
+  },
+  async paymentOverview(day) {
+    await sleep(60);
+    needPerm('odeme:oku');
+    seedPayments();
+    const t = clinicDate();
+    const dues = dueList(addDays(t, INSTALLMENT_UPCOMING_DAYS));
+    const d = day ?? t;
+    const list = payDb.filter((x) => x.paidAt === d && !x.cancelledAt).map((x) => { const pt = findPatient(x.patientId); return { ...payView(x), patientName: `${pt.firstName} ${pt.lastName}` }; });
+    const dayTotals: PaymentOverview['dayTotals'] = {};
+    for (const x of list) dayTotals[x.method] = (dayTotals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
+    return { late: dues.filter((x) => x.lateDays > 0), upcoming: dues.filter((x) => x.lateDays === 0), day: d, dayTotals, dayPayments: list };
+  },
+  async remindInstallment(id) {
+    await sleep();
+    needPerm('odeme:yaz');
+    const it = [...ppDb.values()].flatMap((p) => p.items).find((i) => i.id === id);
+    if (!it) throw new ApiError(404, 'Taksit bulunamadı.');
+    it.remindedAt = new Date().toISOString();
+    return { remindedAt: it.remindedAt };
+  },
+};
+
 export const demoApi: Api = {
   ...demoSettingsApi,
   ...demoLabApi,
   ...demoRxApi,
+  ...demoPaymentApi,
   async login(email) {
     await sleep();
     const u = DEMO_USERS.find((x) => x.email === email.trim().toLowerCase());

@@ -258,7 +258,7 @@ export class PlansService {
     };
   }
 
-  private async summaries(where: ReturnType<typeof and>, limit = 100): Promise<PlanSummary[]> {
+  async summaries(where: ReturnType<typeof and>, limit = 100): Promise<PlanSummary[]> {
     const rows = await this.db
       .select({ p: treatmentPlans, first: patients.firstName, last: patients.lastName, doctorName: doctor.fullName })
       .from(treatmentPlans)

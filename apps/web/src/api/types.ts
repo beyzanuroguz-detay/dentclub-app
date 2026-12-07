@@ -1,4 +1,10 @@
 import type {
+  PatientAccount,
+  PaymentInput,
+  PaymentOverview,
+  PaymentPlanInput,
+  PaymentPlanView,
+  PaymentView,
   AccessLogPage,
   AccessLogQuery,
   BackupStatus,
@@ -188,6 +194,12 @@ export interface Api {
   prescriptions(patientId: string): Promise<PrescriptionView[]>;
   createPrescription(patientId: string, input: PrescriptionInput): Promise<PrescriptionView>;
   sendPrescriptionSms(id: string): Promise<PrescriptionView>;
+  account(patientId: string): Promise<PatientAccount>;
+  addPayment(patientId: string, input: PaymentInput): Promise<PaymentView>;
+  cancelPayment(id: string, reason: string): Promise<PaymentView>;
+  savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
+  paymentOverview(day?: string): Promise<PaymentOverview>;
+  remindInstallment(id: string): Promise<{ remindedAt: string }>;
 }
 
 export interface PatientListQuery {

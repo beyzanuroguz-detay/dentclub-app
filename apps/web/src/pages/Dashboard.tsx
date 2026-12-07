@@ -7,6 +7,7 @@ import {
 } from '@dentclub/shared';
 import { CalendarDays, Filter, Plus } from 'lucide-react';
 import { LabAlerts } from './Lab';
+import { PaymentAlerts } from '../components/Payments';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { AlertChip } from '../components/Anamnesis';
@@ -96,6 +97,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
 
       {error && <div className="alert" role="alert">{error}</div>}
       {can('lab:yaz') && <LabAlerts />}
+      {can('odeme:oku') && <PaymentAlerts />}
 
       <div className="kpis stagger">
         <article className="glass card kpi-card">

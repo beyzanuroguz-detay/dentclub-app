@@ -78,6 +78,13 @@
       "when": 1796650596874,
       "tag": "0010_recete",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796650795890,
+      "tag": "0011_odeme",
+      "breakpoints": true
     }
   ]
 }

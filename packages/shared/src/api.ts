@@ -812,18 +812,18 @@ export function accessActionLabel(action: string): string {
   const AREA: Record<string, string> = {
     hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
     anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
-    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu', odeme: 'Ödeme', 'odeme-plani': 'Ödeme planı',
   };
   const VERB: Record<string, string> = {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
     'kayit-ekle': 'kayıt ekle', 'kayit-kapat': 'kayıt kapat', 'uyari-gecildi': 'uyarı geçildi', 'surum-goruntule': 'sürüm görüntüle',
     'imza-goruntule': 'imza görüntüle', 'kvkk-imza-goruntule': 'KVKK imzası görüntüle', 'yeni-surum': 'yeni sürüm', ac: 'aç',
-    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti', sms: 'SMS',
+    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti', sms: 'SMS', iptal: 'iptal', hatirlat: 'hatırlatma',
   };
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
 
-export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete'] as const;
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete', 'odeme'] as const;
 
 export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
 export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
@@ -847,8 +847,8 @@ export const MESSAGE_VARIABLES = {
   saat: 'Randevu saati',
   hekim: 'Hekim',
   klinik: 'Klinik adı',
-  tutar: 'Tutar',
 } as const;
+/** Hastaya giden hiçbir mesajda tutar/fiyat yer almaz (klinik kararı); bu yüzden {tutar} değişkeni yoktur. */
 
 /** {hasta}, {tarih} … değişkenlerini doldurur; bilinmeyen değişken olduğu gibi kalır. */
 export function renderMessage(body: string, vars: Partial<Record<keyof typeof MESSAGE_VARIABLES, string>>): string {
@@ -1009,6 +1009,8 @@ export const NOTIFICATION_KINDS = {
   YENI_RANDEVU: 'Yeni randevu',
   RANDEVU_IPTAL: 'Randevu iptal',
   SEANS_ONAY: 'Seans onayı bekliyor',
+  ODEME_GECIKME: 'Geciken taksit',
+  LAB_GECIKME: 'Geciken laboratuvar işi',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 
@@ -1269,4 +1271,173 @@ export function rxSmsText(p: Pick<PrescriptionView, 'patient' | 'doctor' | 'item
   const day = new Date(p.createdAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
   const lines = p.items.map((it, i) => `${i + 1}) ${it.name} ${it.usage}${it.note ? ` ${it.note}` : ''}`);
   return `Sayın ${p.patient.name}, ${clinic} ${day} tarihli reçeteniz (${p.doctor.name}): ${lines.join('; ')}. Geçmiş olsun.`;
+}
+
+// ── Ödeme ve taksit takibi (DENT-16) ────────────────────────────────────
+// Uygulama ödeme almaz; yalnız klinikte alınan ödemeyi kaydeder.
+
+export const PAYMENT_PLAN_TYPES = { PESIN: 'Peşin', TAKSIT: 'Taksit', SENET: 'Senet' } as const;
+export type PaymentPlanType = keyof typeof PAYMENT_PLAN_TYPES;
+export const PAYMENT_METHODS = {
+  NAKIT: 'Nakit (elden)',
+  KART: 'Kredi kartı',
+  MAIL_ORDER: 'Mail order',
+  HAVALE: 'Havale / EFT',
+  SENET: 'Senet tahsilatı',
+} as const;
+export type PaymentMethod = keyof typeof PAYMENT_METHODS;
+/** Taksit bu kadar gün içinde vadesi gelecekse "vadesi yaklaşan" listesine girer. */
+export const INSTALLMENT_UPCOMING_DAYS = 7;
+
+export interface InstallmentInput { dueDate: string; amountKurus: number; note?: string | null }
+export interface PaymentPlanInput {
+  type: PaymentPlanType;
+  /** Plan onayında alınan peşinat (ayrıca tahsilat olarak girilir). */
+  downKurus: number;
+  installments: InstallmentInput[];
+  note?: string | null;
+}
+export interface InstallmentView {
+  id: string;
+  no: number;
+  dueDate: string;
+  amountKurus: number;
+  /** Ödemeler vade sırasıyla taksitlere dağıtılır. */
+  paidKurus: number;
+  status: 'ODENDI' | 'KISMI' | 'BEKLIYOR' | 'GECIKTI';
+  lateDays: number;
+  note: string | null;
+  remindedAt: string | null;
+}
+export interface PaymentPlanView {
+  id: string;
+  type: PaymentPlanType;
+  downKurus: number;
+  note: string | null;
+  installments: InstallmentView[];
+  createdAt: string;
+}
+export interface PaymentView {
+  id: string;
+  patientId: string;
+  planId: string | null;
+  planTitle: string | null;
+  amountKurus: number;
+  method: PaymentMethod;
+  /** Kart / mail order banka taksit sayısı (1 = tek çekim). */
+  cardInstallments: number | null;
+  refund: boolean;
+  paidAt: string;
+  note: string | null;
+  by: string | null;
+  createdAt: string;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+}
+export interface PlanAccount {
+  planId: string;
+  title: string;
+  doctor: Named;
+  approvedAt: string | null;
+  totalKurus: number;
+  paidKurus: number;
+  remainingKurus: number;
+  paymentPlan: PaymentPlanView | null;
+}
+export interface PatientAccount {
+  patientId: string;
+  /** Eski sistemden aktarılan açılış bakiyesi (borç +). */
+  openingKurus: number;
+  /** Plana bağlanmamış ödemeler (açılış bakiyesine sayılır). */
+  generalPaidKurus: number;
+  plans: PlanAccount[];
+  totalKurus: number;
+  paidKurus: number;
+  remainingKurus: number;
+  lateKurus: number;
+  payments: PaymentView[];
+}
+export interface PaymentInput {
+  planId?: string | null;
+  amountKurus: number;
+  method: PaymentMethod;
+  cardInstallments?: number | null;
+  refund?: boolean;
+  paidAt: string;
+  note?: string | null;
+}
+export interface DueInstallment {
+  id: string;
+  patient: { id: string; name: string; phone: string | null };
+  doctor: Named;
+  planId: string;
+  planTitle: string;
+  type: PaymentPlanType;
+  no: number;
+  count: number;
+  dueDate: string;
+  amountKurus: number;
+  paidKurus: number;
+  lateDays: number;
+  remindedAt: string | null;
+}
+export interface PaymentOverview {
+  late: DueInstallment[];
+  upcoming: DueInstallment[];
+  /** Gün sonu: seçilen günün tahsilatları ödeme türüne göre (iadeler düşülmüş). */
+  day: string;
+  dayTotals: Partial<Record<PaymentMethod, number>>;
+  dayPayments: (PaymentView & { patientName: string })[];
+}
+
+const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+const addMonths = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
+};
+
+/** Kalan tutarı aylık eşit taksitlere böler; kuruş farkı son taksite eklenir. */
+export function splitInstallments(totalKurus: number, count: number, firstDue: string): InstallmentInput[] {
+  const n = Math.max(1, Math.floor(count));
+  const base = Math.floor(totalKurus / n / 100) * 100;
+  return Array.from({ length: n }, (_, i) => ({ dueDate: addMonths(firstDue, i), amountKurus: i === n - 1 ? totalKurus - base * (n - 1) : base }));
+}
+
+/**
+ * Plana yapılan ödemeleri önce peşinata, sonra vade sırasıyla taksitlere dağıtır.
+ * today: YYYY-MM-DD (klinik günü).
+ */
+export function allocateInstallments<T extends { dueDate: string; amountKurus: number }>(
+  downKurus: number, installments: T[], paidKurus: number, today: string,
+): (T & Pick<InstallmentView, 'paidKurus' | 'status' | 'lateDays'>)[] {
+  let left = Math.max(0, paidKurus - downKurus);
+  return [...installments]
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .map((it) => {
+      const paid = Math.min(it.amountKurus, left);
+      left -= paid;
+      const open = paid < it.amountKurus;
+      const late = open && it.dueDate < today ? dayDiff(it.dueDate, today) : 0;
+      const status = !open ? 'ODENDI' : late ? 'GECIKTI' : paid > 0 ? 'KISMI' : 'BEKLIYOR';
+      return { ...it, paidKurus: paid, status, lateDays: late };
+    });
+}
+
+/** Ödeme planı kuralları; hata mesajı ya da null. */
+export function paymentPlanError(input: PaymentPlanInput, totalKurus: number): string | null {
+  if (input.downKurus < 0 || input.downKurus > totalKurus) return 'Peşinat plan tutarını aşamaz.';
+  const rest = totalKurus - input.downKurus;
+  if (input.type === 'PESIN') {
+    if (rest > 0 && input.installments.length !== 1) return 'Peşin ödemede tek vade olur.';
+  } else if (input.installments.length < 1) return 'En az bir taksit gerekli.';
+  if (input.installments.some((i) => i.amountKurus <= 0)) return 'Taksit tutarı sıfırdan büyük olmalı.';
+  const sum = input.installments.reduce((n, i) => n + i.amountKurus, 0);
+  if (sum !== rest) return `Taksitlerin toplamı kalan tutara (${formatKurus(rest)}) eşit olmalı.`;
+  return null;
+}
+
+/** 123456 → "1.234,56 ₺" */
+export function formatKurus(k: number): string {
+  return `${(k / 100).toLocaleString('tr-TR', { minimumFractionDigits: k % 100 ? 2 : 0, maximumFractionDigits: 2 })} ₺`;
 }

@@ -10,6 +10,7 @@ import { clinicDate } from './format';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { LabPage } from './pages/Lab';
+import { PaymentsPage } from './components/Payments';
 import { Login } from './pages/Login';
 import { PatientCard } from './pages/PatientCard';
 import { Settings } from './pages/Settings';
@@ -84,8 +85,9 @@ export function App() {
         )}
         {section === 'planlar' && can('plan:oku') && <PlansPage />}
         {section === 'lab' && can('lab:yaz') && <LabPage meta={meta} onAppointment={(patient, d) => setDraft({ date: d, patient })} />}
+        {section === 'odemeler' && can('odeme:oku') && <PaymentsPage />}
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
-        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'ayarlar'].includes(section) && <Soon item={section} />}
+        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {newPatient && (
           <PatientForm

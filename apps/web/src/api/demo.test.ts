@@ -133,3 +133,25 @@ describe('önizleme: onam (DENT-10)', () => {
     await expect(demoApi.signConsent('h7', { templateId: 't0', planItemIds: [], signerName: 'Çocuk', signerRelation: 'HASTA', signature: sig })).rejects.toThrow('veli');
   });
 });
+
+describe('önizleme: seans (DENT-11)', () => {
+  it('asistan girer (onam uyarısı), hekim onaylar; gecikmiş aşama listelenir', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    const pr = await demoApi.progress('h3');
+    expect(pr.items).toHaveLength(0); // h3 planı teklif aşamasında
+    const h0 = await demoApi.progress('h0');
+    const kron = h0.items.find((i) => i.stage === 2)!;
+    expect(h0.items.find((i) => i.stage === 1)!.completed).toBe(true);
+    expect(h0.delay?.stage).toBe(2);
+    expect((await demoApi.delayedTreatments()).some((d) => d.patient.id === 'h0')).toBe(true);
+    const input = { doctorId: 'd2', date: '2026-12-07', items: [{ planItemId: kron.planItemId, completed: true, lot: 'L1' }] };
+    await expect(demoApi.createSession('h0', input)).rejects.toMatchObject({ status: 409 });
+    await expect(demoApi.createSession('h0', { ...input, ackMissingConsent: true, approve: true })).rejects.toMatchObject({ status: 403 });
+    const s = await demoApi.createSession('h0', { ...input, ackMissingConsent: true });
+    expect(s.status).toBe('BEKLIYOR');
+    expect((await demoApi.sessions('h0')).every((x) => x.satisfactionNote === undefined)).toBe(true);
+    await demoApi.login('nazli@demo.local', '');
+    await demoApi.approveSession(s.id, 'Memnun');
+    expect((await demoApi.progress('h0')).delay).toBeNull();
+  });
+});

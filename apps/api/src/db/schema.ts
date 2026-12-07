@@ -413,3 +413,40 @@ export const consentItems = pgTable(
   },
   (t) => [index('consent_items_consent_idx').on(t.consentId)],
 );
+
+// ── Tedavi seansı (DENT-11) ────────────────────────────────────────────
+
+/** Seans: asistan girer (BEKLIYOR), hekim onaylar (ONAYLANDI). Memnuniyet notu yalnız hekimlere görünür. */
+export const treatmentSessions = pgTable(
+  'treatment_sessions',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    appointmentId: uuid('appointment_id').references(() => appointments.id),
+    date: date('date').notNull(),
+    durationMin: smallint('duration_min'),
+    note: text('note'),
+    status: text('status').notNull().default('BEKLIYOR'),
+    satisfactionNote: text('satisfaction_note'),
+    enteredById: uuid('entered_by_id').notNull().references(() => users.id),
+    approvedById: uuid('approved_by_id').references(() => users.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('treatment_sessions_patient_idx').on(t.patientId, t.date)],
+);
+
+export const sessionItems = pgTable(
+  'session_items',
+  {
+    id: id(),
+    sessionId: uuid('session_id').notNull().references(() => treatmentSessions.id, { onDelete: 'cascade' }),
+    planItemId: uuid('plan_item_id').notNull().references(() => planItems.id),
+    completed: boolean('completed').notNull().default(false),
+    material: text('material'),
+    lot: text('lot'),
+    note: text('note'),
+  },
+  (t) => [index('session_items_session_idx').on(t.sessionId), index('session_items_plan_item_idx').on(t.planItemId)],
+);

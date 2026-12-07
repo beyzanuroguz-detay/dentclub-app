@@ -1,4 +1,8 @@
 import type {
+  DelayedTreatment,
+  PatientProgress,
+  SessionInput,
+  SessionView,
   ConsentInput,
   ConsentStatus,
   ConsentTemplate,
@@ -135,6 +139,11 @@ export interface Api {
   consentStatus(patientId: string): Promise<ConsentStatus>;
   signConsent(patientId: string, input: ConsentInput): Promise<PatientConsentView>;
   consentSignature(id: string): Promise<{ signature: string }>;
+  sessions(patientId: string): Promise<SessionView[]>;
+  createSession(patientId: string, input: SessionInput): Promise<SessionView>;
+  approveSession(id: string, satisfactionNote?: string | null): Promise<SessionView>;
+  progress(patientId: string): Promise<PatientProgress>;
+  delayedTreatments(): Promise<DelayedTreatment[]>;
 }
 
 export interface PatientListQuery {

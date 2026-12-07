@@ -4,6 +4,10 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  STAGE_DELAY_DAYS,
+  type DelayedTreatment,
+  type PlanProgressItem,
+  type SessionView,
   type ConsentStatus,
   type ConsentTemplate,
   type PatientConsentView,
@@ -561,6 +565,47 @@ function consentStatusOf(pid: string): ConsentStatus {
   return { general: consentDb.some((c) => c.patientId === pid && c.kind === 'GENEL'), missing };
 }
 
+// ── Seans (DENT-11) ────────────────────────────────────────────────────
+const sessionDb: SessionView[] = [];
+function progressOf(pid?: string): (PlanProgressItem & { patientId: string; decidedAt: string | null })[] {
+  const allItems = planDb.flatMap((p) => p.options.flatMap((o) => o.items.map((i) => ({ i, p }))));
+  return planDb
+    .filter((p) => p.status === 'ONAYLANDI' && (!pid || p.patientId === pid))
+    .flatMap((p) => (p.options.find((o) => o.id === p.chosenOptionId)?.items ?? []).map((i) => {
+      const twins = new Set(allItems.filter((x) => x.p.rootId === p.rootId && (x.i.priceItemId ?? x.i.name) === (i.priceItemId ?? i.name) && x.i.tooth === i.tooth).map((x) => x.i.id));
+      const done = sessionDb.filter((s) => s.status === 'ONAYLANDI').flatMap((s) => s.items.filter((x) => twins.has(x.planItemId)).map((x) => ({ ...x, date: s.date })));
+      return {
+        planItemId: i.id, planId: p.id, planTitle: p.title, tooth: i.tooth, name: i.name, stage: i.stage, sessionsPlanned: i.sessions,
+        sessionsDone: done.length, completed: done.some((x) => x.completed), lastAt: done.map((x) => x.date).sort().at(-1) ?? null,
+        patientId: p.patientId, decidedAt: p.decidedAt,
+      };
+    }))
+    .sort((a, b) => a.planTitle.localeCompare(b.planTitle, 'tr') || a.stage - b.stage);
+}
+function delaysOf(pid?: string): DelayedTreatment[] {
+  const items = progressOf(pid);
+  const out: DelayedTreatment[] = [];
+  for (const planId of new Set(items.map((i) => i.planId))) {
+    const its = items.filter((i) => i.planId === planId);
+    if (new Set(its.map((i) => i.stage)).size < 2) continue;
+    const open = its.filter((i) => !i.completed);
+    if (!open.length) continue;
+    const stage = Math.min(...open.map((i) => i.stage));
+    const last = its.map((i) => i.lastAt).filter(Boolean).sort().at(-1) ?? null;
+    const since = last ? new Date(`${last}T00:00:00+03:00`).getTime() : new Date(its[0].decidedAt ?? Date.now()).getTime();
+    const days = Math.floor((Date.now() - since) / 86400_000);
+    if (days < STAGE_DELAY_DAYS) continue;
+    const pt = findPatient(its[0].patientId);
+    out.push({ patient: { id: pt.id, name: `${pt.firstName} ${pt.lastName}`, phone: pt.phone }, planId, planTitle: its[0].planTitle, stage, nextItems: open.filter((i) => i.stage === stage).map((i) => `${i.tooth ?? ''} ${i.name}`.trim()), lastAt: last, days });
+  }
+  return out.sort((a, b) => b.days - a.days);
+}
+const hideNote = (s: SessionView): SessionView => {
+  if (can('memnuniyet:oku')) return { ...s, items: s.items.map((i) => ({ ...i })) };
+  const { satisfactionNote: _n, ...rest } = s;
+  return { ...rest, items: s.items.map((i) => ({ ...i })) };
+};
+
 export const demoApi: Api = {
   async login(email) {
     await sleep();
@@ -1117,7 +1162,68 @@ async chart(pid) {
     if (!c) throw new ApiError(404, 'Onam bulunamadı.');
     return { signature: c.signature };
   },
+  async sessions(pid) {
+    await sleep(80);
+    findPatient(pid);
+    return sessionDb.filter((s) => s.patientId === pid).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).map(hideNote);
+  },
+  async createSession(pid, input) {
+    await sleep();
+    needPerm('seans:yaz');
+    findPatient(pid);
+    if (input.approve && !can('seans:onayla')) throw new ApiError(403, 'Seansı yalnız hekim onaylar.');
+    if (input.satisfactionNote && !can('memnuniyet:oku')) throw new ApiError(403, 'Memnuniyet notunu yalnız hekim yazar.');
+    if (!input.items.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'items', message: 'Seansta yapılan en az bir işlem seçilmeli' }]);
+    const allowed = new Map(planDb.filter((p) => p.patientId === pid && p.status === 'ONAYLANDI').flatMap((p) => (p.options.find((o) => o.id === p.chosenOptionId)?.items ?? []).map((i) => [i.id, i] as const)));
+    if (input.items.some((i) => !allowed.has(i.planItemId))) throw new ApiError(400, 'Yalnız hastanın onaylı planındaki kalemler işaretlenebilir. Plan dışı işlem için önce planı revize edin.');
+    const st = consentStatusOf(pid);
+    const missing = st.missing.filter((m) => input.items.some((i) => i.planItemId === m.planItemId));
+    if ((missing.length || !st.general) && !input.ackMissingConsent) {
+      const what = [!st.general && 'genel onam', ...missing.map((m) => `${m.tooth ?? ''} ${m.name}`.trim())].filter(Boolean).join(', ');
+      throw new ApiError(409, `Onam eksik: ${what}. İşleme başlamadan imzalatın ya da uyarıyı onaylayarak devam edin.`);
+    }
+    const doc = staff.find((u) => u.id === input.doctorId);
+    if (!doc) throw new ApiError(400, 'Seansın hekimi geçerli değil.');
+    const now = new Date().toISOString();
+    const s: SessionView = {
+      id: uid(), patientId: pid, doctor: { id: doc.id, name: doc.fullName }, date: input.date, durationMin: input.durationMin ?? null, note: input.note?.trim() || null,
+      status: input.approve ? 'ONAYLANDI' : 'BEKLIYOR', enteredBy: session!.fullName, approvedBy: input.approve ? session!.fullName : null, approvedAt: input.approve ? now : null,
+      satisfactionNote: input.satisfactionNote?.trim() || null, createdAt: now,
+      items: input.items.map((i) => {
+        const pi = allowed.get(i.planItemId)!;
+        return { id: uid(), planItemId: pi.id, tooth: pi.tooth, name: pi.name, completed: i.completed, material: i.material?.trim() || null, lot: i.lot?.trim() || null, note: i.note?.trim() || null };
+      }),
+    };
+    sessionDb.push(s);
+    return hideNote(s);
+  },
+  async approveSession(id, note) {
+    await sleep();
+    needPerm('seans:onayla');
+    const s = sessionDb.find((x) => x.id === id);
+    if (!s) throw new ApiError(404, 'Seans bulunamadı.');
+    if (s.status === 'ONAYLANDI') throw new ApiError(409, 'Seans zaten onaylı.');
+    Object.assign(s, { status: 'ONAYLANDI', approvedBy: session!.fullName, approvedAt: new Date().toISOString(), satisfactionNote: note?.trim() || s.satisfactionNote || null });
+    return hideNote(s);
+  },
+  async progress(pid) {
+    await sleep(60);
+    findPatient(pid);
+    const d = delaysOf(pid)[0];
+    return { items: progressOf(pid).map(({ patientId: _p, decidedAt: _d, ...r }) => r), delay: d ? { planId: d.planId, planTitle: d.planTitle, stage: d.stage, days: d.days } : null };
+  },
+  async delayedTreatments() {
+    await sleep(80);
+    needPerm('plan:oku');
+    return delaysOf();
+  },
 };
 seedPlans();
 // örnek: bir hastanın genel onamı alınmış
 consentDb.push({ id: uid(), patientId: 'h3', templateId: 't0', kind: 'GENEL', title: tplDb[0].title, templateVersion: 1, body: tplDb[0].body, aftercare: null, items: [], keys: [], signerName: `${findPatient('h3').firstName} ${findPatient('h3').lastName}`, signerRelation: 'HASTA', signedAt: daysAgo(12), takenBy: 'Selin Koç', signature: SAMPLE_SIGNATURE });
+// örnek: 47 implant cerrahisi 45 gün önce yapıldı, kron aşaması bekliyor (gecikme uyarısı görünür)
+{
+  const p = planDb.find((x) => x.patientId === 'h0' && x.status === 'ONAYLANDI')!;
+  const it = p.options[0].items.find((i) => i.stage === 1)!;
+  sessionDb.push({ id: uid(), patientId: 'h0', doctor: { id: 'd2', name: 'Dt. Nazlı Alpdoğan' }, date: daysAgo(45).slice(0, 10), durationMin: 90, note: 'Cerrahi aşama sorunsuz.', status: 'ONAYLANDI', enteredBy: 'Selin Koç', approvedBy: 'Dt. Nazlı Alpdoğan', approvedAt: daysAgo(45), satisfactionNote: 'Hasta memnun, biraz kaygılıydı.', createdAt: daysAgo(45), items: [{ id: uid(), planItemId: it.id, tooth: it.tooth, name: it.name, completed: true, material: 'Straumann BLT 4.1×10 mm', lot: 'LOT 0M2K7', note: null }] });
+}

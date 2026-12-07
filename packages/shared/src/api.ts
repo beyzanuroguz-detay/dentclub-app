@@ -696,3 +696,82 @@ export interface ConsentStatus {
   general: boolean;
   missing: { planItemId: string; planId: string; tooth: number | null; name: string; templateId: string | null; templateTitle: string | null }[];
 }
+
+// ── Tedavi seansı ve aşamalı takip (DENT-11) ───────────────────────────────
+
+/** Asistan girer (BEKLIYOR), hekim onaylar (ONAYLANDI). */
+export type SessionStatus = 'BEKLIYOR' | 'ONAYLANDI';
+export const SESSION_STATUS_LABELS: Record<SessionStatus, string> = { BEKLIYOR: 'Hekim onayı bekliyor', ONAYLANDI: 'Onaylandı' };
+/** Bu süreden uzun ara verilen aşamalı tedavi "gecikti" sayılır (gün). */
+export const STAGE_DELAY_DAYS = 30;
+
+export interface SessionItemView {
+  id: string;
+  planItemId: string;
+  tooth: number | null;
+  name: string;
+  /** Bu seansla kalem bitti mi? */
+  completed: boolean;
+  material: string | null;
+  /** İmplant/malzeme seri-lot (barkod okuyucuyla girilebilir). */
+  lot: string | null;
+  note: string | null;
+}
+export interface SessionView {
+  id: string;
+  patientId: string;
+  doctor: Named;
+  date: string;
+  durationMin: number | null;
+  note: string | null;
+  status: SessionStatus;
+  items: SessionItemView[];
+  enteredBy: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  /** Yalnız memnuniyet:oku yetkisinde dolar. */
+  satisfactionNote?: string | null;
+  createdAt: string;
+}
+export interface SessionInput {
+  doctorId: string;
+  date: string;
+  durationMin?: number | null;
+  note?: string | null;
+  appointmentId?: string | null;
+  items: { planItemId: string; completed: boolean; material?: string | null; lot?: string | null; note?: string | null }[];
+  /** Onamı eksik kalem varsa kullanıcı uyarıyı görüp devam ettiğini bildirir. */
+  ackMissingConsent?: boolean;
+  /** Hekim girerken doğrudan onaylayabilir. */
+  approve?: boolean;
+  satisfactionNote?: string | null;
+}
+
+/** Onaylı plan kaleminin ilerlemesi. */
+export interface PlanProgressItem {
+  planItemId: string;
+  planId: string;
+  planTitle: string;
+  tooth: number | null;
+  name: string;
+  stage: number;
+  sessionsPlanned: number;
+  sessionsDone: number;
+  completed: boolean;
+  lastAt: string | null;
+}
+export interface PatientProgress {
+  items: PlanProgressItem[];
+  /** Sıradaki aşama gecikmişse açıklama. */
+  delay: { planId: string; planTitle: string; stage: number; days: number } | null;
+}
+/** Tedavi Planları > Geciken aşamalar. */
+export interface DelayedTreatment {
+  patient: { id: string; name: string; phone: string };
+  planId: string;
+  planTitle: string;
+  stage: number;
+  nextItems: string[];
+  lastAt: string | null;
+  days: number;
+}

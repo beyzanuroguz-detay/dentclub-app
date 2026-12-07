@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AlertTag, AnamnesisCard } from '../components/Anamnesis';
 import { DentalTab } from '../components/Dental';
+import { SessionsTab } from '../components/Sessions';
 import { ConsentsTab } from '../components/Consents';
 import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
@@ -28,6 +29,7 @@ const TABS = [
   { id: 'goruntu', label: 'Görüntüler' },
   { id: 'plan', label: 'Tedavi planı' },
   { id: 'onam', label: 'Onamlar' },
+  { id: 'seans', label: 'Seanslar' },
 ] as const;
 
 interface Props {
@@ -117,6 +119,7 @@ export function PatientCard({ id, version, onAppointment, onToast, initialTab }:
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
       {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
+      {tab === 'seans' && <SessionsTab patientId={p.id} onToast={onToast} onNextAppointment={() => onAppointment(summary)} />}
 
       {tab === 'genel' && (
         <div className="pc-cols">

@@ -130,5 +130,10 @@ export const httpApi: Api = {
   consentStatus: (pid) => call(`/patients/${pid}/consent-status`),
   signConsent: (pid, input) => call(`/patients/${pid}/consents`, json('POST', input)),
   consentSignature: (id) => call(`/consents/${id}/signature`),
+  sessions: (pid) => call(`/patients/${pid}/sessions`),
+  createSession: (pid, input) => call(`/patients/${pid}/sessions`, json('POST', input)),
+  approveSession: (id, satisfactionNote) => call(`/sessions/${id}/approve`, json('POST', { satisfactionNote })),
+  progress: (pid) => call(`/patients/${pid}/progress`),
+  delayedTreatments: () => call('/sessions/delayed'),
   saveInstitution: (input, id) => call(id ? `/institutions/${id}` : '/institutions', json(id ? 'PUT' : 'POST', input)),
 };

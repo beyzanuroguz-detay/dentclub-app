@@ -10,10 +10,10 @@
 .soon-inline:hover { transform: none; }
 
 .role-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.role-card { position: relative; display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--field-border); background: var(--field); cursor: pointer; transition: border-color var(--ease), background-color var(--ease); }
+.role-card { position: relative; display: grid; gap: 6px; padding: 18px 20px; border-radius: 18px; border: 0; background: var(--soft); cursor: pointer; transition: border-color var(--ease), background-color var(--ease); }
 .role-card input { position: absolute; opacity: 0; pointer-events: none; }
 .role-card small { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
-.role-card.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--field)); box-shadow: inset 0 0 0 1px var(--accent); }
+.role-card.on { background: var(--tag); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 35%, transparent); }
 .role-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .role-card.disabled { opacity: 0.45; cursor: not-allowed; }
 .na-section legend svg { vertical-align: -1px; }

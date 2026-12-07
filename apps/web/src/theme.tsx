@@ -2,22 +2,23 @@ import { Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 export type Theme = 'dark' | 'light';
-const KEY = 'dentclub.theme';
+/** v2: ferah tasarımla varsayılan aydınlık oldu; eski koyu seçim taşınmaz. */
+const KEY = 'dentclub.theme.v2';
 
 function read(): Theme {
   try {
-    return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark';
+    return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
-/** Koyu tema varsayılan; seçim tarayıcıda hatırlanır. */
+/** Aydınlık tema varsayılan; seçim tarayıcıda hatırlanır. */
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(read);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#221D23' : '#FAF5F0');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#2E2830' : '#FDFBF8');
     try {
       localStorage.setItem(KEY, theme);
     } catch {
@@ -31,10 +32,10 @@ export function ThemeToggle({ theme, onChange }: { theme: Theme; onChange(t: The
   return (
     <div className="seg theme-toggle" role="group" aria-label="Tema">
       <button type="button" aria-pressed={theme === 'dark'} aria-label="Koyu tema" title="Koyu tema" onClick={() => onChange('dark')}>
-        <Moon size={16} strokeWidth={1.5} />
+        <Moon size={16} strokeWidth={1.25} />
       </button>
       <button type="button" aria-pressed={theme === 'light'} aria-label="Aydınlık tema" title="Aydınlık tema" onClick={() => onChange('light')}>
-        <Sun size={16} strokeWidth={1.5} />
+        <Sun size={16} strokeWidth={1.25} />
       </button>
     </div>
   );
@@ -57,6 +58,16 @@ export function Logo({ size = 112 }: { size?: number }) {
     <div className="logo" role="img" aria-label="Dentclub" style={{ width: size, height: size, fontSize: (16 * size) / 112 }}>
       <span>DC</span>
       <span>DENTCLUB</span>
+    </div>
+  );
+}
+
+/** Menüdeki küçük amblem: DC dairesi ve DENTCLUB yazısı. */
+export function Brand() {
+  return (
+    <div className="brand" role="img" aria-label="Dentclub">
+      <span className="brand-dc" aria-hidden="true">DC</span>
+      <span className="brand-name" aria-hidden="true">DENTCLUB</span>
     </div>
   );
 }

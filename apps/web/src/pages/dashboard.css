@@ -1,11 +1,11 @@
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-.kpi-card { gap: 8px; padding: 22px 24px; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.kpi-card { gap: 10px; padding: 32px; }
 .kpi-card > span, .kpi-card > div > span:first-child { font-size: 14px; font-weight: 500; color: var(--ink-2); }
-.kpi-card b { display: block; font-family: var(--serif); font-size: 40px; font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums; }
+.kpi-card b { display: block; font-family: var(--serif); font-size: 48px; font-weight: 600; line-height: 1.05; font-variant-numeric: lining-nums; }
 .kpi-card b.accent { color: var(--accent-ink); }
-.kpi-card small { font-size: 13px; color: var(--ink-2); }
+.kpi-card small { font-size: 13.5px; color: var(--ink-2); }
 .kpi-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .kpi-card.with-ring { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .kpi-card.with-ring > div:first-child { display: grid; gap: 8px; }
@@ -16,26 +16,26 @@
 .ring-value { stroke: var(--doc); transition: stroke-dasharray 600ms ease; }
 .ring span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-weight: 600; }
 
-.dash { display: grid; gap: 20px; }
-.units-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.filter { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 14px; border-radius: 999px; border: 1px solid var(--field-border); background: var(--field); color: var(--ink-2); }
+.dash { display: grid; gap: var(--gap); }
+.units-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.filter { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 16px; border-radius: 999px; border: 0; background: var(--soft); color: var(--ink-2); }
 .filter select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 500; padding: 0 8px; height: 100%; cursor: pointer; }
 .filter select option { background: var(--base); }
-.table-wrap { overflow-x: auto; margin: 0 -10px; }
-.appt-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0 4px; font-size: 13.5px; }
-.appt-table th { padding: 6px 14px; text-align: left; font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.appt-table td { padding: 12px 14px; vertical-align: middle; transition: background-color var(--ease), box-shadow var(--ease); }
+.table-wrap { overflow-x: auto; margin: 0 -16px; }
+.appt-table { width: 100%; min-width: 760px; border-collapse: separate; border-spacing: 0 2px; font-size: 14.5px; }
+.appt-table th { padding: 8px 16px 12px; text-align: left; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.appt-table td { padding: 18px 16px; vertical-align: middle; transition: background-color var(--ease); }
 .appt-table td:first-child { border-radius: 16px 0 0 16px; }
 .appt-table td:last-child { border-radius: 0 16px 16px 0; }
-.appt-table tbody tr:hover td { background: var(--soft-2); box-shadow: inset 0 1px 0 var(--card-border), inset 0 -1px 0 var(--line); }
-.appt-table td.time { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 14px; }
-.appt-table td strong { font-weight: 600; margin-right: 6px; }
+.appt-table tbody tr:hover td { background: var(--soft); }
+.appt-table td.time { font-weight: 500; font-variant-numeric: tabular-nums; font-size: 14px; }
+.appt-table td strong { font-weight: 500; margin-right: 8px; }
 .appt-table td .badge { margin: 2px 4px 2px 0; }
 .appt-table td.acts { text-align: right; white-space: nowrap; }
 .appt-table td.acts .btn { margin-left: 6px; }
 
 .units { gap: 10px; }
-.unit { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 12px; align-items: center; padding: 14px; border-radius: 18px; background: var(--soft); border: 1px solid var(--line); }
+.unit { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 12px; align-items: center; padding: 18px 20px; border-radius: 18px; background: var(--soft); border: 0; }
 .unit i { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
 .unit.busy { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 .unit.busy i { background: var(--wait); }

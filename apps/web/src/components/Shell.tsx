@@ -15,7 +15,7 @@ import {
 import type { ReactNode } from 'react';
 import { IS_DEMO } from '../api';
 import { useSession } from '../session';
-import { Logo, type Theme, ThemeToggle } from '../theme';
+import { Brand, type Theme, ThemeToggle } from '../theme';
 import { Avatar } from './Avatar';
 import './shell.css';
 
@@ -69,19 +69,20 @@ export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Pr
 
   return (
     <div className="shell">
-      <aside className="side glass">
-        <Logo size={112} />
+      <aside className="side">
+        <Brand />
         <nav aria-label="Ana menü">
           {items.map((n) => (
-            <a key={n.route} href={`#${n.route}`} className={route === n.route ? 'on' : ''} aria-current={route === n.route ? 'page' : undefined}>
-              <n.icon size={18} strokeWidth={1.5} aria-hidden="true" />
+            <a key={n.route} href={`#${n.route}`} className={`${route === n.route ? 'on' : ''} ${n.soon ? 'soon-item' : ''}`} aria-current={route === n.route ? 'page' : undefined} title={n.soon ? `Yakında · Jira ${n.soon}` : undefined}>
+              <i className="nav-dot" aria-hidden="true" />
+              <n.icon size={17} strokeWidth={1.25} aria-hidden="true" />
               <span>{n.label}</span>
-              {n.soon && <em title={`Jira ${n.soon}`}>yakında</em>}
+
             </a>
           ))}
         </nav>
         <div className="me">
-          <Avatar name={user.fullName} tone={toneOf(user.id)} size="lg" />
+          <Avatar name={user.fullName} tone={toneOf(user.id)} />
           <div>
             <strong>{user.fullName}</strong>
             <small>{ROLE_LABELS[user.role]}</small>
@@ -103,10 +104,10 @@ export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Pr
         {children}
       </div>
 
-      <nav className="pillbar glass" aria-label="Alt menü">
+      <nav className="pillbar" aria-label="Alt menü">
         {mobile.map((n) => (
           <a key={n.route} href={`#${n.route}`} className={route === n.route ? 'on' : ''} aria-current={route === n.route ? 'page' : undefined}>
-            <n.icon size={20} strokeWidth={1.5} aria-hidden="true" />
+            <n.icon size={20} strokeWidth={1.25} aria-hidden="true" />
             <span>{n.short}</span>
           </a>
         ))}

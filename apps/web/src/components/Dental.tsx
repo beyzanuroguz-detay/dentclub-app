@@ -22,19 +22,45 @@ import { useSession } from '../session';
 import { ImageThumb, ImageViewer } from './Images';
 import './dental.css';
 
-/** Şemada dişin altında yazan kısa kodlar. */
-const CODE: Record<ToothStatus, string> = {
-  CURUK: 'Ç', DOLGU: 'D', KANAL: 'K', KRON: 'Kr', KOPRU: 'Kp', IMPLANT: 'İm', EKSIK: '×', CEKIM: 'Çk', KIRIK: 'Kı', APSE: 'A', TASI: 'T', DIGER: '•',
+/** Durumların yumuşak renk noktası (CSS değişkeni). */
+const DOT: Record<ToothStatus, string> = {
+  CURUK: 'var(--dot-curuk)', KIRIK: 'var(--dot-curuk)', APSE: 'var(--dot-curuk)',
+  DOLGU: 'var(--dot-dolgu)', KANAL: 'var(--dot-kanal)',
+  KRON: 'var(--dot-kron)', KOPRU: 'var(--dot-kron)', IMPLANT: 'var(--dot-kron)',
+  TASI: 'var(--dot-diger)', DIGER: 'var(--dot-diger)', EKSIK: 'transparent', CEKIM: 'transparent',
 };
-/** Sorun bildiren mevcut durumlar kırmızı gösterilir. */
-const PROBLEM: ToothStatus[] = ['CURUK', 'KIRIK', 'APSE', 'TASI'];
 
 const recLabel = (r: Pick<ToothRecordView, 'status' | 'surfaces'>) =>
   `${TOOTH_STATUSES[r.status]}${r.surfaces.length ? ` (${r.surfaces.join('')})` : ''}`;
 
+/** Diş şekilleri (üst çene; alt çenede dikey çevrilir). 60 birim yükseklik, kök yukarıda. */
+const SHAPES = {
+  kesici: { w: 32, d: 'M12 3C10 14 9 24 8 32C6 40 7 52 10 56C13 58 19 58 22 56C25 52 26 40 24 32C23 24 22 14 20 3C18 1 14 1 12 3Z' },
+  kopek: { w: 32, d: 'M13 2C10 14 9 26 8 34C6 42 9 52 16 58C23 52 26 42 24 34C23 26 22 14 19 2C17 0 15 0 13 2Z' },
+  kucukazi: { w: 32, d: 'M9 4C8 14 8 24 7 32C4 38 4 50 8 55C12 58 20 58 24 55C28 50 28 38 25 32C24 24 24 14 23 4C21 2 19 6 16 14C13 6 11 2 9 4Z' },
+  azi: { w: 40, d: 'M7 4C6 14 7 24 6 32C2 38 2 50 6 55C11 59 29 59 34 55C38 50 38 38 34 32C33 24 34 14 33 4C31 2 28 8 26 16C24 10 22 8 20 8C18 8 16 10 14 16C12 8 9 2 7 4Z' },
+} as const;
+/** Süt dişlerinde: 1–2 kesici, 3 köpek, 4–5 süt azı. */
+function shapeOf(n: number) {
+  const u = n % 10;
+  if (u <= 2) return SHAPES.kesici;
+  if (u === 3) return SHAPES.kopek;
+  if (n >= 51) return SHAPES.azi;
+  return u <= 5 ? SHAPES.kucukazi : SHAPES.azi;
+}
+
+function ToothIcon({ n, lower, missing, size }: { n: number; lower: boolean; missing: boolean; size: number }) {
+  const s = shapeOf(n);
+  return (
+    <svg className={`t-svg ${missing ? 'missing' : ''}`} width={(s.w / 60) * size} height={size} viewBox={`0 0 ${s.w} 60`} aria-hidden="true">
+      <path d={s.d} transform={lower ? 'translate(0,60) scale(1,-1)' : undefined} />
+    </svg>
+  );
+}
+
 type Dentition = 'KALICI' | 'SUT';
 
-/** M-02 · FDI diş şeması. Mevcut durum dolu, plan kesik çizgili ve farklı renkte gösterilir. */
+/** M-02 · FDI diş şeması: gerçek diş şekilleri; durumlar yumuşak noktalar, plan içi boş halka. */
 export function ToothChart({
   records,
   selected,
@@ -49,32 +75,34 @@ export function ToothChart({
   compact?: boolean;
 }) {
   const set = dentition === 'KALICI' ? FDI_PERMANENT : FDI_PRIMARY;
+  const size = compact ? 46 : 58;
   const by = (t: number) => records.filter((r) => r.tooth === t);
-  const row = (teeth: readonly number[], upper: boolean) => (
-    <div className={`arch ${upper ? 'upper' : 'lower'}`}>
+  const row = (teeth: readonly number[], lower: boolean) => (
+    <div className={`arch ${lower ? 'lower' : 'upper'}`}>
       {teeth.map((t, i) => {
         const rs = by(t);
         const now = rs.filter((r) => r.kind === 'MEVCUT');
         const plan = rs.filter((r) => r.kind === 'PLAN');
         const missing = now.some((r) => r.status === 'EKSIK' || r.status === 'CEKIM');
-        const problem = now.some((r) => PROBLEM.includes(r.status));
+        const dots = [
+          ...now.filter((r) => r.status !== 'EKSIK' && r.status !== 'CEKIM').map((r) => ({ c: DOT[r.status], plan: false })),
+          ...plan.map(() => ({ c: 'var(--dot-plan)', plan: true })),
+        ].slice(0, 4);
         const title = [`Diş ${t}`, ...now.map((r) => `Mevcut: ${recLabel(r)}`), ...plan.map((r) => `Plan: ${recLabel(r)}`)].join('\n');
         return (
           <button
             type="button"
             key={t}
-            className={`tooth ${selected === t ? 'sel' : ''} ${missing ? 'missing' : ''} ${now.length ? 'has-now' : ''} ${problem ? 'problem' : ''} ${plan.length ? 'has-plan' : ''} ${i === teeth.length / 2 ? 'mid' : ''}`}
+            className={`tooth ${selected === t ? 'sel' : ''} ${i === teeth.length / 2 ? 'mid' : ''}`}
             onClick={() => onSelect(t)}
             title={title}
             aria-label={title.replace(/\n/g, ', ')}
             aria-pressed={selected === t}
           >
             <span className="t-num">{t}</span>
-            <span className="t-glyph" aria-hidden="true">
-              <span className="t-codes">
-                {now.slice(0, 2).map((r, j) => <i key={`n${j}`} className="c-now">{CODE[r.status]}</i>)}
-                {plan.slice(0, 2).map((r, j) => <i key={`p${j}`} className="c-plan">{CODE[r.status]}</i>)}
-              </span>
+            <ToothIcon n={t} lower={lower} missing={missing} size={size} />
+            <span className="t-dots" aria-hidden="true">
+              {dots.map((d, j) => <i key={j} className={d.plan ? 'plan' : ''} style={d.plan ? undefined : { background: d.c }} />)}
             </span>
           </button>
         );
@@ -83,23 +111,25 @@ export function ToothChart({
   );
   return (
     <div className={`chart ${compact ? 'compact' : ''}`} role="group" aria-label="FDI diş şeması">
-      <span className="jaw-label">Üst çene</span>
-      {row(set.upper, true)}
+      <span className="label-caps">Üst çene</span>
+      {row(set.upper, false)}
       <div className="occlusal" aria-hidden="true"><span>Sağ</span><span>Sol</span></div>
-      {row(set.lower, false)}
-      <span className="jaw-label">Alt çene</span>
+      {row(set.lower, true)}
+      <span className="label-caps">Alt çene</span>
     </div>
   );
 }
 
 export function ChartLegend() {
+  const items = [
+    { l: 'Dolgu', c: 'var(--dot-dolgu)' }, { l: 'Çürük / kırık / apse', c: 'var(--dot-curuk)' }, { l: 'Kanal', c: 'var(--dot-kanal)' },
+    { l: 'Kron / köprü / implant', c: 'var(--dot-kron)' }, { l: 'Taş / diğer', c: 'var(--dot-diger)' },
+  ];
   return (
-    <ul className="legend chart-legend">
-      <li><i className="lg now" />Mevcut durum</li>
-      <li><i className="lg problem" />Sorun (çürük, kırık, apse, taş)</li>
-      <li><i className="lg plan" />Plan (yapılacak)</li>
-      <li><i className="lg missing" />Eksik / çekilmiş</li>
-      <li className="muted">Kodlar: Ç çürük · D dolgu · K kanal · Kr kron · Kp köprü · İm implant · T taş</li>
+    <ul className="chart-legend">
+      {items.map((x) => <li key={x.l}><i style={{ background: x.c }} />{x.l}</li>)}
+      <li><i className="plan" />Plan (yapılacak)</li>
+      <li><i className="missing" />Eksik diş</li>
     </ul>
   );
 }
@@ -120,29 +150,38 @@ export function DentalTab({ patientId, minor }: { patientId: string; minor: bool
 
   return (
     <>
-      <div className="glass card chart-card">
+      <section className="glass card chart-card">
         <div className="card-head">
           <div>
             <h2>Diş şeması</h2>
-            <span className="muted">FDI numaralama · dişe tıklayın: geçmiş, kayıt ve görüntüler</span>
+            <span className="muted">FDI numaralama · dişe dokunun</span>
           </div>
-          <div className="row">
-            <div className="seg" role="group" aria-label="Dişler">
-              <button aria-pressed={dentition === 'KALICI'} onClick={() => setDentition('KALICI')}>Kalıcı</button>
-              <button aria-pressed={dentition === 'SUT'} onClick={() => setDentition('SUT')}>Süt</button>
-            </div>
-            {can('seans:onayla') && <button className="btn primary small" onClick={() => setExamining(true)}><Stethoscope size={14} strokeWidth={1.5} />Muayene ekle</button>}
+          <div className="seg" role="group" aria-label="Dişler">
+            <button aria-pressed={dentition === 'KALICI'} onClick={() => setDentition('KALICI')}>Kalıcı</button>
+            <button aria-pressed={dentition === 'SUT'} onClick={() => setDentition('SUT')}>Süt</button>
           </div>
         </div>
         {error && <div className="alert" role="alert">{error}</div>}
-        <div className="chart-scroll">
-          {chart ? <ToothChart records={chart.records} selected={tooth} onSelect={setTooth} dentition={dentition} /> : <p className="muted">Şema yükleniyor…</p>}
+        <div className="chart-layout">
+          <div className="chart-col">
+            <div className="chart-scroll">
+              {chart ? <ToothChart records={chart.records} selected={tooth} onSelect={setTooth} dentition={dentition} /> : <p className="muted">Şema yükleniyor…</p>}
+            </div>
+            <ChartLegend />
+          </div>
+          {tooth !== null ? (
+            <ToothPanel patientId={patientId} tooth={tooth} onClose={() => setTooth(null)} onChanged={load} />
+          ) : (
+            <aside className="tooth-panel empty"><span className="label-caps">Seçili diş</span><p className="muted">Geçmişini, kayıtlarını ve görüntülerini görmek için bir dişe dokunun.</p></aside>
+          )}
         </div>
-        <ChartLegend />
-      </div>
+      </section>
 
-      <div className="glass card">
-        <div className="card-head"><div><h2>Muayeneler</h2><span className="muted">{chart?.examinations.length ?? 0} kayıt</span></div></div>
+      <section className="glass card">
+        <div className="card-head">
+          <div><h2>Muayeneler</h2><span className="muted">{chart?.examinations.length ?? 0} kayıt</span></div>
+          {can('seans:onayla') && <button className="btn primary" onClick={() => setExamining(true)}><Stethoscope size={16} strokeWidth={1.25} />Muayene ekle</button>}
+        </div>
         {chart && !chart.examinations.length && <p className="muted">Henüz muayene kaydı yok.</p>}
         <ul className="exam-list">
           {chart?.examinations.map((e) => (
@@ -154,9 +193,8 @@ export function DentalTab({ patientId, minor }: { patientId: string; minor: bool
             </li>
           ))}
         </ul>
-      </div>
+      </section>
 
-      {tooth !== null && <ToothDrawer patientId={patientId} tooth={tooth} onClose={() => setTooth(null)} onChanged={load} />}
       {examining && (
         <ExamDialog
           patientId={patientId}
@@ -191,7 +229,7 @@ function ExamView({ exam, onClose }: { exam: ExaminationView; onClose(): void })
         </dl>
         {exam.records.length > 0 && (
           <ul className="rec-list">
-            {exam.records.map((r) => <RecordRow key={r.id} r={r} />)}
+            {exam.records.map((r) => <RecordRow key={r.id} r={r} showTooth />)}
           </ul>
         )}
       </div>
@@ -199,23 +237,23 @@ function ExamView({ exam, onClose }: { exam: ExaminationView; onClose(): void })
   );
 }
 
-function RecordRow({ r, onClose }: { r: ToothRecordView; onClose?(): void }) {
+function RecordRow({ r, onClose, showTooth }: { r: ToothRecordView; onClose?(): void; showTooth?: boolean }) {
   return (
-    <li className={`rec ${r.kind === 'PLAN' ? 'plan' : PROBLEM.includes(r.status) ? 'problem' : 'now'} ${r.closedAt ? 'closed' : ''}`}>
-      <span className="rec-tooth">{r.tooth}</span>
+    <li className={`rec ${r.closedAt ? 'closed' : ''}`}>
+      <i className={`rec-dot ${r.kind === 'PLAN' ? 'plan' : ''}`} style={r.kind === 'PLAN' ? undefined : { background: DOT[r.status] }} aria-hidden="true" />
       <span>
-        <strong>{r.kind === 'PLAN' ? 'Plan: ' : ''}{recLabel(r)}</strong>
+        <strong>{showTooth ? `${r.tooth} · ` : ''}{r.kind === 'PLAN' ? 'Plan: ' : ''}{recLabel(r)}</strong>
         {r.material && <small className="block">Malzeme: {r.material}</small>}
         {r.note && <small className="block muted">{r.note}</small>}
         <small className="block muted">{shortDay(r.at)} · {r.by}{r.closedAt ? ` · kapatıldı ${shortDay(r.closedAt)}` : ''}</small>
       </span>
-      {onClose && !r.closedAt && <button className="btn small" onClick={onClose}>{r.kind === 'PLAN' ? 'Yapıldı / kapat' : 'Kapat'}</button>}
+      {onClose && !r.closedAt && <button className="text-link" onClick={onClose}>{r.kind === 'PLAN' ? 'Yapıldı' : 'Kapat'}</button>}
     </li>
   );
 }
 
-/** M-03 · Diş detayı: açık kayıtlar, yeni kayıt, geçmiş ve bu dişin görüntüleri. */
-function ToothDrawer({ patientId, tooth, onClose, onChanged }: { patientId: string; tooth: number; onClose(): void; onChanged(): void }) {
+/** M-03 · Diş detayı (şema kartının sağında): açık kayıtlar, yeni kayıt, geçmiş ve bu dişin görüntüleri. */
+function ToothPanel({ patientId, tooth, onClose, onChanged }: { patientId: string; tooth: number; onClose(): void; onChanged(): void }) {
   const { can } = useSession();
   const [history, setHistory] = useState<ToothRecordView[] | null>(null);
   const [images, setImages] = useState<PatientImageView[]>([]);
@@ -236,17 +274,17 @@ function ToothDrawer({ patientId, tooth, onClose, onChanged }: { patientId: stri
   };
 
   return (
-    <aside className="drawer glass tooth-drawer" aria-label={`Diş ${tooth}`}>
-      <header className="row" style={{ justifyContent: 'space-between' }}>
+    <aside className="tooth-panel" aria-label={`Diş ${tooth}`}>
+      <header className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
-          <span className="muted">FDI</span>
-          <h2>Diş {tooth}</h2>
+          <span className="label-caps">Seçili diş</span>
+          <h3 className="tooth-title">Diş {tooth}</h3>
         </div>
         <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
       </header>
 
       <section>
-        <h3 className="pc-label">Şu an</h3>
+        
         {history && !open.length && <p className="muted">Kayıt yok: sağlam kabul edilir.</p>}
         <ul className="rec-list">{open.map((r) => <RecordRow key={r.id} r={r} onClose={can('seans:onayla') ? () => close(r.id) : undefined} />)}</ul>
         {can('seans:onayla') && !adding && <button className="btn small" onClick={() => setAdding(true)}><Plus size={14} strokeWidth={1.5} />Kayıt ekle</button>}
@@ -265,17 +303,17 @@ function ToothDrawer({ patientId, tooth, onClose, onChanged }: { patientId: stri
       </section>
 
       <section>
-        <h3 className="pc-label">Görüntüler</h3>
+        <span className="label-caps">Görüntüler</span>
         {!images.length && <p className="muted">Bu dişe bağlı röntgen ya da fotoğraf yok.</p>}
         <div className="thumbs">
           {images.map((i) => <ImageThumb key={i.id} image={i} onOpen={() => setViewing([i])} />)}
         </div>
-        {images.length > 1 && <button className="btn small" onClick={() => setViewing(images.slice(0, 2).reverse())}>Son iki tarihi karşılaştır</button>}
+        {images.length > 1 && <button className="text-link" onClick={() => setViewing(images.slice(0, 2).reverse())}>Son iki tarihi karşılaştır</button>}
       </section>
 
       {closed.length > 0 && (
         <section>
-          <h3 className="pc-label">Geçmiş</h3>
+          <span className="label-caps">Geçmiş</span>
           <ul className="rec-list">{closed.map((r) => <RecordRow key={r.id} r={r} />)}</ul>
         </section>
       )}
@@ -412,7 +450,7 @@ function ExamDialog({ patientId, dentition: initialDentition, base, onClose, onS
           {records.length > 0 && (
             <ul className="rec-list">
               {records.map((r, i) => (
-                <li key={i} className={`rec ${r.kind === 'PLAN' ? 'plan' : PROBLEM.includes(r.status) ? 'problem' : 'now'}`}>
+                <li key={i} className="rec">
                   <span className="rec-tooth">{r.tooth}</span>
                   <span>
                     <strong>{r.kind === 'PLAN' ? 'Plan: ' : ''}{recLabel({ status: r.status, surfaces: r.surfaces ?? [] })}</strong>

@@ -1,6 +1,6 @@
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .daynav { display: flex; gap: 6px; align-items: center; }
-.daynav input { height: 38px; padding: 0 14px; border: 1px solid var(--field-border); border-radius: 999px; background: var(--field); color: var(--ink); }
+.daynav input { height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink); }
 
 .cal-wrap { overflow: auto; max-height: calc(100vh - 220px); padding: 0; border-radius: var(--radius); }
 .cal { display: grid; min-width: fit-content; }
@@ -17,7 +17,7 @@
 .cal-off { position: absolute; left: 0; right: 0; pointer-events: none; background: repeating-linear-gradient(-45deg, var(--soft-2) 0 6px, transparent 6px 12px); }
 
 /* blok: sol şerit hekim tonu, nokta durum rengi */
-.blk { position: absolute; left: 5px; right: 5px; overflow: hidden; display: grid; align-content: start; padding: 5px 10px; border: 1px solid var(--card-border); border-left: 4px solid var(--doc); border-radius: 12px; background: var(--card-strong); backdrop-filter: var(--glass); -webkit-backdrop-filter: var(--glass); color: var(--ink); text-align: start; cursor: pointer; font-size: 12px; line-height: 1.35; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); transition: transform var(--ease), box-shadow var(--ease); }
+.blk { position: absolute; left: 5px; right: 5px; overflow: hidden; display: grid; align-content: start; padding: 5px 10px; border: 0; border-left: 3px solid var(--doc); border-radius: 12px; background: var(--card); color: var(--ink); text-align: start; cursor: pointer; font-size: 12.5px; line-height: 1.4; box-shadow: 0 1px 2px rgba(54, 47, 55, 0.05), 0 6px 16px rgba(54, 47, 55, 0.07); transition: transform var(--ease), box-shadow var(--ease); }
 .blk:hover { transform: translateY(-2px); z-index: 2; }
 .blk.short { display: flex; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap; }
 .blk.short .blk-meta { display: none; }

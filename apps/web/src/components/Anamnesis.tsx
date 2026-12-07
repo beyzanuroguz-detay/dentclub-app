@@ -12,7 +12,7 @@ import {
   type AnamnesisView,
 } from '@dentclub/shared';
 import { AlertTriangle, BellRing, Check, History, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { hm, shortDay } from '../format';
 import { useSession } from '../session';
@@ -30,62 +30,62 @@ export function AlertChip({ alerts }: { alerts: string[] }) {
 }
 
 /**
- * A-02 · Kritik uyarı bandı. Her hasta ekranının en üstünde durur.
+ * A-02 · Kritik uyarı etiketi: hasta adının yanında küçük ve sakin; tıklayınca detay açılır.
  * Hekim gerekçe yazarak geçebilir; geçiş o gün o hekim için geçerlidir ve loglanır.
  */
-export function AlertBand({ patientId, alerts, view, onView }: { patientId: string; alerts: string[]; view: AnamnesisView | null; onView(v: AnamnesisView): void }) {
+export function AlertTag({ patientId, alerts, view, onView }: { patientId: string; alerts: string[]; view: AnamnesisView | null; onView(v: AnamnesisView): void }) {
   const { can } = useSession();
   const [open, setOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [open]);
   if (!alerts.length) return null;
   const ov = view?.overriddenToday;
-
-  if (ov) {
-    return (
-      <div className="alert-band passed" role="status">
-        <Check size={18} strokeWidth={1.75} aria-hidden="true" />
-        <div>
-          <strong>Kritik uyarılar bugün gerekçeyle geçildi</strong>
-          <small>{alerts.join(' · ')}</small>
-          <small className="muted">“{ov.reason}” · {ov.by}, {hm(ov.at)}</small>
-        </div>
-      </div>
-    );
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
       onView(await api.overrideAlert(patientId, reason));
-      setOpen(false);
+      setWriting(false);
     } catch (x) {
       setErr(x instanceof ApiError ? x.fields[0]?.message ?? x.message : 'Kaydedilemedi.');
     }
   }
 
   return (
-    <div className="alert-band" role="alert">
-      <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" />
-      <div className="alert-list">
-        <strong>Kritik uyarı</strong>
-        <ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul>
-      </div>
-      {can('seans:onayla') && !open && <button className="btn small" onClick={() => setOpen(true)}>Gördüm, gerekçeyle geç</button>}
+    <span className="alert-tag-wrap">
+      <button type="button" className={`alert-tag ${ov ? 'passed' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {ov ? <Check size={14} strokeWidth={1.75} aria-hidden="true" /> : <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />}
+        {alerts.length} uyarı{ov ? ' · geçildi' : ''}
+      </button>
       {open && (
-        <form className="override" onSubmit={submit}>
-          <div className="field">
-            <label htmlFor="ov-reason">Gerekçe (loglanır)</label>
-            <input id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Örn. Alerji soruldu, penisilin yazılmayacak" autoFocus />
-            {err && <span className="err">{err}</span>}
-          </div>
-          <div className="row">
-            <button type="button" className="btn small" onClick={() => setOpen(false)}>Vazgeç</button>
-            <button className="btn small primary">Kaydet ve geç</button>
-          </div>
-        </form>
+        <div className="alert-pop" role="dialog" aria-label="Kritik uyarılar">
+          <span className="label-caps">Anamnezden{view?.current ? ` · ${shortDay(view.current.at)}` : ''}</span>
+          <ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul>
+          {ov && <p className="muted">Bugün geçildi: “{ov.reason}” · {ov.by}, {hm(ov.at)}</p>}
+          {!ov && can('seans:onayla') && !writing && <button className="btn small" onClick={() => setWriting(true)}>Gördüm, gerekçeyle geç</button>}
+          {!ov && writing && (
+            <form className="override" onSubmit={submit}>
+              <div className="field">
+                <label htmlFor="ov-reason">Gerekçe (loglanır)</label>
+                <input id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ör. alerji soruldu, penisilin yazılmayacak" autoFocus />
+                {err && <span className="err">{err}</span>}
+              </div>
+              <div className="row">
+                <button type="button" className="btn small ghost" onClick={() => setWriting(false)}>Vazgeç</button>
+                <button className="btn small primary">Kaydet ve geç</button>
+              </div>
+            </form>
+          )}
+        </div>
       )}
-    </div>
+    </span>
   );
 }
 

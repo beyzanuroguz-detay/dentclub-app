@@ -3,22 +3,21 @@ import {
   isMinor,
   PATIENT_LANGUAGES,
   PATIENT_SOURCE_LABELS,
+  PATIENT_VISIT_LABELS,
   type AnamnesisView,
   type PatientDetail,
   type PatientSummary,
 } from '@dentclub/shared';
-import { ArrowLeft, CalendarPlus, FileSignature, Pencil, ShieldAlert, ShieldCheck, StickyNote } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { ArrowLeft, CalendarPlus, FileSignature, Pencil } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { AlertBand, AnamnesisCard } from '../components/Anamnesis';
+import { AlertTag, AnamnesisCard } from '../components/Anamnesis';
 import { DentalTab } from '../components/Dental';
 import { ImagesTab } from '../components/Images';
-import { Avatar } from '../components/Avatar';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
 import { age, hm, phone, shortDay } from '../format';
 import { useSession } from '../session';
-import { VisitBadge } from './Patients';
 import './patients.css';
 
 const TABS = [
@@ -35,7 +34,7 @@ interface Props {
   onToast(msg: string): void;
 }
 
-export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Props) {
+export function PatientCard({ id, version, onAppointment, onToast }: Props) {
   const { can } = useSession();
   const [p, setP] = useState<PatientDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,117 +73,87 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
   const upcoming = p.appointments.filter((a) => a.startsAt >= nowIso && a.status !== 'IPTAL').reverse();
   const past = p.appointments.filter((a) => a.startsAt < nowIso || a.status === 'IPTAL');
 
+  const visitText = p.visitState === 'YOK' ? null : PATIENT_VISIT_LABELS[p.visitState];
+
   return (
     <section className="page patient-card">
-      <a className="btn small back" href="#hastalar"><ArrowLeft size={14} strokeWidth={1.5} />Hastalar</a>
+      <a className="pc-back" href="#hastalar"><ArrowLeft size={15} strokeWidth={1.25} />Hastalar</a>
 
-      <AlertBand patientId={p.id} alerts={p.alerts} view={anam} onView={onAnam} />
-
-      <header className="glass card pc-head">
+      <header className="pc-head">
         <span className="avatar patient-av xl" aria-hidden="true">{(p.firstName[0] + p.lastName[0]).toLocaleUpperCase('tr')}</span>
         <div className="pc-title">
-          <h1>{p.firstName} {p.lastName}</h1>
-          <div className="row">
-            {years !== null && <span className="muted">{years} yaş</span>}
-            <span className="muted">{phone(p.phone)}</span>
-            {p.visitState !== 'YOK' && <VisitBadge state={p.visitState} />}
-            {p.noShowCount >= 2 && <span className="badge warn">{p.noShowCount} kez gelmedi</span>}
-            {p.kvkk ? (
-              <span className="badge ok"><ShieldCheck size={14} strokeWidth={1.75} />KVKK onaylı</span>
-            ) : (
-              <span className="badge warn"><ShieldAlert size={14} strokeWidth={1.75} />KVKK onayı eksik</span>
-            )}
+          <div className="pc-name">
+            <h1>{p.firstName} {p.lastName}</h1>
+            <AlertTag patientId={p.id} alerts={p.alerts} view={anam} onView={onAnam} />
+          </div>
+          <div className="pc-meta">
+            {years !== null && <span>{years} yaş</span>}
+            <span>{phone(p.phone)}</span>
+            {visitText && <span>{visitText}</span>}
+            <span>{p.kvkk ? 'KVKK onaylı' : 'KVKK onayı eksik'}</span>
+            {p.noShowCount >= 2 && <span className="warn-text">{p.noShowCount} kez gelmedi</span>}
           </div>
         </div>
         <div className="row pc-actions">
-          {can('randevu:yaz') && <button className="btn primary" onClick={() => onAppointment(summary)}><CalendarPlus size={16} strokeWidth={1.5} />Randevu ver</button>}
-          {can('hasta:yaz') && !p.kvkk && <button className="btn" onClick={() => setConsent(true)}><FileSignature size={16} strokeWidth={1.5} />KVKK onayı al</button>}
-          {can('hasta:yaz') && <button className="btn" onClick={() => setEditing(true)}><Pencil size={16} strokeWidth={1.5} />Düzenle</button>}
+          {can('randevu:yaz') && <button className="btn primary" onClick={() => onAppointment(summary)}><CalendarPlus size={16} strokeWidth={1.25} />Randevu ver</button>}
+          {can('hasta:yaz') && !p.kvkk && <button className="btn" onClick={() => setConsent(true)}><FileSignature size={16} strokeWidth={1.25} />KVKK onayı al</button>}
+          {can('hasta:yaz') && <button className="btn" onClick={() => setEditing(true)}><Pencil size={16} strokeWidth={1.25} />Düzenle</button>}
         </div>
       </header>
 
-      {p.note && (
-        <div className="glass card pc-note" role="note">
-          <StickyNote size={18} strokeWidth={1.5} aria-hidden="true" />
-          <div><h3>Hasta notu</h3><p>{p.note}</p></div>
-        </div>
-      )}
-
-      <div className="seg pc-tabs" role="tablist" aria-label="Hasta kartı bölümleri">
+      <div className="tabs" role="tablist" aria-label="Hasta kartı bölümleri">
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
+          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
 
       {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
 
-      {tab === 'genel' && (<>
-      <AnamnesisCard patientId={p.id} view={anam} onView={onAnam} />
+      {tab === 'genel' && (
+        <div className="pc-cols">
+          <div className="pc-main">
+            <section className="glass card">
+              <h2>Hasta bilgileri</h2>
+              {p.note && <p className="pc-note"><span className="muted">Not · </span>{p.note}</p>}
+              <dl className="info-grid">
+                <Item k="TC kimlik no" v={p.nationalId} />
+                {p.passportNo && <Item k="Pasaport no" v={p.passportNo} />}
+                {p.nationality && <Item k="Uyruk" v={p.nationality} />}
+                <Item k="Doğum tarihi" v={p.birthDate ? shortDay(`${p.birthDate}T12:00:00+03:00`) : null} />
+                <Item k="İletişim dili" v={PATIENT_LANGUAGES[p.preferredLanguage] ?? p.preferredLanguage} />
+                <Item k="Telefon" v={phone(p.phone)} />
+                <Item k="E-posta" v={p.email} />
+                <Item k="Adres" v={p.address} />
+                {(p.guardianName || p.guardianPhone) && (
+                  <Item k="Veli / vasi" v={`${p.guardianName ?? ''}${p.guardianPhone ? ` · ${phone(p.guardianPhone)}` : ''}`} />
+                )}
+                <Item k="Fatura" v={p.billingTitle ? `${p.billingTitle}${p.billingTaxNo ? ` · ${p.billingTaxNo}` : ''}` : 'Kendi adına'} />
+                {p.billingAddress && <Item k="Fatura adresi" v={p.billingAddress} />}
+                <Item k="Nereden duydu" v={`${PATIENT_SOURCE_LABELS[p.source]}${p.referredBy ? ` · ${p.referredBy}` : ''}`} />
+                {can('kurum:oku') && <Item k="Anlaşmalı kurum" v={p.institution?.name ?? null} />}
+                <Item k="Kayıt" v={shortDay(p.createdAt)} />
+                <Item k="KVKK" v={p.kvkk ? `${shortDay(p.kvkk.at)} · ${p.kvkk.by ?? ''}` : null} empty="Alınmadı" />
+                <Item k="Ticari ileti" v={p.marketingConsent ? 'İzin verdi' : 'İzin yok'} />
+              </dl>
+              {p.kvkk?.hasSignature && (signature ? (
+                <img className="sig-img" src={signature} alt="Hastanın KVKK imzası" />
+              ) : (
+                <button className="text-link" onClick={() => api.kvkkSignature(p.id).then((r) => setSignature(r.signature))}>KVKK imzasını göster</button>
+              ))}
+            </section>
 
-      <div className="pc-grid stagger">
-        <Info title="Kimlik">
-          <Item k="TC kimlik no" v={p.nationalId} />
-          {p.passportNo && <Item k="Pasaport no" v={p.passportNo} />}
-          {p.nationality && <Item k="Uyruk" v={p.nationality} />}
-          <Item k="Doğum tarihi" v={p.birthDate ? shortDay(`${p.birthDate}T12:00:00+03:00`) : null} />
-          <Item k="İletişim dili" v={PATIENT_LANGUAGES[p.preferredLanguage] ?? p.preferredLanguage} />
-        </Info>
-        <Info title="İletişim">
-          <Item k="Telefon" v={phone(p.phone)} />
-          <Item k="E-posta" v={p.email} />
-          <Item k="Adres" v={p.address} />
-          {(p.guardianName || p.guardianPhone) && (
-            <Item k="Veli / vasi" v={`${p.guardianName ?? ''}${p.guardianPhone ? ` · ${phone(p.guardianPhone)}` : ''}`} />
-          )}
-        </Info>
-        <Info title="Fatura">
-          <Item k="Unvan" v={p.billingTitle ?? (p.billingAddress || p.billingTaxNo ? null : `${p.firstName} ${p.lastName}`)} />
-          <Item k="Vergi / TC no" v={p.billingTaxNo ?? p.nationalId} />
-          <Item k="Fatura adresi" v={p.billingAddress ?? (p.address ? 'İletişim adresiyle aynı' : null)} />
-        </Info>
-        <Info title="Kayıt">
-          <Item k="Nereden duydu" v={PATIENT_SOURCE_LABELS[p.source]} />
-          {p.referredBy && <Item k="Tavsiye eden" v={p.referredBy} />}
-          {can('kurum:oku') && <Item k="Anlaşmalı kurum" v={p.institution?.name ?? null} />}
-          <Item k="Kayıt tarihi" v={shortDay(p.createdAt)} />
-        </Info>
-        <Info title="KVKK ve izinler">
-          {p.kvkk ? (
-            <>
-              <Item k="Aydınlatma + açık rıza" v={`${shortDay(p.kvkk.at)} · ${p.kvkk.by ?? ''}`} />
-              {p.kvkk.hasSignature && (
-                <div className="kv">
-                  <dt>İmza</dt>
-                  <dd>
-                    {signature ? (
-                      <img className="sig-img" src={signature} alt="Hastanın KVKK imzası" />
-                    ) : (
-                      <button className="btn small" onClick={() => api.kvkkSignature(p.id).then((r) => setSignature(r.signature))}>İmzayı göster</button>
-                    )}
-                  </dd>
-                </div>
-              )}
-            </>
-          ) : (
-            <Item k="Aydınlatma + açık rıza" v={null} empty="Alınmadı" />
-          )}
-          <Item k="Ticari ileti (SMS / e-posta)" v={p.marketingConsent ? 'İzin verdi' : 'İzin yok'} />
-        </Info>
-      </div>
+            <AnamnesisCard patientId={p.id} view={anam} onView={onAnam} />
+          </div>
 
-      <div className="glass card">
-        <div className="card-head">
-          <div><h2>Randevular</h2><span className="muted">{p.appointments.length} kayıt</span></div>
+          <section className="glass card pc-side">
+            <h2>Randevular</h2>
+            {!p.appointments.length && <p className="muted">Henüz randevusu yok.</p>}
+            <ApptList list={upcoming} title={upcoming.length ? 'Sıradaki' : null} />
+            <ApptList list={past.slice(0, 8)} title={past.length ? 'Geçmiş' : null} />
+          </section>
         </div>
-        {!p.appointments.length && <p className="muted">Henüz randevusu yok.</p>}
-        {upcoming.length > 0 && <h3 className="pc-sub">Sıradaki</h3>}
-        <ApptList list={upcoming} toneOf={toneOf} />
-        {past.length > 0 && <h3 className="pc-sub">Geçmiş</h3>}
-        <ApptList list={past} toneOf={toneOf} />
-      </div>
-
-      </>)}
+      )}
 
       {editing && (
         <PatientForm
@@ -212,15 +181,6 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
   );
 }
 
-function Info({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="glass card">
-      <h3 className="pc-label">{title}</h3>
-      <dl>{children}</dl>
-    </div>
-  );
-}
-
 function Item({ k, v, empty = '—' }: { k: string; v: string | null; empty?: string }) {
   return (
     <div className="kv">
@@ -230,18 +190,28 @@ function Item({ k, v, empty = '—' }: { k: string; v: string | null; empty?: st
   );
 }
 
-function ApptList({ list, toneOf }: { list: PatientDetail['appointments']; toneOf(id: string): number | null }) {
+const TONE: Record<string, string> = {
+  PLANLANDI: 'var(--dot-plan)', ONAYLANDI: 'var(--ok)', GELDI: 'var(--wait)', ODADA: 'var(--wait)',
+  TAMAMLANDI: 'var(--dot-diger)', GELMEDI: 'var(--bad)', IPTAL: 'var(--bad)',
+};
+
+function ApptList({ list, title }: { list: PatientDetail['appointments']; title: string | null }) {
   if (!list.length) return null;
   return (
-    <ul className="pc-appts">
-      {list.map((a) => (
-        <li key={a.id}>
-          <span className="num pc-when"><strong>{shortDay(a.startsAt)}</strong><small className="muted">{hm(a.startsAt)}</small></span>
-          <span className="who"><Avatar name={a.doctor.name} tone={toneOf(a.doctor.id)} size="sm" />{a.doctor.name}</span>
-          <span>{a.procedure?.name ?? '—'}</span>
-          <span className={`status st-${a.status}`}>{APPOINTMENT_STATUS_LABELS[a.status]}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="pc-appts-wrap">
+      {title && <span className="label-caps">{title}</span>}
+      <ul className="pc-appts">
+        {list.map((a) => (
+          <li key={a.id}>
+            <i style={{ background: TONE[a.status] }} aria-hidden="true" />
+            <span>
+              <strong>{shortDay(a.startsAt)} · {hm(a.startsAt)}</strong>
+              <small className="muted">{a.procedure?.name ?? 'Randevu'} · {a.doctor.name}</small>
+            </span>
+            <small className="muted">{APPOINTMENT_STATUS_LABELS[a.status]}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

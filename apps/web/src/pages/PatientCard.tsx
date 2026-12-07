@@ -2,12 +2,14 @@ import {
   APPOINTMENT_STATUS_LABELS,
   PATIENT_LANGUAGES,
   PATIENT_SOURCE_LABELS,
+  type AnamnesisView,
   type PatientDetail,
   type PatientSummary,
 } from '@dentclub/shared';
 import { ArrowLeft, CalendarPlus, FileSignature, Pencil, ShieldAlert, ShieldCheck, StickyNote } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { api } from '../api';
+import { AlertBand, AnamnesisCard } from '../components/Anamnesis';
 import { Avatar } from '../components/Avatar';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
@@ -31,11 +33,20 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
+  const [anam, setAnam] = useState<AnamnesisView | null>(null);
 
   useEffect(() => {
     setP(null);
+    setAnam(null);
     api.getPatient(id).then(setP, (e) => setError(e.message));
+    api.anamnesis(id).then(setAnam, () => {});
   }, [id, version]);
+
+  /** Anamnez kaydedilince uyarı bandı da güncellenir. */
+  const onAnam = (v: AnamnesisView) => {
+    setAnam(v);
+    setP((x) => (x ? { ...x, alerts: v.current?.critical ?? [], anamnesisDue: v.due } : x));
+  };
 
   if (error) {
     return (
@@ -56,6 +67,8 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
   return (
     <section className="page patient-card">
       <a className="btn small back" href="#hastalar"><ArrowLeft size={14} strokeWidth={1.5} />Hastalar</a>
+
+      <AlertBand patientId={p.id} alerts={p.alerts} view={anam} onView={onAnam} />
 
       <header className="glass card pc-head">
         <span className="avatar patient-av xl" aria-hidden="true">{(p.firstName[0] + p.lastName[0]).toLocaleUpperCase('tr')}</span>
@@ -86,6 +99,8 @@ export function PatientCard({ id, version, toneOf, onAppointment, onToast }: Pro
           <div><h3>Hasta notu</h3><p>{p.note}</p></div>
         </div>
       )}
+
+      <AnamnesisCard patientId={p.id} view={anam} onView={onAnam} />
 
       <div className="pc-grid stagger">
         <Info title="Kimlik">

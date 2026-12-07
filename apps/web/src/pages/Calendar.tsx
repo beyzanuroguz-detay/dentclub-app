@@ -167,7 +167,9 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
                       <span className="blk-time"><i className="dot" aria-hidden="true" />{hm(a.startsAt)}–{hm(a.endsAt)}<span className="sr">, {APPOINTMENT_STATUS_LABELS[a.status]}</span></span>
                       <strong>{a.patient.name}</strong>
                       <span className="blk-meta">{[a.procedure?.name, a.unit?.name].filter(Boolean).join(' · ')}</span>
-                      {(a.isEmergency || a.patient.noShowCount >= 2) && <span className="blk-flag">{a.isEmergency ? 'Acil' : 'Gelmeme riski'}</span>}
+                      {(a.isEmergency || a.patient.alerts.length > 0 || a.patient.noShowCount >= 2) && (
+                        <span className="blk-flag">{a.isEmergency ? 'Acil' : a.patient.alerts.length ? `⚠ ${a.patient.alerts[0]}` : 'Gelmeme riski'}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -203,6 +205,12 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
             <dt>Telefon</dt><dd>{phone(selected.patient.phone)}</dd>
             {selected.note && (<><dt>Not</dt><dd>{selected.note}</dd></>)}
           </dl>
+          {selected.patient.alerts.length > 0 && (
+            <div className="alert" role="alert">
+              <span><strong>Kritik uyarı:</strong> {selected.patient.alerts.join(' · ')}</span>
+            </div>
+          )}
+          <a className="btn small" href={`#hastalar/${selected.patient.id}`}>Hasta kartını aç</a>
           {selected.patient.noShowCount >= 2 && (
             <div className="alert">Bu hasta daha önce {selected.patient.noShowCount} kez randevusuna gelmedi.</div>
           )}

@@ -1,4 +1,7 @@
 import type {
+  AnamnesisData,
+  AnamnesisVersion,
+  AnamnesisView,
   AppointmentStatus,
   AppointmentView,
   DashboardToday,
@@ -82,6 +85,10 @@ export interface Api {
   createUser(input: StaffUserInput): Promise<StaffUser>;
   updateUser(id: string, input: StaffUserInput): Promise<StaffUser>;
   resetPassword(id: string, password: string): Promise<void>;
+  anamnesis(patientId: string): Promise<AnamnesisView>;
+  anamnesisVersion(patientId: string, version: number): Promise<AnamnesisVersion>;
+  saveAnamnesis(patientId: string, data: AnamnesisData): Promise<AnamnesisView>;
+  overrideAlert(patientId: string, reason: string): Promise<AnamnesisView>;
 }
 
 export interface PatientListQuery {

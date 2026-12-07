@@ -2,6 +2,7 @@ import { PATIENT_VISIT_LABELS, type PatientPage, type PatientVisitState } from '
 import { ChevronLeft, ChevronRight, Plus, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type PatientListQuery } from '../api';
+import { AlertChip } from '../components/Anamnesis';
 import { Institutions } from '../components/Institutions';
 import { age, maskTc, phone, shortDay } from '../format';
 import { useSession } from '../session';
@@ -124,6 +125,7 @@ export function Patients({ onNew, version }: Props) {
                           <small className="muted block">{maskTc(p.nationalId) ?? 'Yabancı uyruklu'}</small>
                         </span>
                       </a>
+                      <AlertChip alerts={p.alerts} />
                       {p.noShowCount >= 2 && <span className="badge warn tiny">{p.noShowCount} kez gelmedi</span>}
                     </td>
                     <td className="num">{phone(p.phone)}</td>

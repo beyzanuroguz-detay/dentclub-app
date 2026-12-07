@@ -68,3 +68,17 @@ describe('önizleme kullanıcı yönetimi (DENT-40)', () => {
     expect((await demoApi.users()).find((x) => x.id === bersu.id)!.role).toBe('HEKIM');
   });
 });
+
+describe('önizleme anamnez (DENT-7)', () => {
+  it('yeni sürüm, kritik uyarı, yalnız hekim gerekçeyle geçer', async () => {
+    await demoApi.login('asistan@demo.local', '');
+    const before = await demoApi.anamnesis('h2');
+    expect(before.due).toBe(true);
+    const v = await demoApi.saveAnamnesis('h2', { ...before.current?.data ?? (await import('@dentclub/shared')).EMPTY_ANAMNESIS, allergies: ['LATEKS'] });
+    expect(v.current?.critical).toEqual(['Lateks (eldiven) alerjisi']);
+    expect((await demoApi.getPatient('h2')).alerts).toEqual(['Lateks (eldiven) alerjisi']);
+    await expect(demoApi.overrideAlert('h2', 'deneme gerekçe')).rejects.toMatchObject({ status: 403 });
+    await demoApi.login('gece@demo.local', '');
+    expect((await demoApi.overrideAlert('h2', 'Nitril eldiven kullanılacak')).overriddenToday?.by).toBe('Dt. Gece');
+  });
+});

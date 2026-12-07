@@ -22,6 +22,10 @@ import {
   type StaffUser,
   type StaffUserInput,
   isDoctorRole,
+  anamnesisDue,
+  criticalAlerts,
+  EMPTY_ANAMNESIS,
+  type AnamnesisData,
   hasPermission,
   isMinor,
   isValidTc,
@@ -59,7 +63,7 @@ const doctors: MetaView['doctors'] = [
 ];
 
 /** Örnek hasta kaydı: kartın tüm alanları. */
-type DemoPatient = Omit<PatientDetail, 'institution' | 'kvkk' | 'noShowCount' | 'visitState' | 'appointments'> & {
+type DemoPatient = Omit<PatientDetail, 'institution' | 'kvkk' | 'noShowCount' | 'visitState' | 'appointments' | 'alerts' | 'anamnesisDue'> & {
   noShowCount: number;
   institutionId: string | null;
   kvkk: { at: string; by: string; signature: string } | null;
@@ -112,6 +116,27 @@ const patients: DemoPatient[] = names.map((n, i) => {
     createdAt: new Date(Date.now() - (i + 30) * 86400_000).toISOString(),
   };
 });
+
+/** Önizleme anamnezleri: hasta başına sürümler (eskiden yeniye). */
+const anamnesisDb = new Map<string, { version: number; data: AnamnesisData; critical: string[]; by: string; at: string }[]>();
+const overridesDb: { patientId: string; userId: string; by: string; reason: string; at: string }[] = [];
+const daysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
+function seedAnamnesis(pid: string, data: Partial<AnamnesisData>, at: string, by = 'Selin Koç') {
+  const list = anamnesisDb.get(pid) ?? [];
+  const d = { ...EMPTY_ANAMNESIS, ...data };
+  list.push({ version: list.length + 1, data: d, critical: criticalAlerts(d), by, at });
+  anamnesisDb.set(pid, list);
+}
+seedAnamnesis('h0', { diseases: ['HIPERTANSIYON'], medications: 'Beloc 50 mg', smoking: 'ARA_SIRA', cigarettesPerDay: 5 }, daysAgo(40));
+seedAnamnesis('h1', {}, daysAgo(260));
+seedAnamnesis('h3', { allergies: ['PENISILIN'] }, daysAgo(90));
+seedAnamnesis('h3', { allergies: ['PENISILIN'], medFlags: ['KAN_SULANDIRICI'], medications: 'Coraspin 100 mg', diseases: ['KALP'] }, daysAgo(12), 'Dt. Bersu Leylek');
+seedAnamnesis('h4', { pregnancy: 'GEBE', pregnancyWeek: 14 }, daysAgo(20));
+seedAnamnesis('h6', { diseases: ['DIYABET'], medications: 'Metformin 1000 mg' }, daysAgo(70));
+seedAnamnesis('h8', { infections: ['UCUK'] }, daysAgo(3));
+seedAnamnesis('h9', { diseases: ['OSTEOPOROZ'], medFlags: ['BIFOSFONAT'], medications: 'Fosamax haftada 1' }, daysAgo(150));
+seedAnamnesis('h11', {}, daysAgo(30));
+const alertsOf = (pid: string) => anamnesisDb.get(pid)?.at(-1)?.critical ?? [];
 const summary = (p: DemoPatient): PatientSummary => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, phone: p.phone, nationalId: p.nationalId, noShowCount: p.noShowCount });
 
 interface Row { id: string; patientId: string; doctorId: string; unitId: string | null; procedureId: string | null; startsAt: string; endsAt: string; status: AppointmentStatus; isEmergency: boolean; note: string | null }
@@ -165,7 +190,7 @@ function view(r: Row): AppointmentView {
   const pr = procs.find((x) => x.id === r.procedureId);
   return {
     id: r.id, startsAt: r.startsAt, endsAt: r.endsAt, status: r.status, isEmergency: r.isEmergency, note: r.note,
-    patient: { id: p.id, name: `${p.firstName} ${p.lastName}`, phone: p.phone, noShowCount: p.noShowCount },
+    patient: { id: p.id, name: `${p.firstName} ${p.lastName}`, phone: p.phone, noShowCount: p.noShowCount, alerts: alertsOf(p.id) },
     doctor: { id: d.id, name: d.name },
     unit: u ? { id: u.id, name: u.name } : null,
     procedure: pr ? { id: pr.id, name: pr.name } : null,
@@ -275,7 +300,24 @@ function detailOf(p: DemoPatient): PatientDetail {
     institution: canInst() && inst ? { id: inst.id, name: inst.name } : null,
     kvkk: kvkk ? { at: kvkk.at, by: kvkk.by, hasSignature: true } : null,
     visitState: visitStateOf(todayStates(p.id)),
+    alerts: alertsOf(p.id),
+    anamnesisDue: anamnesisDue(anamnesisDb.get(p.id)?.at(-1)?.at ?? null),
     appointments: rows.filter((r) => r.patientId === p.id).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 50).map(view),
+  };
+}
+
+
+function anamnesisView(pid: string) {
+  findPatient(pid);
+  const list = anamnesisDb.get(pid) ?? [];
+  const head = list.at(-1);
+  const today = clinicDate();
+  const ov = overridesDb.filter((o) => o.patientId === pid && o.userId === session?.id && clinicDate(new Date(o.at)) === today).at(-1);
+  return {
+    current: head ? { ...head } : null,
+    history: [...list].reverse().map(({ data: _d, ...h }) => h),
+    due: anamnesisDue(head?.at ?? null),
+    overriddenToday: ov ? { by: ov.by, reason: ov.reason, at: ov.at } : null,
   };
 }
 
@@ -463,7 +505,7 @@ export const demoApi: Api = {
       const next = mine.filter((r) => (r.status === 'PLANLANDI' || r.status === 'ONAYLANDI') && r.startsAt > nowIso).map((r) => r.startsAt).sort();
       return {
         ...summary(p), birthDate: p.birthDate, kvkk: !!p.kvkk,
-        lastVisit: done.at(-1) ?? null, nextVisit: next[0] ?? null, visitState: visitStateOf(todayStates(p.id)),
+        lastVisit: done.at(-1) ?? null, nextVisit: next[0] ?? null, visitState: visitStateOf(todayStates(p.id)), alerts: alertsOf(p.id),
       };
     });
     return { items, total: list.length, page, pageSize };
@@ -561,5 +603,35 @@ async users() {
     if (!u) throw new ApiError(404, 'Kullanıcı bulunamadı.');
     if (password.length < 8) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'password', message: 'Şifre en az 8 karakter olmalı' }]);
     u.password = password;
+  },
+async anamnesis(pid) {
+    await sleep(80);
+    return anamnesisView(pid);
+  },
+  async anamnesisVersion(pid, v) {
+    await sleep(60);
+    const r = anamnesisDb.get(pid)?.find((x) => x.version === v);
+    if (!r) throw new ApiError(404, 'Bu sürüm bulunamadı.');
+    return { ...r };
+  },
+  async saveAnamnesis(pid, data) {
+    await sleep();
+    findPatient(pid);
+    if (!session || !hasPermission(session.role, 'anamnez:yaz')) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+    const d: AnamnesisData = {
+      ...EMPTY_ANAMNESIS, ...data,
+      diseases: [...new Set(data.diseases)], allergies: [...new Set(data.allergies)], infections: [...new Set(data.infections)], medFlags: [...new Set(data.medFlags)],
+      pregnancyWeek: data.pregnancy === 'GEBE' ? data.pregnancyWeek : null,
+      cigarettesPerDay: data.smoking === 'YOK' ? null : data.cigarettesPerDay,
+    };
+    seedAnamnesis(pid, d, new Date().toISOString(), session.fullName);
+    return anamnesisView(pid);
+  },
+  async overrideAlert(pid, reason) {
+    await sleep();
+    if (!session || !hasPermission(session.role, 'seans:onayla')) throw new ApiError(403, 'Uyarıyı yalnız hekim geçebilir.');
+    if (reason.trim().length < 5) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'reason', message: 'Gerekçe en az 5 karakter olmalı' }]);
+    overridesDb.push({ patientId: pid, userId: session.id, by: session.fullName, reason: reason.trim(), at: new Date().toISOString() });
+    return anamnesisView(pid);
   },
 };

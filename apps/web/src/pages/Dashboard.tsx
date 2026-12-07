@@ -8,6 +8,7 @@ import {
 import { CalendarDays, Filter, Plus } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
+import { AlertChip } from '../components/Anamnesis';
 import { Avatar } from '../components/Avatar';
 import { Reports } from '../components/Reports';
 import { Ring } from '../components/Ring';
@@ -160,7 +161,8 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
                     <tr key={a.id}>
                       <td className="time">{hm(a.startsAt)}</td>
                       <td>
-                        <strong>{a.patient.name}</strong>
+                        <a className="plain-link" href={`#hastalar/${a.patient.id}`}><strong>{a.patient.name}</strong></a>
+                        <AlertChip alerts={a.patient.alerts} />
                         {a.isEmergency && <span className="badge tiny warn">Acil</span>}
                         {a.patient.noShowCount >= 2 && <span className="badge tiny warn">{a.patient.noShowCount} kez gelmedi</span>}
                       </td>

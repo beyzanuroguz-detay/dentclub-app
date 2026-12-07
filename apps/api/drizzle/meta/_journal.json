@@ -29,6 +29,13 @@
       "when": 1796629107942,
       "tag": "0003_muayene_sema",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796635940496,
+      "tag": "0004_tedavi_plani",
+      "breakpoints": true
     }
   ]
 }

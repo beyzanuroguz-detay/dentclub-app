@@ -291,3 +291,74 @@ export const patientImages = pgTable(
   },
   (t) => [index('patient_images_patient_idx').on(t.patientId, t.takenAt)],
 );
+
+/** Klinik fiyat listesi (DENT-9). Tutarlar kuruş. */
+export const priceItems = pgTable('price_items', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  category: text('category').notNull(),
+  priceKurus: integer('price_kurus').notNull(),
+  perTooth: boolean('per_tooth').notNull().default(true),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const planStatusEnum = pgEnum('plan_status', ['TASLAK', 'TEKLIF', 'ONAYLANDI', 'REDDEDILDI', 'REVIZE']);
+
+/** Tedavi planı. Onaylı plan değişince yeni sürüm açılır (root_id aynı, version +1). */
+export const treatmentPlans = pgTable(
+  'treatment_plans',
+  {
+    id: id(),
+    rootId: uuid('root_id').notNull(),
+    version: integer('version').notNull().default(1),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    title: text('title').notNull(),
+    status: planStatusEnum('status').notNull().default('TASLAK'),
+    discountType: text('discount_type').notNull().default('YOK'),
+    discountValue: integer('discount_value').notNull().default(0),
+    discountNote: text('discount_note'),
+    chosenOptionId: uuid('chosen_option_id'),
+    rejectReason: text('reject_reason'),
+    rejectNote: text('reject_note'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decidedById: uuid('decided_by_id').references(() => users.id),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('treatment_plans_patient_idx').on(t.patientId),
+    uniqueIndex('treatment_plans_root_version_uq').on(t.rootId, t.version),
+  ],
+);
+
+/** Seçenek: A köprü, B implant gibi. */
+export const planOptions = pgTable('plan_options', {
+  id: id(),
+  planId: uuid('plan_id').notNull().references(() => treatmentPlans.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  title: text('title').notNull(),
+  sort: smallint('sort').notNull().default(0),
+});
+
+/** Kalem: fiyat, eklendiği anda listeden kopyalanır (sonraki liste değişikliği planı bozmaz). */
+export const planItems = pgTable(
+  'plan_items',
+  {
+    id: id(),
+    optionId: uuid('option_id').notNull().references(() => planOptions.id, { onDelete: 'cascade' }),
+    tooth: smallint('tooth'),
+    priceItemId: uuid('price_item_id').references(() => priceItems.id),
+    name: text('name').notNull(),
+    unitKurus: integer('unit_kurus').notNull(),
+    qty: smallint('qty').notNull().default(1),
+    stage: smallint('stage').notNull().default(1),
+    sessions: smallint('sessions').notNull().default(1),
+    note: text('note'),
+    sort: smallint('sort').notNull().default(0),
+  },
+  (t) => [index('plan_items_option_idx').on(t.optionId)],
+);

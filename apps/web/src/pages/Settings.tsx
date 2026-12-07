@@ -1,3 +1,4 @@
+import { PriceList } from '../components/PriceList';
 import {
   isDoctorRole,
   STAFF_ROLE_HINTS,
@@ -39,6 +40,7 @@ export function shiftSummary(shifts: ShiftView[]): string {
 
 const TABS = [
   { id: 'kullanicilar', label: 'Kullanıcılar' },
+  { id: 'fiyat', label: 'Fiyat listesi' },
   { id: 'log', label: 'Erişim logu', soon: 'DENT-12' },
   { id: 'mesaj', label: 'Mesaj şablonları', soon: 'DENT-12' },
   { id: 'aktarim', label: 'Veri aktarımı', soon: 'DENT-12' },
@@ -62,6 +64,8 @@ export function Settings({ toneOf, onChanged }: { toneOf(id: string): number | n
       </header>
       {tab === 'kullanicilar' ? (
         <Users toneOf={toneOf} onChanged={onChanged} />
+      ) : tab === 'fiyat' ? (
+        <PriceList />
       ) : (
         <div className="glass card soon-inline">
           <h2>{current.label}</h2>

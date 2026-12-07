@@ -97,3 +97,24 @@ describe('önizleme muayene ve şema (DENT-8)', () => {
     expect((await demoApi.images('h3', 36)).length).toBe(2);
   });
 });
+
+describe('önizleme: tedavi planı (DENT-9)', () => {
+  it('gece hekimi plan yazar ama indirim veremez; onaylı plan revize edilince yeni sürüm', async () => {
+    await demoApi.login('gece@demo.local', 'demo');
+    const prices = await demoApi.priceList();
+    const dolgu = prices.find((p) => p.name === 'Kompozit dolgu')!;
+    const input = { title: '11 dolgu', options: [{ label: 'A', title: 'Dolgu', items: [{ tooth: 11, priceItemId: dolgu.id }] }], discountType: 'YOK' as const, discountValue: 0 };
+    await expect(demoApi.createPlan('h1', { ...input, discountType: 'YUZDE', discountValue: 10 })).rejects.toMatchObject({ status: 403 });
+    await expect(demoApi.createPlan('h1', { ...input, options: [{ label: 'A', title: 'Dolgu', items: [{ priceItemId: dolgu.id }] }] })).rejects.toThrow('diş seçilmeli');
+    const p = await demoApi.createPlan('h1', input);
+    expect(p.options[0].totalKurus).toBe(dolgu.priceKurus);
+    await expect(demoApi.rejectPlan(p.id, '' as never)).rejects.toThrow();
+    const ok = await demoApi.approvePlan(p.id, p.options[0].id);
+    expect(ok.status).toBe('ONAYLANDI');
+    const v2 = await demoApi.updatePlan(p.id, { ...input, title: '11 dolgu (revize)' });
+    expect(v2.version).toBe(2);
+    expect(v2.versions.map((v) => v.status)).toEqual(['TEKLIF', 'REVIZE']);
+    const r = await demoApi.rejectPlan(v2.id, 'FIYAT');
+    expect((await demoApi.campaignPlans()).some((x) => x.id === r.id)).toBe(true);
+  });
+});

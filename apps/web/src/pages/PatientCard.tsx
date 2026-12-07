@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { AlertTag, AnamnesisCard } from '../components/Anamnesis';
 import { DentalTab } from '../components/Dental';
+import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
@@ -24,6 +25,7 @@ const TABS = [
   { id: 'genel', label: 'Genel' },
   { id: 'sema', label: 'Muayene ve şema' },
   { id: 'goruntu', label: 'Görüntüler' },
+  { id: 'plan', label: 'Tedavi planı' },
 ] as const;
 
 interface Props {
@@ -32,9 +34,11 @@ interface Props {
   toneOf(id: string): number | null;
   onAppointment(p: PatientSummary): void;
   onToast(msg: string): void;
+  /** #hastalar/<id>/plan ile doğrudan plan sekmesi açılır. */
+  initialTab?: string;
 }
 
-export function PatientCard({ id, version, onAppointment, onToast }: Props) {
+export function PatientCard({ id, version, onAppointment, onToast, initialTab }: Props) {
   const { can } = useSession();
   const [p, setP] = useState<PatientDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +46,7 @@ export function PatientCard({ id, version, onAppointment, onToast }: Props) {
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
-  const [tab, setTab] = useState<'genel' | 'sema' | 'goruntu'>('genel');
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>(initialTab === 'plan' ? 'plan' : 'genel');
 
   useEffect(() => {
     setP(null);
@@ -109,6 +113,7 @@ export function PatientCard({ id, version, onAppointment, onToast }: Props) {
 
       {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
+      {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
 
       {tab === 'genel' && (
         <div className="pc-cols">

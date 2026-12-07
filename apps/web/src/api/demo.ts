@@ -4,6 +4,14 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  discountOf,
+  type DiscountType,
+  type PlanInput,
+  type PlanStatus,
+  type PlanSummary,
+  type PlanView,
+  type PriceItem,
+  type RejectReason,
   APPOINTMENT_STATUSES,
   APPOINTMENT_TRANSITIONS,
   ROLE_PERMISSIONS,
@@ -422,6 +430,98 @@ function assertUniqueId(v: { nationalId: string | null; passportNo: string | nul
 }
 
 
+// ── Tedavi planı (DENT-9): API kurallarının aynası ─────────────────────
+const priceDb: PriceItem[] = [
+  ['Muayene', 'Genel', 100000, false], ['Panoramik röntgen', 'Genel', 75000, false], ['Diş taşı temizliği', 'Periodontoloji', 200000, false],
+  ['Kompozit dolgu', 'Restoratif', 250000, true], ['Kanal tedavisi', 'Endodonti', 600000, true], ['Çekim', 'Cerrahi', 150000, true],
+  ['Gömülü diş çekimi', 'Cerrahi', 500000, true], ['İmplant', 'İmplant', 2500000, true], ['Zirkonyum kron', 'Protez', 900000, true],
+  ['Metal destekli porselen kron', 'Protez', 550000, true], ['Şeffaf plak ortodonti', 'Ortodonti', 6000000, false], ['Ofis tipi beyazlatma', 'Estetik', 400000, false],
+].map(([name, category, priceKurus, perTooth], i) => ({ id: `f${i}`, name: name as string, category: category as string, priceKurus: priceKurus as number, perTooth: perTooth as boolean, active: true }));
+
+type DemoPlan = Omit<PlanView, 'versions' | 'options' | 'patient' | 'doctor'> & { patientId: string; doctorId: string; options: Omit<PlanView['options'][number], 'subtotalKurus' | 'discountKurus' | 'totalKurus'>[] };
+const planDb: DemoPlan[] = [];
+const can = (perm: Parameters<typeof hasPermission>[1]) => !!session && hasPermission(session.role, perm);
+const needPerm = (perm: Parameters<typeof hasPermission>[1]) => {
+  if (!can(perm)) throw new ApiError(403, 'Bu işlem için yetkiniz yok.');
+};
+function planView(p: DemoPlan): PlanView {
+  const pt = findPatient(p.patientId);
+  const doc = staff.find((u) => u.id === p.doctorId);
+  const { patientId: _p, doctorId: _d, ...rest } = p;
+  return {
+    ...rest,
+    patient: { id: pt.id, name: `${pt.firstName} ${pt.lastName}` },
+    doctor: { id: p.doctorId, name: doc?.fullName ?? '' },
+    options: p.options.map((o) => {
+      const items = [...o.items].sort((a, b) => a.stage - b.stage);
+      const sub = items.reduce((n, i) => n + i.unitKurus * i.qty, 0);
+      const disc = discountOf(sub, p.discountType, p.discountValue);
+      return { ...o, items, subtotalKurus: sub, discountKurus: disc, totalKurus: sub - disc };
+    }),
+    versions: planDb.filter((x) => x.rootId === p.rootId).sort((a, b) => b.version - a.version).map((x) => ({ id: x.id, version: x.version, status: x.status, createdAt: x.createdAt })),
+  };
+}
+function planSummary(p: DemoPlan): PlanSummary {
+  const v = planView(p);
+  const pick = v.options.find((o) => o.id === p.chosenOptionId) ?? [...v.options].sort((a, b) => a.totalKurus - b.totalKurus)[0];
+  return { id: p.id, patient: v.patient, doctor: v.doctor, title: p.title, status: p.status, version: p.version, optionCount: p.options.length, totalKurus: pick?.totalKurus ?? 0, rejectReason: p.rejectReason, updatedAt: p.updatedAt };
+}
+function findPlan(id: string) {
+  const p = planDb.find((x) => x.id === id);
+  if (!p) throw new ApiError(404, 'Plan bulunamadı.');
+  return p;
+}
+function buildOptions(input: PlanInput, old: Map<string, number>) {
+  const f: { field: string; message: string }[] = [];
+  if (input.title.trim().length < 2) f.push({ field: 'title', message: 'Plan başlığı gerekli' });
+  if (!input.options.length) f.push({ field: 'options', message: 'En az bir seçenek olmalı' });
+  if (input.discountType === 'YUZDE' && input.discountValue > 100) f.push({ field: 'discountValue', message: 'Yüzde 100’ü geçemez' });
+  const opts = input.options.map((o, oi) => {
+    if (o.title.trim().length < 2) f.push({ field: `options.${oi}.title`, message: 'Seçenek adı gerekli' });
+    if (!o.items.length) f.push({ field: `options.${oi}.items`, message: 'Seçenekte en az bir kalem olmalı' });
+    return {
+      id: uid(), label: o.label, title: o.title.trim(),
+      items: o.items.map((it, ii) => {
+        const pi = priceDb.find((x) => x.id === it.priceItemId);
+        if (!pi) throw new ApiError(400, 'Fiyat listesinde olmayan bir işlem seçildi.');
+        if (!pi.active && !old.has(pi.id)) throw new ApiError(400, `"${pi.name}" artık listede aktif değil.`);
+        if (it.tooth != null && !isValidTooth(it.tooth)) f.push({ field: `options.${oi}.items.${ii}.tooth`, message: 'Geçersiz FDI diş numarası' });
+        if (pi.perTooth && it.tooth == null) throw new ApiError(400, `"${pi.name}" için diş seçilmeli.`);
+        const list = old.get(pi.id) ?? pi.priceKurus;
+        if (it.unitKurus !== undefined && it.unitKurus !== list && !can('plan:indirim')) throw new ApiError(403, 'Kalem fiyatını yalnız yönetici hekim değiştirebilir.');
+        return { id: uid(), tooth: it.tooth ?? null, priceItemId: pi.id, name: pi.name, unitKurus: it.unitKurus ?? list, qty: pi.perTooth ? 1 : it.qty ?? 1, stage: it.stage ?? 1, sessions: it.sessions ?? 1, note: it.note?.trim() || null };
+      }),
+    };
+  });
+  if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+  return opts;
+}
+function assertDiscount(input: PlanInput, cur: { discountType: DiscountType; discountValue: number } | null) {
+  const changed = cur ? cur.discountType !== input.discountType || cur.discountValue !== input.discountValue : input.discountType !== 'YOK' && input.discountValue > 0;
+  if (changed && !can('plan:indirim')) throw new ApiError(403, 'İndirimi yalnız yönetici hekim belirleyebilir.');
+}
+function seedPlans() {
+  const mk = (patientId: string, title: string, status: PlanStatus, ago: number, options: PlanInput['options'], extra: Partial<DemoPlan> = {}) => {
+    const id = uid();
+    const prev = session;
+    session = { id: 'd1', fullName: 'Dt. Bersu Leylek', role: 'YONETICI', permissions: ROLE_PERMISSIONS.YONETICI };
+    const opts = buildOptions({ title, options, discountType: 'YOK', discountValue: 0 }, new Map());
+    session = prev;
+    const p: DemoPlan = { id, rootId: id, version: 1, patientId, doctorId: 'd1', title, status, discountType: 'YOK', discountValue: 0, discountNote: null, options: opts, chosenOptionId: null, rejectReason: null, rejectNote: null, decidedAt: null, decidedBy: null, createdAt: daysAgo(ago), updatedAt: daysAgo(ago), ...extra };
+    planDb.push(p);
+    return p;
+  };
+  const F = (n: string) => priceDb.find((x) => x.name === n)!.id;
+  mk('h3', '36 kanal + kron, 46 dolgu yenileme', 'TEKLIF', 11, [
+    { label: 'A', title: 'Zirkonyum kron', items: [{ tooth: 36, priceItemId: F('Kanal tedavisi'), stage: 1, sessions: 2 }, { tooth: 36, priceItemId: F('Zirkonyum kron'), stage: 2, sessions: 2 }, { tooth: 46, priceItemId: F('Kompozit dolgu'), stage: 1 }] },
+    { label: 'B', title: 'Metal destekli kron', items: [{ tooth: 36, priceItemId: F('Kanal tedavisi'), stage: 1, sessions: 2 }, { tooth: 36, priceItemId: F('Metal destekli porselen kron'), stage: 2, sessions: 2 }, { tooth: 46, priceItemId: F('Kompozit dolgu'), stage: 1 }] },
+  ]);
+  const ok = mk('h0', '47 implant', 'ONAYLANDI', 18, [{ label: 'A', title: 'İmplant', items: [{ tooth: 47, priceItemId: F('İmplant'), stage: 1, sessions: 3 }, { tooth: 47, priceItemId: F('Zirkonyum kron'), stage: 2, sessions: 2 }] }]);
+  Object.assign(ok, { chosenOptionId: ok.options[0].id, decidedAt: daysAgo(16), decidedBy: 'Dt. Nazlı Alpdoğan', discountType: 'YUZDE', discountValue: 5, discountNote: 'Peşin ödeme' });
+  mk('h5', 'Şeffaf plak tedavisi', 'REDDEDILDI', 25, [{ label: 'A', title: 'Şeffaf plak', items: [{ priceItemId: F('Şeffaf plak ortodonti') }] }], { rejectReason: 'FIYAT', rejectNote: 'Kampanya olursa dönecek', decidedAt: daysAgo(24), decidedBy: 'Dt. Bersu Leylek' });
+  mk('h9', 'Diş taşı + beyazlatma', 'REDDEDILDI', 40, [{ label: 'A', title: 'Temizlik ve beyazlatma', items: [{ priceItemId: F('Diş taşı temizliği') }, { priceItemId: F('Ofis tipi beyazlatma'), stage: 2 }] }], { rejectReason: 'FIYAT', rejectNote: null, decidedAt: daysAgo(39), decidedBy: 'Dt. Nazlı Alpdoğan' });
+}
+
 export const demoApi: Api = {
   async login(email) {
     await sleep();
@@ -809,4 +909,111 @@ async chart(pid) {
     if (!i) throw new ApiError(404, 'Görüntü bulunamadı.');
     return (await fetch(i.url)).blob();
   },
+  async priceList(all) {
+    await sleep(60);
+    needPerm('fiyat:oku');
+    return priceDb.filter((p) => p.active || (all && can('ayar:yonet'))).sort((a, b) => a.category.localeCompare(b.category, 'tr') || a.name.localeCompare(b.name, 'tr')).map((p) => ({ ...p }));
+  },
+  async savePriceItem(input, id) {
+    await sleep();
+    assertAdmin();
+    const name = input.name.trim();
+    const f: { field: string; message: string }[] = [];
+    if (name.length < 2) f.push({ field: 'name', message: 'İşlem adı gerekli' });
+    if (input.category.trim().length < 2) f.push({ field: 'category', message: 'Kategori gerekli' });
+    if (!Number.isInteger(input.priceKurus) || input.priceKurus < 0) f.push({ field: 'priceKurus', message: 'Fiyat negatif olamaz' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    if (priceDb.some((p) => p.id !== id && p.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'))) throw new ApiError(409, 'Bu adla bir işlem zaten var.');
+    const v = { ...input, name, category: input.category.trim() };
+    if (id) {
+      const p = priceDb.find((x) => x.id === id);
+      if (!p) throw new ApiError(404, 'İşlem bulunamadı.');
+      Object.assign(p, v);
+      return { ...p };
+    }
+    const p = { id: uid(), ...v };
+    priceDb.push(p);
+    return { ...p };
+  },
+  async patientPlans(pid) {
+    await sleep(80);
+    needPerm('plan:oku');
+    findPatient(pid);
+    return planDb.filter((p) => p.patientId === pid).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(planSummary);
+  },
+  async plans(status) {
+    await sleep(80);
+    needPerm('plan:oku');
+    return planDb.filter((p) => p.status !== 'REVIZE' && (!status || p.status === status)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(planSummary);
+  },
+  async campaignPlans() {
+    await sleep(80);
+    needPerm('fiyat:oku');
+    return planDb.filter((p) => p.status === 'REDDEDILDI' && p.rejectReason === 'FIYAT').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(planSummary);
+  },
+  async plan(id) {
+    await sleep(60);
+    needPerm('plan:oku');
+    return planView(findPlan(id));
+  },
+  async createPlan(pid, input) {
+    await sleep();
+    needPerm('plan:yaz');
+    findPatient(pid);
+    assertDiscount(input, null);
+    const options = buildOptions(input, new Map());
+    const id = uid();
+    const now = new Date().toISOString();
+    const p: DemoPlan = { id, rootId: id, version: 1, patientId: pid, doctorId: input.doctorId ?? session!.id, title: input.title.trim(), status: 'TASLAK', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote?.trim() || null, options, chosenOptionId: null, rejectReason: null, rejectNote: null, decidedAt: null, decidedBy: null, createdAt: now, updatedAt: now };
+    planDb.push(p);
+    return planView(p);
+  },
+  async updatePlan(id, input) {
+    await sleep();
+    needPerm('plan:yaz');
+    const cur = findPlan(id);
+    if (cur.status === 'REVIZE') throw new ApiError(409, 'Bu plan eski bir sürüm; son sürümü düzenleyin.');
+    assertDiscount(input, cur);
+    const old = new Map(cur.options.flatMap((o) => o.items.map((i) => [i.priceItemId!, i.unitKurus] as const)));
+    const options = buildOptions(input, old);
+    const now = new Date().toISOString();
+    const fields = { title: input.title.trim(), doctorId: input.doctorId ?? cur.doctorId, discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote?.trim() || null, options, updatedAt: now };
+    if (cur.status === 'TASLAK' || cur.status === 'TEKLIF') {
+      Object.assign(cur, fields);
+      return planView(cur);
+    }
+    cur.status = 'REVIZE';
+    const n: DemoPlan = { ...cur, ...fields, id: uid(), version: cur.version + 1, status: 'TEKLIF', chosenOptionId: null, rejectReason: null, rejectNote: null, decidedAt: null, decidedBy: null, createdAt: now };
+    planDb.push(n);
+    return planView(n);
+  },
+  async offerPlan(id) {
+    await sleep();
+    needPerm('plan:yaz');
+    const p = findPlan(id);
+    if (p.status !== 'TASLAK') throw new ApiError(409, 'Plan bu durumda değiştirilemez.');
+    Object.assign(p, { status: 'TEKLIF', updatedAt: new Date().toISOString() });
+    return planView(p);
+  },
+  async approvePlan(id, optionId) {
+    await sleep();
+    needPerm('plan:yaz');
+    const p = findPlan(id);
+    if (!p.options.some((o) => o.id === optionId)) throw new ApiError(400, 'Seçilen seçenek bu plana ait değil.');
+    if (p.status !== 'TASLAK' && p.status !== 'TEKLIF') throw new ApiError(409, 'Plan bu durumda değiştirilemez. Değişiklik için planı düzenleyin; yeni sürüm açılır.');
+    const now = new Date().toISOString();
+    Object.assign(p, { status: 'ONAYLANDI', chosenOptionId: optionId, rejectReason: null, rejectNote: null, decidedAt: now, decidedBy: session!.fullName, updatedAt: now });
+    return planView(p);
+  },
+  async rejectPlan(id, reason, note) {
+    await sleep();
+    needPerm('plan:yaz');
+    const p = findPlan(id);
+    if (!reason) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'reason', message: 'Ret nedeni seçilmeli' }]);
+    if (p.status !== 'TASLAK' && p.status !== 'TEKLIF') throw new ApiError(409, 'Plan bu durumda değiştirilemez. Değişiklik için planı düzenleyin; yeni sürüm açılır.');
+    const now = new Date().toISOString();
+    Object.assign(p, { status: 'REDDEDILDI', rejectReason: reason as RejectReason, rejectNote: note?.trim() || null, chosenOptionId: null, decidedAt: now, decidedBy: session!.fullName, updatedAt: now });
+    return planView(p);
+  },
 };
+seedPlans();

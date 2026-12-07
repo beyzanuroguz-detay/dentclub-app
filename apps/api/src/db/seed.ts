@@ -25,6 +25,22 @@ export const SEED_PROCEDURES: { name: string; defaultDurationMin: number }[] = [
   { name: 'Acil', defaultDurationMin: 30 },
 ];
 
+// ÖRNEK fiyat listesi (kuruş). Gerçek fiyatlar yönetici hekim tarafından Ayarlar > Fiyat listesi'nden girilir.
+export const SEED_PRICES: { name: string; category: string; priceKurus: number; perTooth: boolean }[] = [
+  { name: 'Muayene', category: 'Genel', priceKurus: 100000, perTooth: false },
+  { name: 'Panoramik röntgen', category: 'Genel', priceKurus: 75000, perTooth: false },
+  { name: 'Diş taşı temizliği', category: 'Periodontoloji', priceKurus: 200000, perTooth: false },
+  { name: 'Kompozit dolgu', category: 'Restoratif', priceKurus: 250000, perTooth: true },
+  { name: 'Kanal tedavisi', category: 'Endodonti', priceKurus: 600000, perTooth: true },
+  { name: 'Çekim', category: 'Cerrahi', priceKurus: 150000, perTooth: true },
+  { name: 'Gömülü diş çekimi', category: 'Cerrahi', priceKurus: 500000, perTooth: true },
+  { name: 'İmplant', category: 'İmplant', priceKurus: 2500000, perTooth: true },
+  { name: 'Zirkonyum kron', category: 'Protez', priceKurus: 900000, perTooth: true },
+  { name: 'Metal destekli porselen kron', category: 'Protez', priceKurus: 550000, perTooth: true },
+  { name: 'Şeffaf plak ortodonti', category: 'Ortodonti', priceKurus: 6000000, perTooth: false },
+  { name: 'Ofis tipi beyazlatma', category: 'Estetik', priceKurus: 400000, perTooth: false },
+];
+
 export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
   await db
     .insert(schema.units)
@@ -32,8 +48,9 @@ export async function seed(db: NodePgDatabase<typeof schema>): Promise<void> {
     .onConflictDoNothing();
   await db.insert(schema.procedureTypes).values(SEED_PROCEDURES).onConflictDoNothing();
 
-  // Örnek hekimler ve vardiyaları (SEED_DOCTORS=1 ile)
+  // Örnek hekimler, vardiyaları ve örnek fiyat listesi (SEED_DOCTORS=1 ile)
   if (process.env.SEED_DOCTORS === '1') {
+    await db.insert(schema.priceItems).values(SEED_PRICES).onConflictDoNothing();
     const pw = await hashPassword(process.env.SEED_DOCTOR_PASSWORD ?? 'degistirin-1234');
     const docs = [
       { fullName: 'Dt. Bersu Leylek', email: 'bersu@dentclub.local', role: 'YONETICI' as const, days: [1, 2, 3, 4, 5, 6], from: '09:00', to: '18:00' },

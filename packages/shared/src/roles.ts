@@ -33,9 +33,10 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
+// İndirim ve kalem fiyatı (plan:indirim) yalnız yönetici hekimde (klinik kararı, DENT-9)
 const HEKIM_YETKILERI: Permission[] = [
   'randevu:oku', 'randevu:yaz', 'hasta:oku', 'hasta:yaz', 'anamnez:yaz',
-  'plan:oku', 'plan:yaz', 'plan:indirim', 'fiyat:oku', 'onam:yaz',
+  'plan:oku', 'plan:yaz', 'fiyat:oku', 'onam:yaz',
   'seans:yaz', 'seans:onayla', 'memnuniyet:oku', 'recete:yaz', 'lab:yaz',
   'odeme:oku', 'hakedis:oku', 'stok:yaz', 'rapor:oku',
 ];
@@ -45,7 +46,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // 14.3: hekimler diğer hekimlerin rakamlarını görebilir
   HEKIM: [...HEKIM_YETKILERI, 'rapor:tum-hekimler'],
   // Gece hekimi yalnız kendi vardiyası ve rakamları
-  GECE_HEKIMI: HEKIM_YETKILERI.filter((p) => p !== 'plan:indirim'),
+  GECE_HEKIMI: HEKIM_YETKILERI,
   // Asistan: hakediş, memnuniyet notu ve kurum anlaşmaları hariç
   ASISTAN: [
     'randevu:oku', 'randevu:yaz', 'hasta:oku', 'hasta:yaz', 'anamnez:yaz',

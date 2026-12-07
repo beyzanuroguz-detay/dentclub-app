@@ -1,3 +1,4 @@
+import { PlansPage } from './pages/PlansPage';
 import type { MetaView, PatientSummary } from '@dentclub/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
@@ -28,7 +29,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [newPatient, setNewPatient] = useState(false);
   const [askConsent, setAskConsent] = useState<import('@dentclub/shared').PatientDetail | null>(null);
-  const [section, sub] = route.split('/');
+  const [section, sub, part] = route.split('/');
 
   const loadMeta = useCallback(() => api.meta().then(setMeta, () => setMeta(null)), []);
   useEffect(() => {
@@ -73,14 +74,16 @@ export function App() {
         {section === 'hastalar' && sub && (
           <PatientCard
             id={sub}
+            initialTab={part}
             version={version}
             toneOf={toneOf}
             onToast={setToast}
             onAppointment={(patient) => setDraft({ date: clinicDate(), patient })}
           />
         )}
+        {section === 'planlar' && can('plan:oku') && <PlansPage />}
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
-        {!['pano', 'takvim', 'hastalar', 'ayarlar'].includes(section) && <Soon item={section} />}
+        {!['pano', 'takvim', 'hastalar', 'planlar', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {newPatient && (
           <PatientForm

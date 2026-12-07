@@ -8,6 +8,8 @@ import { AppointmentsController } from './appointments/appointments.controller';
 import { AppointmentsService } from './appointments/appointments.service';
 import { AccessLogService } from './common/access-log.service';
 import { MetaController } from './meta/meta.controller';
+import { PlansController } from './plans/plans.controller';
+import { PlansService } from './plans/plans.service';
 import { PatientsController } from './patients/patients.controller';
 import { PatientsService } from './patients/patients.service';
 import { ReportsController } from './reports/reports.controller';
@@ -15,9 +17,9 @@ import { ReportsService } from './reports/reports.service';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 
-/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar. */
+/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService],
 })
 export class ClinicModule {}

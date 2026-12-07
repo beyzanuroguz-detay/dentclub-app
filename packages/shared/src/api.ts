@@ -269,9 +269,9 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   ASISTAN: 'Asistan',
 };
 export const STAFF_ROLE_HINTS: Record<StaffRole, string> = {
-  YONETICI: 'Her şeyi görür: kurumlar, hakediş, ayarlar, kullanıcılar.',
-  HEKIM: 'Hasta, plan, seans; diğer hekimlerin rakamlarını görür. Ayarlara giremez.',
-  GECE_HEKIMI: 'Yalnız kendi vardiyası ve rakamları; indirim yapamaz.',
+  YONETICI: 'Her şeyi görür: kurumlar, hakediş, ayarlar, kullanıcılar. Fiyat listesi ve indirim yalnız bu rolde.',
+  HEKIM: 'Hasta, plan, seans; diğer hekimlerin rakamlarını görür. Fiyat ve indirim değiştiremez.',
+  GECE_HEKIMI: 'Yalnız kendi vardiyası ve rakamları; fiyat ve indirim değiştiremez.',
   ASISTAN: 'Randevu, hasta kaydı, ödeme alma. Hakediş ve kurumları görmez.',
 };
 export const isDoctorRole = (r: string) => r === 'YONETICI' || r === 'HEKIM' || r === 'GECE_HEKIMI';
@@ -515,4 +515,125 @@ export interface ImageUploadMeta {
 export interface DentalChartView {
   records: ToothRecordView[];
   examinations: Omit<ExaminationView, 'records'>[];
+}
+
+// ── Tedavi planı ve teklif (DENT-9) ────────────────────────────────────────
+
+/** Para tutarları kuruş olarak tamsayı tutulur (kayan nokta hatası olmasın). */
+export const formatTRY = (kurus: number) =>
+  new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: kurus % 100 ? 2 : 0 }).format(kurus / 100);
+
+export interface PriceItem {
+  id: string;
+  name: string;
+  category: string;
+  priceKurus: number;
+  /** Diş başına mı (dolgu, kanal), tek kalem mi (diş taşı temizliği)? */
+  perTooth: boolean;
+  active: boolean;
+}
+export interface PriceItemInput {
+  name: string;
+  category: string;
+  priceKurus: number;
+  perTooth: boolean;
+  active: boolean;
+}
+
+export const PLAN_STATUSES = ['TASLAK', 'TEKLIF', 'ONAYLANDI', 'REDDEDILDI', 'REVIZE'] as const;
+export type PlanStatus = (typeof PLAN_STATUSES)[number];
+export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
+  TASLAK: 'Taslak',
+  TEKLIF: 'Teklif verildi',
+  ONAYLANDI: 'Onaylandı',
+  REDDEDILDI: 'Reddedildi',
+  REVIZE: 'Yeni sürüm yapıldı',
+};
+
+export const REJECT_REASONS = { FIYAT: 'Fiyat', ZAMAN: 'Zaman / takvim', BASKA_KLINIK: 'Başka klinik', KORKU: 'Tedavi korkusu', DIGER: 'Diğer' } as const;
+export type RejectReason = keyof typeof REJECT_REASONS;
+
+export type DiscountType = 'YOK' | 'TUTAR' | 'YUZDE';
+
+export interface PlanItemView {
+  id: string;
+  tooth: number | null;
+  priceItemId: string | null;
+  name: string;
+  unitKurus: number;
+  qty: number;
+  /** Aşama (1 = ilk yapılacaklar). */
+  stage: number;
+  sessions: number;
+  note: string | null;
+}
+export interface PlanOptionView {
+  id: string;
+  label: string;
+  title: string;
+  items: PlanItemView[];
+  subtotalKurus: number;
+  discountKurus: number;
+  totalKurus: number;
+}
+export interface PlanView {
+  id: string;
+  patient: { id: string; name: string };
+  doctor: Named;
+  title: string;
+  status: PlanStatus;
+  version: number;
+  rootId: string;
+  discountType: DiscountType;
+  discountValue: number;
+  discountNote: string | null;
+  options: PlanOptionView[];
+  chosenOptionId: string | null;
+  rejectReason: RejectReason | null;
+  rejectNote: string | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Sürüm zinciri, yeniden eskiye. */
+  versions: { id: string; version: number; status: PlanStatus; createdAt: string }[];
+}
+export interface PlanSummary {
+  id: string;
+  patient: { id: string; name: string };
+  doctor: Named;
+  title: string;
+  status: PlanStatus;
+  version: number;
+  optionCount: number;
+  /** Onaylıysa seçilen seçeneğin, değilse en düşük seçeneğin toplamı. */
+  totalKurus: number;
+  rejectReason: RejectReason | null;
+  updatedAt: string;
+}
+
+export interface PlanItemInput {
+  tooth?: number | null;
+  priceItemId: string;
+  qty?: number;
+  stage?: number;
+  sessions?: number;
+  note?: string | null;
+  /** Yalnız yönetici hekim kalem fiyatını değiştirebilir (plan:indirim); verilmezse listeden alınır. */
+  unitKurus?: number;
+}
+export interface PlanInput {
+  title: string;
+  doctorId?: string;
+  options: { label: string; title: string; items: PlanItemInput[] }[];
+  discountType: DiscountType;
+  discountValue: number;
+  discountNote?: string | null;
+}
+
+/** İndirim, seçeneğin ara toplamına uygulanır; toplam sıfırın altına inmez. */
+export function discountOf(subtotal: number, type: DiscountType, value: number): number {
+  if (type === 'TUTAR') return Math.min(subtotal, Math.max(0, Math.round(value)));
+  if (type === 'YUZDE') return Math.round((subtotal * Math.min(100, Math.max(0, value))) / 100);
+  return 0;
 }

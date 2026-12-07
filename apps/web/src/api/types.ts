@@ -1,4 +1,11 @@
 import type {
+  PlanInput,
+  PlanStatus,
+  PlanSummary,
+  PlanView,
+  PriceItem,
+  PriceItemInput,
+  RejectReason,
   DentalChartView,
   ExaminationInput,
   ExaminationView,
@@ -106,6 +113,17 @@ export interface Api {
   uploadImage(patientId: string, file: File, meta: ImageUploadMeta): Promise<PatientImageView>;
   /** Görüntü dosyası (yetkili istekle alınır; <img> için object URL'e çevrilir). */
   imageBlob(id: string): Promise<Blob>;
+  priceList(all?: boolean): Promise<PriceItem[]>;
+  savePriceItem(input: PriceItemInput, id?: string): Promise<PriceItem>;
+  patientPlans(patientId: string): Promise<PlanSummary[]>;
+  plans(status?: PlanStatus): Promise<PlanSummary[]>;
+  campaignPlans(): Promise<PlanSummary[]>;
+  plan(id: string): Promise<PlanView>;
+  createPlan(patientId: string, input: PlanInput): Promise<PlanView>;
+  updatePlan(id: string, input: PlanInput): Promise<PlanView>;
+  offerPlan(id: string): Promise<PlanView>;
+  approvePlan(id: string, optionId: string): Promise<PlanView>;
+  rejectPlan(id: string, reason: RejectReason, note?: string): Promise<PlanView>;
 }
 
 export interface PatientListQuery {

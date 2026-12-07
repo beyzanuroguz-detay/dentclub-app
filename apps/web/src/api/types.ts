@@ -50,6 +50,13 @@ import type {
   Role,
   StaffUser,
   StaffUserInput,
+  LabInput,
+  LabOrderInput,
+  LabOrderQuery,
+  LabOrderUpdate,
+  LabOrderView,
+  LabStatusInput,
+  LabView,
 } from '@dentclub/shared';
 
 export interface SessionUser {
@@ -164,6 +171,14 @@ export interface Api {
   importRows(kind: ImportKind, rows: { row: number; values: Record<string, string> }[], dryRun: boolean): Promise<ImportResult>;
   backupStatus(): Promise<BackupStatus>;
   backupNow(): Promise<BackupStatus>;
+  labs(all?: boolean): Promise<LabView[]>;
+  saveLab(input: LabInput, id?: string): Promise<LabView>;
+  labOrders(q: LabOrderQuery): Promise<LabOrderView[]>;
+  labOrder(id: string): Promise<LabOrderView>;
+  labAlerts(): Promise<LabOrderView[]>;
+  createLabOrder(input: LabOrderInput): Promise<LabOrderView>;
+  updateLabOrder(id: string, input: LabOrderUpdate): Promise<LabOrderView>;
+  setLabStatus(id: string, input: LabStatusInput): Promise<LabOrderView>;
 }
 
 export interface PatientListQuery {

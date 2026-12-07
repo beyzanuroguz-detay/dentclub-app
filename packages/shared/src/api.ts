@@ -812,18 +812,18 @@ export function accessActionLabel(action: string): string {
   const AREA: Record<string, string> = {
     hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
     anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
-    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar',
   };
   const VERB: Record<string, string> = {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
     'kayit-ekle': 'kayıt ekle', 'kayit-kapat': 'kayıt kapat', 'uyari-gecildi': 'uyarı geçildi', 'surum-goruntule': 'sürüm görüntüle',
     'imza-goruntule': 'imza görüntüle', 'kvkk-imza-goruntule': 'KVKK imzası görüntüle', 'yeni-surum': 'yeni sürüm', ac: 'aç',
-    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste',
+    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti',
   };
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
 
-export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek'] as const;
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab'] as const;
 
 export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
 export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
@@ -1025,4 +1025,119 @@ export interface NotificationView {
 export interface NotificationPage {
   items: NotificationView[];
   unread: number;
+}
+
+// ── Laboratuvar iş emri ve teslim takibi (DENT-15) ─────────────────────────
+
+/** Ölçü alındı → laba gitti → geldi → (prova ↔ lab) → takıldı. Lab portalı yok; durumu asistan günceller. */
+export const LAB_STATUSES = ['HAZIRLANIYOR', 'LABDA', 'GELDI', 'PROVA', 'TAKILDI', 'IPTAL'] as const;
+export type LabStatus = (typeof LAB_STATUSES)[number];
+export const LAB_STATUS_LABELS: Record<LabStatus, string> = {
+  HAZIRLANIYOR: 'Gönderilecek', LABDA: 'Laboratuvarda', GELDI: 'Teslim alındı', PROVA: 'Provada', TAKILDI: 'Takıldı', IPTAL: 'İptal',
+};
+export const LAB_TRANSITIONS: Record<LabStatus, readonly LabStatus[]> = {
+  HAZIRLANIYOR: ['LABDA', 'IPTAL'],
+  LABDA: ['GELDI', 'IPTAL'],
+  GELDI: ['PROVA', 'TAKILDI', 'LABDA', 'IPTAL'],
+  PROVA: ['LABDA', 'TAKILDI', 'IPTAL'],
+  TAKILDI: [],
+  IPTAL: [],
+};
+/** Prova randevusu teslim tarihinden bu kadar gün sonra önerilir (klinik: 4–5 gün tampon). */
+export const LAB_FITTING_BUFFER_DAYS = { min: 4, max: 5 } as const;
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/** Teslim tarihine göre önerilen prova aralığı. */
+export function labFittingWindow(dueDate: string): { from: string; to: string } {
+  return { from: addDays(dueDate, LAB_FITTING_BUFFER_DAYS.min), to: addDays(dueDate, LAB_FITTING_BUFFER_DAYS.max) };
+}
+/** Laboratuvardaki iş teslim tarihini geçtiyse gecikme günü, yoksa 0. today: YYYY-MM-DD (klinik günü). */
+export function labLateDays(o: { status: LabStatus; dueDate: string }, today: string): number {
+  if (o.status !== 'LABDA' || o.dueDate >= today) return 0;
+  return Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${o.dueDate}T12:00:00Z`)) / 86_400_000);
+}
+
+export interface LabView {
+  id: string;
+  name: string;
+  phone: string | null;
+  contact: string | null;
+  note: string | null;
+  active: boolean;
+}
+export interface LabInput {
+  name: string;
+  phone?: string | null;
+  contact?: string | null;
+  note?: string | null;
+  active?: boolean;
+}
+
+export interface LabEventView {
+  at: string;
+  status: LabStatus;
+  note: string | null;
+  by: string;
+}
+export interface LabOrderView {
+  id: string;
+  /** Kurye fişindeki iş no. */
+  no: number;
+  patient: Named;
+  doctor: Named;
+  lab: Named;
+  planItemId: string | null;
+  workType: string;
+  teeth: string | null;
+  shade: string | null;
+  note: string | null;
+  status: LabStatus;
+  sentAt: string | null;
+  dueDate: string;
+  deliveredAt: string | null;
+  /** İşe bağlı lab maliyeti. */
+  costKurus: number | null;
+  /** Teslim + tampon ile önerilen prova aralığı (bitmiş/iptal işte null). */
+  fitting: { from: string; to: string } | null;
+  lateDays: number;
+  createdBy: string;
+  createdAt: string;
+  events: LabEventView[];
+}
+export interface LabOrderInput {
+  patientId: string;
+  doctorId: string;
+  labId: string;
+  planItemId?: string | null;
+  workType: string;
+  teeth?: string | null;
+  shade?: string | null;
+  note?: string | null;
+  dueDate: string;
+  costKurus?: number | null;
+  /** Ölçü hemen kuryeyle gidiyorsa doğrudan LABDA. */
+  sendNow?: boolean;
+}
+export interface LabOrderUpdate {
+  labId?: string;
+  dueDate?: string;
+  costKurus?: number | null;
+  shade?: string | null;
+  note?: string | null;
+}
+export interface LabStatusInput {
+  status: LabStatus;
+  note?: string | null;
+  /** Laba (yeniden) gönderirken yeni teslim tarihi. */
+  dueDate?: string | null;
+}
+export interface LabOrderQuery {
+  /** acik: bitmemiş işler; geciken: teslimi geçmiş; hepsi. */
+  view?: 'acik' | 'geciken' | 'hepsi';
+  labId?: string;
+  patientId?: string;
 }

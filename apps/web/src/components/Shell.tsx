@@ -44,7 +44,7 @@ const NAV: NavItem[] = [
   { route: 'takvim', label: 'Takvim', short: 'Randevu', icon: CalendarDays, perm: 'randevu:oku' },
   { route: 'hastalar', label: 'Hastalar', short: 'Hastalar', icon: Users, perm: 'hasta:oku' },
   { route: 'planlar', label: 'Tedavi Planları', short: 'Planlar', icon: ClipboardList, perm: 'plan:oku' },
-  { route: 'lab', label: 'Laboratuvar', short: 'Lab', icon: FlaskConical, perm: 'lab:yaz', soon: 'DENT-15' },
+  { route: 'lab', label: 'Laboratuvar', short: 'Lab', icon: FlaskConical, perm: 'lab:yaz' },
   { route: 'odemeler', label: 'Ödemeler', short: 'Ödemeler', icon: Wallet, perm: 'odeme:oku', soon: 'DENT-16' },
   { route: 'stok', label: 'Stok', short: 'Stok', icon: Package, perm: 'stok:yaz', soon: 'DENT-18' },
   { route: 'raporlar', label: 'Raporlar', short: 'Raporlar', icon: ChartColumn, perm: 'rapor:oku', soon: 'DENT-19' },

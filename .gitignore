@@ -9,3 +9,7 @@ coverage/
 !.env.example
 .DS_Store
 dist-demo/
+
+# Hasta görüntüleri (DENT-8)
+apps/api/uploads/
+uploads/

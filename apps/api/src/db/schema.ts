@@ -229,3 +229,65 @@ export const alertOverrides = pgTable(
   },
   (t) => [index('alert_overrides_patient_idx').on(t.patientId, t.at)],
 );
+
+/** Muayene (DENT-8): şikayet, bulgular; diş kayıtları muayeneye bağlanabilir. */
+export const examinations = pgTable(
+  'examinations',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    complaint: text('complaint').notNull(),
+    findings: text('findings').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('examinations_patient_idx').on(t.patientId, t.createdAt)],
+);
+
+export const toothRecordKindEnum = pgEnum('tooth_record_kind', ['MEVCUT', 'PLAN']);
+
+/** FDI diş kayıtları: mevcut durum ya da plan. Kapatılan kayıt silinmez, geçmişte kalır. */
+export const toothRecords = pgTable(
+  'tooth_records',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    examinationId: uuid('examination_id').references(() => examinations.id),
+    tooth: smallint('tooth').notNull(),
+    kind: toothRecordKindEnum('kind').notNull(),
+    status: text('status').notNull(),
+    surfaces: text('surfaces').array().notNull().default(sql`'{}'::text[]`),
+    /** Kullanılan malzeme / dolgu markası. */
+    material: text('material'),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedById: uuid('closed_by_id').references(() => users.id),
+  },
+  (t) => [
+    index('tooth_records_patient_idx').on(t.patientId, t.tooth),
+    check('tooth_records_fdi_chk', sql`(${t.tooth} between 11 and 48 and ${t.tooth} % 10 between 1 and 8) or (${t.tooth} between 51 and 85 and ${t.tooth} % 10 between 1 and 5)`),
+  ],
+);
+
+/** Röntgen ve fotoğraflar. Dosya diskte (UPLOAD_DIR), burada yalnız kayıt. */
+export const patientImages = pgTable(
+  'patient_images',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    source: text('source').notNull(),
+    teeth: smallint('teeth').array().notNull().default(sql`'{}'::smallint[]`),
+    takenAt: date('taken_at').notNull(),
+    note: text('note'),
+    storageKey: text('storage_key').notNull().unique(),
+    mime: text('mime').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('patient_images_patient_idx').on(t.patientId, t.takenAt)],
+);

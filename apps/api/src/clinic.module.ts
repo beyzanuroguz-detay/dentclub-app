@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { DentalController } from './dental/dental.controller';
+import { DentalService } from './dental/dental.service';
+import { ImagesService } from './dental/images.service';
 import { AnamnesisController } from './anamnesis/anamnesis.controller';
 import { AnamnesisService } from './anamnesis/anamnesis.service';
 import { AppointmentsController } from './appointments/appointments.controller';
@@ -14,7 +17,7 @@ import { UsersService } from './users/users.service';
 
 /** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService],
 })
 export class ClinicModule {}

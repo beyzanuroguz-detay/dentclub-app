@@ -397,3 +397,122 @@ export interface AnamnesisView {
   /** Bu kullanıcının bugün gerekçe yazarak geçtiği uyarılar. */
   overriddenToday: { by: string; reason: string; at: string } | null;
 }
+
+// ── Muayene, FDI diş şeması, görüntüler (DENT-8) ────────────────────────────
+
+/** FDI: kalıcı 11–18, 21–28, 31–38, 41–48; süt 51–55, 61–65, 71–75, 81–85. Hasta karşıdan bakılır gibi dizilir. */
+export const FDI_PERMANENT = {
+  upper: [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28],
+  lower: [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38],
+} as const;
+export const FDI_PRIMARY = {
+  upper: [55, 54, 53, 52, 51, 61, 62, 63, 64, 65],
+  lower: [85, 84, 83, 82, 81, 71, 72, 73, 74, 75],
+} as const;
+export function isValidTooth(n: number): boolean {
+  const q = Math.floor(n / 10);
+  const t = n % 10;
+  return (q >= 1 && q <= 4 && t >= 1 && t <= 8) || (q >= 5 && q <= 8 && t >= 1 && t <= 5);
+}
+export const isPrimaryTooth = (n: number) => n >= 51;
+
+/** Diş durumları. Aynı kod hem mevcut durum hem plan için kullanılır; renk türe göre ayrılır. */
+export const TOOTH_STATUSES = {
+  CURUK: 'Çürük',
+  DOLGU: 'Dolgu',
+  KANAL: 'Kanal tedavisi',
+  KRON: 'Kron / kaplama',
+  KOPRU: 'Köprü',
+  IMPLANT: 'İmplant',
+  EKSIK: 'Eksik diş',
+  CEKIM: 'Çekim',
+  KIRIK: 'Kırık',
+  APSE: 'Apse / lezyon',
+  TASI: 'Diş taşı',
+  DIGER: 'Diğer',
+} as const;
+export type ToothStatus = keyof typeof TOOTH_STATUSES;
+/** Yüzeyler: Mezial, Okluzal/İnsizal, Distal, Bukkal/Labial, Lingual/Palatinal. */
+export const TOOTH_SURFACES = { M: 'Mezial', O: 'Okluzal', D: 'Distal', B: 'Bukkal', L: 'Lingual' } as const;
+export type ToothSurface = keyof typeof TOOTH_SURFACES;
+/** Yüzey seçilebilen durumlar. */
+export const SURFACE_STATUSES: ToothStatus[] = ['CURUK', 'DOLGU', 'KIRIK'];
+/** Malzeme/marka sorulan durumlar. */
+export const MATERIAL_STATUSES: ToothStatus[] = ['DOLGU', 'KANAL', 'KRON', 'KOPRU', 'IMPLANT'];
+
+export type ToothRecordKind = 'MEVCUT' | 'PLAN';
+
+export interface ToothRecordView {
+  id: string;
+  tooth: number;
+  kind: ToothRecordKind;
+  status: ToothStatus;
+  surfaces: ToothSurface[];
+  material: string | null;
+  note: string | null;
+  examinationId: string | null;
+  by: string | null;
+  at: string;
+  /** Kapatılan kayıt (plan yapıldı, durum değişti) geçmişte kalır. */
+  closedAt: string | null;
+}
+
+export interface ToothRecordInput {
+  tooth: number;
+  kind: ToothRecordKind;
+  status: ToothStatus;
+  surfaces?: ToothSurface[];
+  material?: string | null;
+  note?: string | null;
+}
+
+export interface ExaminationView {
+  id: string;
+  at: string;
+  doctor: Named;
+  complaint: string;
+  findings: string;
+  note: string | null;
+  records: ToothRecordView[];
+}
+
+export interface ExaminationInput {
+  complaint: string;
+  findings: string;
+  note?: string | null;
+  records: ToothRecordInput[];
+}
+
+export const IMAGE_KINDS = { PANORAMIK: 'Panoramik röntgen', PERIAPIKAL: 'Periapikal röntgen', BITEWING: 'Bitewing', FOTO: 'Ağız içi fotoğraf', DIGER: 'Diğer' } as const;
+export type ImageKind = keyof typeof IMAGE_KINDS;
+export const IMAGE_SOURCES = { MYRAY_X6: 'Myray X6', WOODPECKER: 'Woodpecker', KAMERA: 'Kamera / telefon', DIGER: 'Diğer' } as const;
+export type ImageSource = keyof typeof IMAGE_SOURCES;
+export const IMAGE_MAX_BYTES = 25 * 1024 * 1024;
+export const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+export interface PatientImageView {
+  id: string;
+  kind: ImageKind;
+  source: ImageSource;
+  teeth: number[];
+  takenAt: string;
+  note: string | null;
+  mime: string;
+  bytes: number;
+  by: string | null;
+  createdAt: string;
+}
+
+export interface ImageUploadMeta {
+  kind: ImageKind;
+  source: ImageSource;
+  teeth: number[];
+  takenAt: string;
+  note?: string | null;
+}
+
+/** Şema görünümü: her diş için açık (kapatılmamış) kayıtlar. */
+export interface DentalChartView {
+  records: ToothRecordView[];
+  examinations: Omit<ExaminationView, 'records'>[];
+}

@@ -10,7 +10,13 @@ export const RECALL_KINDS = {
   DOGUM_GUNU: 'Doğum günü',
 } as const satisfies Partial<Record<MessageEvent, string>>;
 export type RecallKind = keyof typeof RECALL_KINDS;
-export type OutboundKind = RecallKind | 'RANDEVU_HATIRLATMA';
+export type OutboundKind = RecallKind | 'RANDEVU_HATIRLATMA' | 'RANDEVU_DEGISIKLIK';
+/** Saat değişikliği mesajı bu kadar bekler; bu sürede yeniden taşınırsa yalnız son saat bildirilir. */
+export const RESCHEDULE_DELAY_MIN = 10;
+/** Randevunun onay bağlantısı taşıyan mesajları. */
+export const APPOINTMENT_MESSAGE_KINDS: OutboundKind[] = ['RANDEVU_HATIRLATMA', 'RANDEVU_DEGISIKLIK'];
+/** Klinik kendi şablonunu eklemediyse kullanılan metin. Hastaya giden mesajda fiyat olmaz. */
+export const RESCHEDULE_TEMPLATE = 'Sayın {hasta}, randevunuz {tarih} {saat} olarak değişti. Onaylamak ya da ertelemek için: {link} {klinik}';
 
 /** Kurallar (gün/ay). */
 export const RECALL_RULES = {
@@ -26,7 +32,7 @@ export const RECALL_RULES = {
   gonderimSaati: 10,
 } as const;
 
-export const OUTBOUND_STATUS = { GONDERILDI: 'Gönderildi', ATLANDI: 'Gönderilmedi', HATA: 'Hata' } as const;
+export const OUTBOUND_STATUS = { GONDERILDI: 'Gönderildi', ATLANDI: 'Gönderilmedi', HATA: 'Hata', BEKLIYOR: 'Gönderilecek' } as const;
 export type OutboundStatus = keyof typeof OUTBOUND_STATUS;
 
 export interface RecallCandidate {
@@ -88,7 +94,6 @@ export type ReminderReply = 'ONAY' | 'ERTELE';
 export interface PublicReminderView {
   firstName: string;
   startsAt: string;
-  doctor: string;
   clinicName: string;
   reply: ReminderReply | null;
   /** Randevu geçti/iptal: yanıt verilemez */

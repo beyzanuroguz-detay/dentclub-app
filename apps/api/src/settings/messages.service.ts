@@ -1,11 +1,11 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { DEFAULT_CHANNELS, MESSAGE_CHANNELS, MESSAGE_EVENTS, adIssues, unknownMessageVars, type ChannelSettings, type MessageTemplate } from '@dentclub/shared';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { DEFAULT_CHANNELS, MESSAGE_CHANNELS, MESSAGE_EVENTS, NO_DOCTOR_IN_MESSAGE, adIssues, isDoctorRole, namesDoctor, unknownMessageVars, type ChannelSettings, type MessageTemplate } from '@dentclub/shared';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { Database, DB } from '../db/db.module';
-import { clinicSettings, messageTemplates } from '../db/schema';
+import { clinicSettings, messageTemplates, users } from '../db/schema';
 
 const keys = <T extends object>(o: T) => Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
 
@@ -20,7 +20,8 @@ export const messageTemplateSchema = z.object({
     .max(1000, 'Mesaj en fazla 1000 karakter olabilir')
     .superRefine((b, ctx) => {
       const bad = unknownMessageVars(b);
-      if (bad.length) ctx.addIssue({ code: 'custom', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
+      if (bad.includes('hekim')) ctx.addIssue({ code: 'custom', message: NO_DOCTOR_IN_MESSAGE });
+      else if (bad.length) ctx.addIssue({ code: 'custom', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
       for (const m of adIssues(b)) ctx.addIssue({ code: 'custom', message: `Reklam yasağı: ${m}` });
     }),
   active: z.boolean().default(true),
@@ -64,6 +65,9 @@ export class MessagesService {
       .from(messageTemplates)
       .where(id ? and(eq(messageTemplates.title, input.title), ne(messageTemplates.id, id)) : eq(messageTemplates.title, input.title));
     if (dup.length) throw new ConflictException('Bu başlıkla bir şablon zaten var.');
+    if (namesDoctor(input.body, await this.doctorNames())) {
+      throw new BadRequestException({ message: NO_DOCTOR_IN_MESSAGE, fields: [{ field: 'body', message: NO_DOCTOR_IN_MESSAGE }] });
+    }
     let row;
     if (id) {
       [row] = await this.db.update(messageTemplates).set(input).where(eq(messageTemplates.id, id)).returning();
@@ -73,6 +77,11 @@ export class MessagesService {
     }
     await this.log.log({ userId: actor.id, action: id ? 'mesaj:sablon-guncelle' : 'mesaj:sablon-ekle', detail: input.title });
     return view(row);
+  }
+
+  async doctorNames(): Promise<string[]> {
+    const rows = await this.db.select({ name: users.fullName, role: users.role }).from(users);
+    return rows.filter((r) => isDoctorRole(r.role)).map((r) => r.name);
   }
 
   async channels(): Promise<ChannelSettings> {

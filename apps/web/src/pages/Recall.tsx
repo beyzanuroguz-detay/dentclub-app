@@ -1,9 +1,11 @@
+import { PatientName } from '../components/PatientName';
 import {
   OUTBOUND_STATUS, RECALL_KINDS, RECALL_RULES, MESSAGE_EVENTS,
   type OutboundKind, type PublicReminderView, type RecallKind, type RecallOverview, type ReminderReply,
 } from '@dentclub/shared';
 import { CalendarCheck, CalendarClock, Link2, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useDataVersion } from '../patientRoute';
 import { api } from '../api';
 import { useSession } from '../session';
 import './recall.css';
@@ -28,7 +30,8 @@ export function RecallPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = () => api.recall().then(setO, (e) => setMsg({ ok: false, text: e.message }));
-  useEffect(() => { load(); }, []);
+  const changed = useDataVersion();
+  useEffect(() => { load(); }, [changed]);
   useEffect(() => setSel(new Set()), [tab]);
 
   async function send(kind: RecallKind) {
@@ -64,8 +67,8 @@ export function RecallPage() {
             {o.upcoming.map((u) => (
               <li key={u.appointmentId}>
                 <div>
-                  <a href={`#hastalar/${u.patient.id}`}><strong>{u.patient.name}</strong></a> <small className="muted">{dt(u.startsAt)} · {u.doctor}</small>
-                  <small className="muted block">{u.sentAt ? `${u.messageStatus ? OUTBOUND_STATUS[u.messageStatus] : ''} ${dt(u.sentAt)}` : 'Henüz gönderilmedi'}</small>
+                  <PatientName id={u.patient.id} name={u.patient.name} /> <small className="muted">{dt(u.startsAt)} · {u.doctor}</small>
+                  <small className="muted block">{u.messageStatus === 'BEKLIYOR' ? 'Yeni saat mesajı birazdan gönderilecek' : u.sentAt ? `${u.messageStatus ? OUTBOUND_STATUS[u.messageStatus] : ''} ${dt(u.sentAt)}` : 'Henüz gönderilmedi'}</small>
                 </div>
                 {u.reply === 'ONAY' && <span className="badge tiny ok"><CalendarCheck size={13} /> {REPLY.ONAY}</span>}
                 {u.reply === 'ERTELE' && <span className="badge tiny warn"><CalendarClock size={13} /> {REPLY.ERTELE}</span>}
@@ -81,7 +84,7 @@ export function RecallPage() {
             {o.log.map((m) => (
               <li key={m.id}>
                 <div>
-                  <a href={`#hastalar/${m.patient.id}`}><strong>{m.patient.name}</strong></a> <small className="muted">{kindLabel(m.kind)} · {m.channel ?? '—'} · {dt(m.createdAt)}{m.by ? ` · ${m.by}` : ' · otomatik'}</small>
+                  <PatientName id={m.patient.id} name={m.patient.name} /> <small className="muted">{kindLabel(m.kind)} · {m.channel ?? '—'} · {dt(m.createdAt)}{m.by ? ` · ${m.by}` : ' · otomatik'}</small>
                   {m.body && <small className="muted block">{m.body}</small>}
                   {m.error && <small className="err block">{m.error}</small>}
                 </div>
@@ -102,7 +105,7 @@ export function RecallPage() {
               <li key={c.patient.id}>
                 {can('randevu:yaz') && <input type="checkbox" aria-label={`${c.patient.name} seç`} checked={sel.has(c.patient.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(c.patient.id); else n.delete(c.patient.id); setSel(n); }} />}
                 <div>
-                  <a href={`#hastalar/${c.patient.id}`}><strong>{c.patient.name}</strong></a> <small className="muted"><a href={`tel:${c.patient.phone}`}>{c.patient.phone}</a> · son geliş {day(c.lastVisit)}</small>
+                  <PatientName id={c.patient.id} name={c.patient.name} /> <small className="muted"><a href={`tel:${c.patient.phone}`}>{c.patient.phone}</a> · son geliş {day(c.lastVisit)}</small>
                   <small className="muted block">{c.detail ? `${c.detail} · ` : ''}{c.lastSentAt ? `son mesaj ${day(c.lastSentAt)}` : 'mesaj gönderilmedi'}</small>
                 </div>
                 {tab !== 'YARIM_TEDAVI' && !c.iys && <span className="badge tiny warn" title="Ticari ileti izni yok: yalnız telefonla aranabilir">İYS izni yok</span>}
@@ -134,7 +137,7 @@ export function PublicReminder({ token }: { token: string }) {
           <>
             <h1>{v.clinicName}</h1>
             <p>Merhaba {v.firstName},</p>
-            <p><strong>{new Date(v.startsAt).toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</strong> tarihinde {v.doctor} ile randevunuz var.</p>
+            <p><strong>{new Date(v.startsAt).toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</strong> tarihinde randevunuz var.</p>
             {v.reply === 'ONAY' && <p className="ok-text">Teşekkürler, randevunuz onaylandı. Görüşmek üzere.</p>}
             {v.reply === 'ERTELE' && <p className="ok-text">Erteleme isteğiniz alındı. Yeni gün için sizi arayacağız.</p>}
             {!v.reply && v.closed && <p className="muted">Bu randevu için yanıt verilemiyor. Lütfen kliniği arayın.</p>}

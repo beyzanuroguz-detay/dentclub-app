@@ -46,10 +46,12 @@
 .side-tip { position: fixed; left: 80px; transform: translateY(-50%); z-index: 45; padding: 4px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 12px; white-space: nowrap; pointer-events: none; }
 
 .main { min-width: 0; padding-bottom: 48px; }
-.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 24px 32px 0; max-width: 1440px; }
+/* DENT-51: içerik her ekranda ortalı ve akışkan; geniş ekranda iki yanda eşit boşluk */
+.topbar, .page { width: 100%; max-width: var(--content-max); margin-inline: auto; padding-inline: var(--page-x); }
+.topbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding-top: 24px; }
 .demo-tag { margin-right: auto; display: inline-flex; align-items: center; height: 24px; padding: 0 12px; border-radius: 999px; font-size: 12px; color: var(--ink-2); background: var(--card); }
 .mobile-only { display: none; }
-.page { padding: 16px 32px 64px; display: grid; gap: var(--gap); max-width: 1440px; align-content: start; }
+.page { padding-top: 16px; padding-bottom: 64px; display: grid; gap: var(--gap); align-content: start; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; }
 .page-head p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
 .soon { justify-items: start; color: var(--ink-2); }
@@ -57,16 +59,12 @@
 
 .pillbar { display: none; }
 
-@media (max-width: 1100px) {
-  .page, .topbar { padding-left: 32px; padding-right: 32px; }
-}
 @media (max-width: 700px) {
   :root { --pad: 20px; --gap: 20px; }
   .shell, .shell.closed { grid-template-columns: minmax(0, 1fr); }
   .side, .shell.closed .side { display: none; }
   .mobile-only { display: inline-flex; }
   .main { padding-bottom: 112px; }
-  .page, .topbar { padding-left: 20px; padding-right: 20px; }
   .pillbar { position: fixed; z-index: 40; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; gap: 4px; padding: 6px; border-radius: 999px; background: var(--card); box-shadow: var(--shadow-pop); }
   .pillbar a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 999px; color: var(--ink-2); text-decoration: none; font-size: 11px; font-weight: 400; transition: background-color var(--ease), color var(--ease); }
   .pillbar a.on { background: var(--grad); color: var(--on-grad); }
@@ -109,6 +107,8 @@
   .page-head .btn, .page-head .seg { max-width: 100%; }
 }
 
-@media (max-width: 860px) {
+/* Dar ekranda tablo taşmaz, yatay kayar */
+@media (max-width: 1180px) {
   .card table { display: block; max-width: 100%; overflow-x: auto; }
+  .card table th, .card table td { white-space: nowrap; }
 }

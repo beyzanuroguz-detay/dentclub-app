@@ -96,6 +96,8 @@ import {
   type StaffUserInput,
   isDoctorRole,
   anamnesisDue,
+  normPhone,
+  REQUEST_PARTS,
   criticalAlerts,
   EMPTY_ANAMNESIS,
   type AnamnesisData,
@@ -1594,7 +1596,152 @@ export const demoStockApi: Pick<Api, 'stockOverview' | 'stockItems' | 'saveStock
   },
 };
 
+
+// ── Hasta portalı ve online randevu (DENT-20): API kurallarının aynası ──
+/** Önizlemede her numara için kod 123456; oturum örnek hasta h0 ile açılır (ölçüm planı ve onamı olan hasta). */
+const PORTAL_PID = 'h0';
+let portalIn = false;
+const requestDb: import('@dentclub/shared').AppointmentRequestView[] = [];
+const needPortal = () => {
+  if (!portalIn) throw new ApiError(401, 'Giriş yapmanız gerekiyor.');
+  return findPatient(PORTAL_PID);
+};
+function portalPending(pid: string): import('@dentclub/shared').PortalConsentTodo[] {
+  const st = consentStatusOf(pid);
+  const out: import('@dentclub/shared').PortalConsentTodo[] = [];
+  const g = tplDb.find((t) => t.kind === 'GENEL' && t.active);
+  if (!st.general && g) out.push({ templateId: g.id, kind: 'GENEL', title: g.title, body: g.body, items: [] });
+  for (const id of new Set(st.missing.map((m) => m.templateId!))) {
+    const t = tplDb.find((x) => x.id === id)!;
+    out.push({ templateId: t.id, kind: 'ISLEM', title: t.title, body: t.body, items: st.missing.filter((m) => m.templateId === id).map((m) => ({ planItemId: m.planItemId, tooth: m.tooth, name: m.name })) });
+  }
+  return out;
+}
+function portalHomeOf(): import('@dentclub/shared').PortalHome {
+  const p = needPortal();
+  const now = Date.now();
+  if (!rows.some((r) => r.patientId === p.id && Date.parse(r.startsAt) > now)) {
+    const d = addDays(clinicDate(), 2);
+    rows.push({ id: uid(), patientId: p.id, doctorId: doctors[0].id, unitId: units[0].id, procedureId: procs[0].id, startsAt: `${d}T10:00:00+03:00`, endsAt: `${d}T10:30:00+03:00`, status: 'PLANLANDI', isEmergency: false, note: null });
+  }
+  const appts = rows.filter((r) => r.patientId === p.id && Date.parse(r.startsAt) > now - 90 * 86400_000).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 30);
+  return {
+    patient: { id: p.id, firstName: p.firstName, lastName: p.lastName, minor: false },
+    clinicName: channelDb.clinicName,
+    appointments: appts.map((r) => ({ id: r.id, startsAt: r.startsAt, doctor: doctors.find((d) => d.id === r.doctorId)!.name, procedure: procs.find((x) => x.id === r.procedureId)?.name ?? null, status: r.status, canAnswer: Date.parse(r.startsAt) > now && ['PLANLANDI', 'ONAYLANDI'].includes(r.status) })),
+    requests: requestDb.filter((r) => r.patientId === p.id).slice(0, 10),
+    procedures: procs.map((x) => ({ id: x.id, name: x.name })),
+    todo: { anamnesis: anamnesisDue(anamnesisDb.get(p.id)?.at(-1)?.at ?? null), consents: portalPending(p.id).length },
+  };
+}
+function demoRequest(input: import('@dentclub/shared').AppointmentRequestInput, pid: string | null) {
+  const today = clinicDate();
+  if (!input.preferredDate || input.preferredDate < today || input.preferredDate > addDays(today, 90)) throw new ApiError(400, 'Tarih bugünden itibaren 90 gün içinde olmalı.');
+  let who: { patientId: string | null; name: string; phone: string };
+  if (pid) {
+    const p = findPatient(pid);
+    who = { patientId: pid, name: `${p.firstName} ${p.lastName}`, phone: p.phone };
+  } else {
+    const phone = normPhone(input.phone ?? '');
+    if (!input.firstName?.trim() || !input.lastName?.trim() || !phone) throw new ApiError(400, 'Ad, soyad ve telefon gerekli.');
+    const m = patients.filter((x) => x.phone === phone);
+    who = { patientId: m.length === 1 ? m[0].id : null, name: `${input.firstName.trim()} ${input.lastName.trim()}`, phone };
+  }
+  if (requestDb.filter((r) => r.phone === who.phone && r.status === 'BEKLIYOR').length >= 3) throw new ApiError(429, 'Bekleyen talepleriniz var. Klinik sizi arayacak.');
+  const r = { id: uid(), ...who, procedure: procs.find((x) => x.id === input.procedureTypeId)?.name ?? null, preferredDate: input.preferredDate, part: input.part, note: input.note.trim(), status: 'BEKLIYOR' as const, createdAt: new Date().toISOString() };
+  requestDb.unshift(r);
+  notifDb.unshift({ id: uid(), kind: 'RANDEVU_TALEBI', title: 'Online randevu talebi', body: `${who.name} · ${input.preferredDate.split('-').reverse().join('.')} ${REQUEST_PARTS[input.part]}`, link: 'hatirlatma', readAt: null, createdAt: r.createdAt });
+  return r;
+}
+const portalAnamnesisOf = (pid: string) => {
+  const last = anamnesisDb.get(pid)?.at(-1);
+  return { data: last?.data ?? null, at: last?.at ?? null, due: anamnesisDue(last?.at ?? null) };
+};
+export const demoPortalApi: Pick<Api, 'portalRequestCode' | 'portalVerify' | 'portalSignedIn' | 'portalLogout' | 'portalHome' | 'portalReply' | 'portalRequest' | 'publicRequest' | 'portalPlans' | 'portalAnamnesis' | 'portalSaveAnamnesis' | 'portalConsents' | 'portalSignConsent' | 'portalAftercare' | 'appointmentRequests' | 'closeAppointmentRequest'> = {
+  async portalRequestCode(phone) {
+    await sleep();
+    if (!normPhone(phone)) throw new ApiError(400, 'Telefon 5XX XXX XX XX biçiminde olmalı');
+    return { sent: true };
+  },
+  async portalVerify(_phone, code) {
+    await sleep();
+    if (code !== '123456') throw new ApiError(400, 'Kod hatalı.');
+    portalIn = true;
+    return {};
+  },
+  portalSignedIn: () => portalIn,
+  portalLogout() { portalIn = false; },
+  async portalHome() { await sleep(); return portalHomeOf(); },
+  async portalReply(id, reply) {
+    await sleep();
+    const p = needPortal();
+    const r = rows.find((x) => x.id === id && x.patientId === p.id);
+    if (!r) throw new ApiError(404, 'Randevu bulunamadı.');
+    if (Date.parse(r.startsAt) <= Date.now() || !['PLANLANDI', 'ONAYLANDI'].includes(r.status)) throw new ApiError(409, 'Bu randevu için yanıt verilemiyor. Lütfen kliniği arayın.');
+    r.status = reply === 'ONAY' ? 'ONAYLANDI' : 'IPTAL';
+    return portalHomeOf();
+  },
+  async portalRequest(input) { await sleep(); return demoRequest(input, needPortal().id); },
+  async publicRequest(input) { await sleep(); return demoRequest(input, null); },
+  async portalPlans() {
+    await sleep();
+    const p = needPortal();
+    return planDb.filter((x) => x.patientId === p.id && (x.status === 'TEKLIF' || x.status === 'ONAYLANDI')).map((x) => ({
+      id: x.id, title: x.title, status: x.status, doctor: doctors.find((d) => d.id === x.doctorId)?.name ?? '',
+      options: x.options.filter((o) => x.status !== 'ONAYLANDI' || o.id === x.chosenOptionId).map((o) => ({
+        id: o.id, label: o.label, title: o.title, chosen: o.id === x.chosenOptionId,
+        items: o.items.map((i) => ({ tooth: i.tooth, name: i.name, qty: i.qty, stage: i.stage, sessions: i.sessions, note: i.note })),
+      })),
+    }));
+  },
+  async portalAnamnesis() { await sleep(); return portalAnamnesisOf(needPortal().id); },
+  async portalSaveAnamnesis(d) {
+    await sleep();
+    const p = needPortal();
+    seedAnamnesis(p.id, d, new Date().toISOString(), 'Hasta (online)');
+    return portalAnamnesisOf(p.id);
+  },
+  async portalConsents() {
+    await sleep();
+    const p = needPortal();
+    return { pending: portalPending(p.id), signed: consentDb.filter((c) => c.patientId === p.id).map((c) => ({ id: c.id, title: c.title, signedAt: c.signedAt })) };
+  },
+  async portalSignConsent(input) {
+    await sleep();
+    const p = needPortal();
+    const todo = portalPending(p.id).find((t) => t.templateId === input.templateId);
+    if (!todo) throw new ApiError(403, 'Bu onam için imza beklenmiyor.');
+    if (input.signerName.trim().length < 3) throw new ApiError(400, 'İmzalayanın adı gerekli');
+    const t = tplDb.find((x) => x.id === input.templateId)!;
+    const items = todo.items.filter((i) => !input.planItemIds.length || input.planItemIds.includes(i.planItemId));
+    const all = planDb.flatMap((x) => x.options.flatMap((o) => o.items));
+    consentDb.push({ id: uid(), patientId: p.id, templateId: t.id, kind: t.kind, title: t.title, templateVersion: t.version, body: t.body, aftercare: t.aftercare, items, keys: items.map((i) => ckey(all.find((a) => a.id === i.planItemId)?.priceItemId ?? null, i.tooth)), signerName: input.signerName.trim(), signerRelation: input.signerRelation, signedAt: new Date().toISOString(), takenBy: 'Hasta (online)', signature: input.signature });
+    return this.portalConsents();
+  },
+  async portalAftercare() {
+    await sleep();
+    const p = needPortal();
+    return consentDb.filter((c) => c.patientId === p.id && c.kind === 'ISLEM' && c.aftercare).sort((a, b) => b.signedAt.localeCompare(a.signedAt))
+      .map((c) => ({ title: c.title, text: c.aftercare!, date: c.signedAt, teeth: c.items.map((i) => i.tooth).filter((x): x is number => x != null) }));
+  },
+  async appointmentRequests(status) {
+    await sleep();
+    needPerm('randevu:oku');
+    return requestDb.filter((r) => !status || r.status === status);
+  },
+  async closeAppointmentRequest(id, status) {
+    await sleep();
+    needPerm('randevu:yaz');
+    const r = requestDb.find((x) => x.id === id);
+    if (!r) throw new ApiError(404, 'Talep bulunamadı.');
+    if (r.status !== 'BEKLIYOR') throw new ApiError(409, 'Talep zaten kapatılmış.');
+    r.status = status;
+    return r;
+  },
+};
+
 export const demoApi: Api = {
+  ...demoPortalApi,
   ...demoStockApi,
   ...demoRecallApi,
   ...demoSettingsApi,

@@ -1089,6 +1089,8 @@ export const NOTIFICATION_KINDS = {
   SKT_YAKIN: 'Son kullanma tarihi',
   CIHAZ_BAKIM: 'Cihaz kalibrasyon / bakım',
   OTOKLAV_HATA: 'Başarısız otoklav çevrimi',
+  RANDEVU_TALEBI: 'Online randevu talebi',
+  HASTA_FORM: 'Hasta formu doldurdu',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 

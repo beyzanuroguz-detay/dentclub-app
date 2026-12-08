@@ -1,3 +1,4 @@
+import { PatientPortal } from './pages/PatientPortal';
 import { PlansPage } from './pages/PlansPage';
 import type { MetaView, PatientSummary } from '@dentclub/shared';
 import { useCallback, useEffect, useState } from 'react';
@@ -64,6 +65,7 @@ export function App() {
     [meta],
   );
 
+  if (section === 'hasta') return (<><Backdrop /><PatientPortal sub={sub} /></>);
   if (section === 'r' && sub) return (<><Backdrop /><PublicReminder token={sub} /></>);
   if (!ready) return <Backdrop />;
   if (!user) return (<><Backdrop /><Login theme={theme} onTheme={setTheme} /></>);

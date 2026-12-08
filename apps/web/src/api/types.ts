@@ -238,6 +238,24 @@ export interface Api {
   autoclaveCycles(q: { from?: string; to?: string }): Promise<import('@dentclub/shared').AutoclaveCycleView[]>;
   addAutoclaveCycle(input: import('@dentclub/shared').AutoclaveCycleInput, receipt?: File | null): Promise<import('@dentclub/shared').AutoclaveCycleView>;
   receiptBlob(id: string): Promise<Blob>;
+  // ── Hasta portalı (DENT-20) ──
+  portalRequestCode(phone: string): Promise<{ sent: true }>;
+  /** Birden çok hasta aynı numaradaysa seçim listesi döner; aksi hâlde oturum açılır. */
+  portalVerify(phone: string, code: string, patientId?: string): Promise<{ choices?: { id: string; name: string }[] }>;
+  portalSignedIn(): boolean;
+  portalLogout(): void;
+  portalHome(): Promise<import('@dentclub/shared').PortalHome>;
+  portalReply(appointmentId: string, reply: ReminderReply): Promise<import('@dentclub/shared').PortalHome>;
+  portalRequest(input: import('@dentclub/shared').AppointmentRequestInput): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  publicRequest(input: import('@dentclub/shared').AppointmentRequestInput): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  portalPlans(): Promise<import('@dentclub/shared').PortalPlan[]>;
+  portalAnamnesis(): Promise<{ data: import('@dentclub/shared').AnamnesisData | null; at: string | null; due: boolean }>;
+  portalSaveAnamnesis(d: import('@dentclub/shared').AnamnesisData): Promise<{ data: import('@dentclub/shared').AnamnesisData | null; at: string | null; due: boolean }>;
+  portalConsents(): Promise<import('@dentclub/shared').PortalConsents>;
+  portalSignConsent(input: import('@dentclub/shared').PortalConsentInput): Promise<import('@dentclub/shared').PortalConsents>;
+  portalAftercare(): Promise<import('@dentclub/shared').PortalAftercare[]>;
+  appointmentRequests(status?: import('@dentclub/shared').RequestStatus): Promise<import('@dentclub/shared').AppointmentRequestView[]>;
+  closeAppointmentRequest(id: string, status: 'RANDEVU' | 'RED'): Promise<import('@dentclub/shared').AppointmentRequestView>;
 }
 
 export interface PatientListQuery {

@@ -7,7 +7,7 @@ import { accessLogs } from '../db/schema';
 export class AccessLogService {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  async log(entry: { userId: string; patientId?: string | null; action: string; detail?: string }): Promise<void> {
+  async log(entry: { userId: string | null; patientId?: string | null; action: string; detail?: string }): Promise<void> {
     await this.db.insert(accessLogs).values({
       userId: entry.userId,
       patientId: entry.patientId ?? null,

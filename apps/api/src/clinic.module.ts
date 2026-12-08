@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from './auth/auth.module';
 import { DentalController } from './dental/dental.controller';
 import { DentalService } from './dental/dental.service';
 import { ImagesService } from './dental/images.service';
@@ -16,6 +17,9 @@ import { PaymentsService } from './payments/payments.service';
 import { MessageSender } from './recall/message-sender';
 import { RecallController } from './recall/recall.controller';
 import { RecallService } from './recall/recall.service';
+import { AppointmentRequestsController, PortalAuthController, PortalController } from './portal/portal.controller';
+import { PortalGuard } from './portal/portal.guard';
+import { PortalService } from './portal/portal.service';
 import { StockController } from './stock/stock.controller';
 import { StockService } from './stock/stock.service';
 import { RxController } from './rx/rx.controller';
@@ -39,9 +43,10 @@ import { SettingsController } from './settings/settings.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 
-/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar, bildirimler, laboratuvar, reçete, ödeme, hatırlatmalar, stok/cihaz/sterilizasyon. */
+/** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar, bildirimler, laboratuvar, reçete, ödeme, hatırlatmalar, stok/cihaz/sterilizasyon, hasta portalı. */
 @Module({
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController, PaymentsController, RecallController, StockController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, MessageSender, RecallService, StockService],
+  imports: [AuthModule],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController, PaymentsController, RecallController, StockController, PortalAuthController, PortalController, AppointmentRequestsController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, MessageSender, RecallService, StockService, PortalService, PortalGuard],
 })
 export class ClinicModule {}

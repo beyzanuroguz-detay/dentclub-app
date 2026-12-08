@@ -23,6 +23,23 @@ const store = {
 };
 
 let token = store.get();
+const PKEY = 'dentclub.hasta';
+let ptoken: string | null = (() => { try { return localStorage.getItem(PKEY); } catch { return null; } })();
+const setPtoken = (t: string | null) => {
+  ptoken = t;
+  try { if (t) localStorage.setItem(PKEY, t); else localStorage.removeItem(PKEY); } catch { /* bellekte kalır */ }
+};
+
+/** Hasta portalı istekleri hasta token'ı ile gider; 401'de oturum kapanır. */
+async function pcall<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(BASE + path, { ...init, headers: { 'Content-Type': 'application/json', ...(ptoken ? { Authorization: `Bearer ${ptoken}` } : {}) } });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401) setPtoken(null);
+    throw new ApiError(res.status, typeof body?.message === 'string' ? body.message : 'Bir hata oluştu.', body?.fields ?? []);
+  }
+  return body as T;
+}
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(BASE + path, {
@@ -201,4 +218,24 @@ export const httpApi: Api = {
   prescriptions: (pid) => call(`/patients/${pid}/prescriptions`),
   createPrescription: (pid, input) => call(`/patients/${pid}/prescriptions`, json('POST', input)),
   sendPrescriptionSms: (id) => call(`/prescriptions/${id}/sms`, json('POST', {})),
+  portalRequestCode: (phone) => pcall('/portal/auth/code', json('POST', { phone })),
+  async portalVerify(phone, code, patientId) {
+    const r = await pcall<{ token?: string; choices?: { id: string; name: string }[] }>('/portal/auth/verify', json('POST', { phone, code, patientId }));
+    if (r.token) setPtoken(r.token);
+    return { choices: r.choices };
+  },
+  portalSignedIn: () => !!ptoken,
+  portalLogout: () => setPtoken(null),
+  portalHome: () => pcall('/portal/me'),
+  portalReply: (id, reply) => pcall(`/portal/appointments/${id}/reply`, json('POST', { reply })),
+  portalRequest: (input) => pcall('/portal/requests', json('POST', input)),
+  publicRequest: (input) => pcall('/public/appointment-requests', json('POST', input)),
+  portalPlans: () => pcall('/portal/plans'),
+  portalAnamnesis: () => pcall('/portal/anamnesis'),
+  portalSaveAnamnesis: (d) => pcall('/portal/anamnesis', json('PUT', d)),
+  portalConsents: () => pcall('/portal/consents'),
+  portalSignConsent: (input) => pcall('/portal/consents', json('POST', input)),
+  portalAftercare: () => pcall('/portal/aftercare'),
+  appointmentRequests: (status) => call(`/appointment-requests${status ? `?status=${status}` : ''}`),
+  closeAppointmentRequest: (id, status) => call(`/appointment-requests/${id}/close`, json('POST', { status })),
 };

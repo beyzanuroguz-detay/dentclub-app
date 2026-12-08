@@ -231,7 +231,7 @@ function Seg<T extends Record<string, string>>({ map, value, onChange, label }: 
 }
 
 /** Anamnez formu. Her kayıt yeni sürüm açar; mevcut bilgiler başlangıç olarak gelir. */
-function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: string; initial: AnamnesisData; onClose(): void; onSaved(v: AnamnesisView): void }) {
+export function AnamnesisForm<V = AnamnesisView>({ patientId, initial, onClose, onSaved, save, hint }: { patientId: string; initial: AnamnesisData; onClose(): void; onSaved(v: V): void; save?(d: AnamnesisData): Promise<V>; hint?: string }) {
   const [d, setD] = useState<AnamnesisData>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -242,7 +242,7 @@ function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: st
     e.preventDefault();
     setBusy(true);
     try {
-      onSaved(await api.saveAnamnesis(patientId, d));
+      onSaved(save ? await save(d) : ((await api.saveAnamnesis(patientId, d)) as V));
     } catch (x) {
       setError(x instanceof ApiError ? [x.message, ...x.fields.map((f) => f.message)].join(' ') : 'Kaydedilemedi.');
       setBusy(false);
@@ -257,7 +257,7 @@ function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: st
             <h2 id="af-title">Anamnez</h2>
             <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
           </header>
-          <p className="muted" style={{ margin: 0 }}>Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.</p>
+          <p className="muted" style={{ margin: 0 }}>{hint ?? 'Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.'}</p>
           {error && <div className="alert" role="alert">{error}</div>}
 
           <Section title="Hastalıklar">

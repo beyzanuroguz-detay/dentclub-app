@@ -396,7 +396,9 @@ export const patientConsents = pgTable(
     signerRelation: text('signer_relation').notNull(), // HASTA | VELI | VASI
     signature: text('signature').notNull(),
     signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
-    takenById: uuid('taken_by_id').notNull().references(() => users.id),
+    /** Klinikte alan personel; hasta portaldan imzaladıysa boş (signedVia = PORTAL). */
+    takenById: uuid('taken_by_id').references(() => users.id),
+    signedVia: text('signed_via').notNull().default('KLINIK'), // KLINIK | PORTAL
   },
   (t) => [index('patient_consents_patient_idx').on(t.patientId)],
 );
@@ -816,4 +818,43 @@ export const autoclaveCycles = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('autoclave_cycles_date_idx').on(t.date), uniqueIndex('autoclave_cycles_no_uq').on(t.deviceId, t.cycleNo)],
+);
+
+// ── Hasta portalı ve online randevu (DENT-20) ──────────────────────────
+
+/** SMS giriş kodu. Kod düz tutulmaz (sha256); 5 dk geçerli, 5 deneme. */
+export const patientOtps = pgTable(
+  'patient_otps',
+  {
+    id: id(),
+    phone: text('phone').notNull(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    attempts: smallint('attempts').notNull().default(0),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('patient_otps_phone_idx').on(t.phone, t.createdAt)],
+);
+
+/** Online randevu talebi (portal ya da web sitesi). Asistan randevuya çevirir ya da kapatır. */
+export const appointmentRequests = pgTable(
+  'appointment_requests',
+  {
+    id: id(),
+    patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'cascade' }),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name').notNull(),
+    phone: text('phone').notNull(),
+    procedureTypeId: uuid('procedure_type_id').references(() => procedureTypes.id),
+    preferredDate: date('preferred_date').notNull(),
+    part: text('part').notNull(),
+    note: text('note').notNull().default(''),
+    status: text('status').notNull().default('BEKLIYOR'),
+    appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
+    handledById: uuid('handled_by_id').references(() => users.id),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('appointment_requests_status_idx').on(t.status, t.createdAt), index('appointment_requests_phone_idx').on(t.phone, t.createdAt)],
 );

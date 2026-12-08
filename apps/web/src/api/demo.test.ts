@@ -185,3 +185,23 @@ describe('önizleme laboratuvar (DENT-15)', () => {
     await expect(demoApi.receiveStock(greft.id, { qty: 1, lotNo: 'X' })).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe('hasta portalı (DENT-20)', () => {
+  it('kodla girer, fiyatsız planı görür, onam imzalar, talep personele düşer', async () => {
+    await expect(demoApi.portalHome()).rejects.toMatchObject({ status: 401 });
+    await expect(demoApi.portalVerify('05321112233', '000000')).rejects.toMatchObject({ status: 400 });
+    await demoApi.portalVerify('05321112233', '123456');
+    const home = await demoApi.portalHome();
+    expect(home.appointments.some((a) => a.canAnswer)).toBe(true);
+    expect(JSON.stringify(await demoApi.portalPlans())).not.toMatch(/Kurus/);
+    const c = await demoApi.portalConsents();
+    const t = c.pending[0];
+    const after = await demoApi.portalSignConsent({ templateId: t.templateId, planItemIds: [], signerName: 'Ad Soyad', signerRelation: 'HASTA', signature: 'data:image/png;base64,AA==' });
+    expect(after.pending.find((x) => x.templateId === t.templateId)).toBeUndefined();
+    await expect(demoApi.portalSignConsent({ templateId: t.templateId, planItemIds: [], signerName: 'Ad Soyad', signerRelation: 'HASTA', signature: 'x' })).rejects.toMatchObject({ status: 403 });
+    await expect(demoApi.publicRequest({ procedureTypeId: null, preferredDate: '2000-01-01', part: 'SABAH', note: '' })).rejects.toMatchObject({ status: 400 });
+    const r = await demoApi.portalRequest({ procedureTypeId: null, preferredDate: home.appointments[0].startsAt.slice(0, 10), part: 'SABAH', note: '' });
+    expect(r.status).toBe('BEKLIYOR');
+    demoApi.portalLogout();
+  });
+});

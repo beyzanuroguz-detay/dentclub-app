@@ -58,6 +58,7 @@ import type {
   Permission,
   ReportPeriod,
   ReportSummary,
+  ReportDetail,
   Role,
   StaffUser,
   StaffUserInput,
@@ -138,6 +139,7 @@ export interface Api {
   searchPatients(q: string): Promise<PatientSummary[]>;
   quickPatient(input: QuickPatient): Promise<PatientSummary>;
   reports(period: ReportPeriod): Promise<ReportSummary>;
+  reportDetail(from: string, to: string): Promise<ReportDetail>;
   listPatients(q: PatientListQuery): Promise<PatientPage>;
   getPatient(id: string): Promise<PatientDetail>;
   createPatient(input: PatientInput): Promise<PatientDetail>;

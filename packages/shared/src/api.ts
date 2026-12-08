@@ -135,6 +135,51 @@ export interface ReportSummary {
   doctors: { id: string; name: string; appointments: number; occupancy: number | null }[];
 }
 
+/** Raporlar sayfası (Y-01…Y-06) tarih aralığı: başlangıç ve bitiş dahil, en çok 366 gün. */
+export const REPORT_MAX_DAYS = 366;
+export function reportRangeError(from: string, to: string): string | null {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(from) || !re.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return 'Tarihler YYYY-AA-GG olmalı.';
+  if (from > to) return 'Başlangıç bitişten sonra olamaz.';
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > REPORT_MAX_DAYS) return `En çok ${REPORT_MAX_DAYS} günlük rapor alınabilir.`;
+  return null;
+}
+/** Yüzde (yuvarlanmış); payda 0 ise null. */
+export const percent = (part: number, whole: number): number | null => (whole ? Math.round((part / whole) * 100) : null);
+
+export interface ReportDoctorRow {
+  id: string;
+  name: string;
+  role: StaffRole;
+  /** İptal hariç randevu, tamamlanan ve gelmeyen. */
+  appointments: number;
+  completed: number;
+  noShow: number;
+  noShowRate: number | null;
+  /** Dönemde karara bağlanan teklifler. */
+  accepted: number;
+  rejected: number;
+}
+
+export interface ReportDetail {
+  from: string;
+  to: string;
+  /** Y-01 günlük özet. Ciro ve hakediş ilk sürümde yok (DENT-50). */
+  daily: { date: string; appointments: number; completed: number; noShow: number; newPatients: number }[];
+  /** Y-02 hekim bazında iş (gece hekimi role ile ayrılır). */
+  doctors: ReportDoctorRow[];
+  /** Y-03 hasta kaynağı. */
+  sources: { source: PatientSource; count: number }[];
+  /** Y-04 teklif kabul/ret: dönemde karara bağlananlar; bekleyen = şu an teklifte. */
+  offers: { accepted: number; rejected: number; pending: number; rate: number | null; reasons: { reason: RejectReason; count: number }[] };
+  /** Y-05 açık bakiye (bugün itibarıyla). */
+  balance: { totalKurus: number; patientCount: number; patients: { id: string; name: string; doctor: string | null; remainingKurus: number }[] };
+  /** Y-06 gelmeme: zamanı geçmiş, iptal edilmemiş randevular içinde gelmeyen. */
+  noShow: { due: number; missed: number; rate: number | null };
+  /** Operasyon uyarıları (bugün itibarıyla); tüm hekimleri göremeyene null. */
+  ops: { unfinished: number; lateLab: number } | null;
+}
+
 /** Hastanın bugünkü klinik içi durumu (K-01/K-02 statü rozeti). */
 export const PATIENT_VISIT_STATES = ['YOK', 'BEKLENIYOR', 'BEKLIYOR', 'ODADA', 'CIKTI'] as const;
 export type PatientVisitState = (typeof PATIENT_VISIT_STATES)[number];

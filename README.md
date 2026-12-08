@@ -45,9 +45,23 @@ pnpm dev                                    # web: http://localhost:3000  api: h
 | Komut | Açıklama |
 |---|---|
 | `pnpm dev` | Tüm uygulamaları geliştirme modunda çalıştırır |
-| `pnpm test` | Testler (API testleri için PostgreSQL açık olmalı) |
+| `pnpm test` | Testler (API testleri ayrı bir test veritabanı ister, aşağıya bakın) |
 | `pnpm typecheck` | Tip kontrolü |
 | `pnpm build` | Üretim derlemesi |
+
+### Testler
+
+API testleri veritabanına kayıt yazar. Bu yüzden `DATABASE_URL` terminalde verilmemişse ya da veritabanı adı `_test` ile
+bitmiyorsa testler çalışmaz; `apps/api/.env` içindeki geliştirme veritabanı kullanılmaz.
+
+```bash
+createdb -O dentclub dentclub_test   # bir kez
+export DATABASE_URL="postgresql://dentclub:<şifre>@localhost:5432/dentclub_test"
+pnpm --filter @dentclub/api db:migrate
+pnpm test
+```
+
+`export` o terminalde kalır; `pnpm dev` için yeni bir terminal açın.
 
 ## API
 

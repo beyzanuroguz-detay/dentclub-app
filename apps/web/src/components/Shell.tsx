@@ -49,7 +49,7 @@ const NAV: NavItem[] = [
   { route: 'odemeler', label: 'Ödemeler', short: 'Ödemeler', icon: Wallet, perm: 'odeme:oku' },
   { route: 'hatirlatma', label: 'Hatırlatmalar', short: 'Hatırlatma', icon: BellRing, perm: 'hasta:oku' },
   { route: 'stok', label: 'Stok', short: 'Stok', icon: Package, perm: 'stok:yaz', soon: 'DENT-18' },
-  { route: 'raporlar', label: 'Raporlar', short: 'Raporlar', icon: ChartColumn, perm: 'rapor:oku', soon: 'DENT-19' },
+  { route: 'raporlar', label: 'Raporlar', short: 'Raporlar', icon: ChartColumn, perm: 'rapor:oku' },
   { route: 'ayarlar', label: 'Ayarlar', short: 'Ayarlar', icon: SlidersHorizontal, perm: 'ayar:yonet' },
 ];
 

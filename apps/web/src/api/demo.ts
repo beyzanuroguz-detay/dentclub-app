@@ -69,6 +69,8 @@ import {
   type PatientSource,
   type PatientSummary,
   type ReportSummary,
+  type ReportDetail,
+  percent,
   type Role,
   type StaffUser,
   type StaffUserInput,
@@ -1394,6 +1396,62 @@ export const demoApi: Api = {
         return { id: d.id, name: d.name, appointments: mine.length, occupancy: shiftMin ? Math.min(100, Math.round((booked / shiftMin) * 100)) : null };
       }).sort((a, b) => b.appointments - a.appointments),
     };
+  },
+
+  async reportDetail(from, to) {
+    await sleep(120);
+    needPerm('rapor:oku');
+    seedPayments();
+    const selfId = can('rapor:tum-hekimler') ? null : session!.id;
+    const days: string[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length <= 120) ensureDay(d); }
+    const now = Date.now();
+    const net = (x: { amountKurus: number; refund: boolean }) => (x.refund ? -x.amountKurus : x.amountKurus);
+    const docOfPlan = (planId: string | null) => (planId ? planDb.find((p) => p.id === planId)?.doctorId ?? null : null);
+    const appts = rows.filter((r) => r.status !== 'IPTAL' && (!selfId || r.doctorId === selfId) && days.includes(clinicDate(new Date(r.startsAt))));
+    const pays = payDb.filter((x) => !x.cancelledAt && x.paidAt >= from && x.paidAt <= to && (!selfId || docOfPlan(x.planId) === selfId));
+    const newPts = patients.filter((p) => { const d = clinicDate(new Date(p.createdAt)); return d >= from && d <= to; });
+    const daily = days.map((date) => {
+      const a = appts.filter((r) => clinicDate(new Date(r.startsAt)) === date);
+      return { date, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: a.filter((r) => r.status === 'GELMEDI').length, newPatients: newPts.filter((p) => clinicDate(new Date(p.createdAt)) === date).length, collectedKurus: pays.filter((x) => x.paidAt === date).reduce((n, x) => n + net(x), 0) };
+    });
+    const src = new Map<ReportSummary['sources'][number]['source'], number>();
+    for (const p of newPts) src.set(p.source, (src.get(p.source) ?? 0) + 1);
+    const mine = planDb.filter((p) => !selfId || p.doctorId === selfId);
+    const decided = mine.filter((p) => (p.status === 'ONAYLANDI' || p.status === 'REDDEDILDI') && p.decidedAt && clinicDate(new Date(p.decidedAt)) >= from && clinicDate(new Date(p.decidedAt)) <= to).map((p) => ({ ...planSummary(p), doctorId: p.doctorId }));
+    const acc = decided.filter((p) => p.status === 'ONAYLANDI');
+    const rej = decided.filter((p) => p.status === 'REDDEDILDI');
+    const reasons = new Map<RejectReason, number>();
+    for (const p of rej) reasons.set(p.rejectReason ?? 'DIGER', (reasons.get(p.rejectReason ?? 'DIGER') ?? 0) + 1);
+    const docs = doctors.filter((d) => !selfId || d.id === selfId).map((d) => {
+      const a = appts.filter((r) => r.doctorId === d.id);
+      const missed = a.filter((r) => r.status === 'GELMEDI').length;
+      return {
+        id: d.id, name: d.name, role: d.role, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: missed,
+        noShowRate: percent(missed, a.filter((r) => new Date(r.startsAt).getTime() < now).length),
+        collectedKurus: pays.filter((x) => docOfPlan(x.planId) === d.id).reduce((n, x) => n + net(x), 0),
+        acceptedKurus: acc.filter((p) => p.doctorId === d.id).reduce((n, p) => n + p.totalKurus, 0),
+      };
+    });
+    const bal = new Map<string, { id: string; name: string; doctor: string | null; remainingKurus: number }>();
+    for (const p of approvedPlans().filter((p) => !selfId || p.doctor.id === selfId)) {
+      const b = bal.get(p.patient.id) ?? { id: p.patient.id, name: p.patient.name, doctor: p.doctor.name, remainingKurus: 0 };
+      b.remainingKurus += p.totalKurus - netPaid(p.id);
+      bal.set(p.patient.id, b);
+    }
+    if (!selfId) for (const b of bal.values()) b.remainingKurus -= netPaid(null, b.id);
+    const open = [...bal.values()].filter((b) => b.remainingKurus > 0).sort((a, b) => b.remainingKurus - a.remainingKurus);
+    const due = appts.filter((r) => new Date(r.startsAt).getTime() < now);
+    const missed = due.filter((r) => r.status === 'GELMEDI').length;
+    const out: ReportDetail = {
+      from, to, daily, doctors: docs,
+      unassignedKurus: pays.filter((x) => !docOfPlan(x.planId)).reduce((n, x) => n + net(x), 0),
+      sources: [...src].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
+      offers: { accepted: acc.length, rejected: rej.length, pending: mine.filter((p) => p.status === 'TEKLIF').length, rate: percent(acc.length, decided.length), acceptedKurus: acc.reduce((n, p) => n + p.totalKurus, 0), rejectedKurus: rej.reduce((n, p) => n + p.totalKurus, 0), reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count) },
+      balance: { totalKurus: open.reduce((n, b) => n + b.remainingKurus, 0), patientCount: open.length, patients: open.slice(0, 50) },
+      noShow: { due: due.length, missed, rate: percent(missed, due.length) },
+    };
+    return out;
   },
 
   async listPatients({ q, page, pageSize = 20, filter }) {

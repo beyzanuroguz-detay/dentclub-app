@@ -51,7 +51,8 @@ describe('bildirimler (DENT-13)', () => {
   });
 
   it('asistanın verdiği randevu ve "geldi" hekime bildirim olur', async () => {
-    const startsAt = new Date(Date.now() + 2 * 3600_000).toISOString();
+    // Sabit tarih ve saat (7 Ocak 2030 Pazartesi 10:00, klinik saati): testin koştuğu saat sonucu değiştirmez.
+    const startsAt = '2030-01-07T07:00:00.000Z';
     apptId = (await api().post('/api/appointments').set(as(tA)).send({ patientId: pid, doctorId: hekimId, startsAt, durationMin: 30, isEmergency: false }).expect(201)).body.id;
     await api().patch(`/api/appointments/${apptId}/status`).set(as(tA)).send({ status: 'GELDI' }).expect(200);
     const n = (await api().get('/api/notifications').set(as(tH)).expect(200)).body;

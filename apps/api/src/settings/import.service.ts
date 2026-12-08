@@ -3,12 +3,13 @@ import {
   IMPORT_FIELDS, IMPORT_KINDS, isDoctorRole, isValidTc, isValidTooth, parseTime, parseTlToKurus, parseTrDate,
   type ImportKind, type ImportResult,
 } from '@dentclub/shared';
-import { eq } from 'drizzle-orm';
+import { INACTIVE_STATUSES } from '@dentclub/shared';
+import { and, asc, eq, gt, lt, notInArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
-import { CLINIC_OFFSET } from '../common/clinic-time';
+import { CLINIC_OFFSET, toClinicLocal } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
 import { appointments, openingBalances, patients, planItems, planOptions, priceItems, treatmentPlans, users } from '../db/schema';
 
@@ -77,7 +78,7 @@ export class ImportService {
   ) {}
 
   async run(kind: ImportKind, input: ImportParsed, actor: AuthUser): Promise<ImportResult> {
-    const result: ImportResult = { kind, dryRun: input.dryRun, total: input.rows.length, created: 0, skipped: 0, errors: [] };
+    const result: ImportResult = { kind, dryRun: input.dryRun, total: input.rows.length, created: 0, skipped: 0, errors: [], conflicts: [] };
     const required = IMPORT_FIELDS[kind].filter((f) => f.required);
     try {
       await this.db.transaction(async (tx) => {
@@ -98,13 +99,14 @@ export class ImportService {
         const handler = { HASTA: this.patients, RANDEVU: this.appointments, PLAN: this.plans, BAKIYE: this.balances }[kind];
         await handler.call(this, tx, valid, ctx, actor, result, err);
         result.errors.sort((a, b) => a.row - b.row);
+        result.conflicts.sort((a, b) => a.row - b.row);
         if (input.dryRun) throw new DryRun();
       });
     } catch (e) {
       if (!(e instanceof DryRun)) throw e;
     }
     if (!input.dryRun) {
-      await this.log.log({ userId: actor.id, action: 'aktarim:calistir', detail: `${IMPORT_KINDS[kind]}: ${result.created} eklendi, ${result.skipped} atlandı, ${result.errors.length} hatalı` });
+      await this.log.log({ userId: actor.id, action: 'aktarim:calistir', detail: `${IMPORT_KINDS[kind]}: ${result.created} eklendi, ${result.skipped} atlandı, ${result.errors.length} hatalı${result.conflicts.length ? `, ${result.conflicts.length} çakışan` : ''}` });
     }
     return result;
   }
@@ -152,6 +154,8 @@ export class ImportService {
 
   private async appointments(tx: Tx, rows: Row[], ctx: Awaited<ReturnType<ImportService['context']>>, actor: AuthUser, res: ImportResult, err: (r: number, m: string) => void) {
     const now = Date.now();
+    /** Bu aktarımda eklenen randevu → dosyadaki satırı. */
+    const fromFile = new Map<string, number>();
     for (const { row, values: v } of rows) {
       const pid = ctx.idx.find(v);
       if (typeof pid !== 'string') { err(row, pid[0]); continue; }
@@ -163,10 +167,24 @@ export class ImportService {
       const dur = v.sure ? Number(v.sure) : 30;
       if (!Number.isInteger(dur) || dur < 5 || dur > 480) { err(row, 'Süre 5–480 dakika olmalı'); continue; }
       const startsAt = new Date(`${date}T${time}:00${CLINIC_OFFSET}`);
-      await tx.insert(appointments).values({
-        patientId: pid, doctorId, startsAt, endsAt: new Date(startsAt.getTime() + dur * 60_000),
+      const endsAt = new Date(startsAt.getTime() + dur * 60_000);
+      const clashes = await tx
+        .select({ id: appointments.id, startsAt: appointments.startsAt, firstName: patients.firstName, lastName: patients.lastName })
+        .from(appointments).innerJoin(patients, eq(patients.id, appointments.patientId))
+        .where(and(eq(appointments.doctorId, doctorId), notInArray(appointments.status, [...INACTIVE_STATUSES]), lt(appointments.startsAt, endsAt), gt(appointments.endsAt, startsAt)))
+        .orderBy(asc(appointments.startsAt));
+      const [added] = await tx.insert(appointments).values({
+        patientId: pid, doctorId, startsAt, endsAt,
         status: startsAt.getTime() < now ? 'TAMAMLANDI' : 'PLANLANDI', note: v.not?.trim() || null, createdById: actor.id,
-      });
+      }).returning({ id: appointments.id });
+      fromFile.set(added.id, row);
+      if (clashes.length) {
+        const others = clashes.map((c) => {
+          const other = fromFile.get(c.id);
+          return other ? `dosyadaki satır ${other}` : `kayıtlı randevu (${c.firstName} ${c.lastName}, ${toClinicLocal(c.startsAt).time.slice(0, 5)})`;
+        });
+        res.conflicts.push({ row, message: `${v.hekim.trim()}, ${v.tarih.trim()} ${time}: ${others.join(', ')} ile çakışıyor` });
+      }
       res.created++;
     }
   }

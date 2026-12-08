@@ -56,6 +56,12 @@ import {
   type PriceItem,
   type RejectReason,
   APPOINTMENT_STATUSES,
+  INACTIVE_STATUSES,
+  RESCHEDULE_TEMPLATE,
+  RESCHEDULE_DELAY_MIN,
+  namesDoctor,
+  NO_DOCTOR_IN_MESSAGE,
+  MOVABLE_STATUSES,
   APPOINTMENT_TRANSITIONS,
   ROLE_PERMISSIONS,
   type AppointmentStatus,
@@ -248,6 +254,19 @@ function ensureDay(date: string) {
   if (date < today) return seedDay(date, new Date(at(date, '23:59')));
   if (date === today) return seedDay(date, new Date());
   if (date <= addDays(today, 7)) seedDay(date, new Date(at(date, '00:00')));
+}
+
+/** API'deki kural: çakışma her durumda reddedilir, mesai dışı onay ister. */
+const rows_ = () => rows;
+function checkSlot(slot: { doctorId: string; unitId: string | null; start: Date; end: Date; exceptId?: string }, allowOffShift?: boolean) {
+  const live = rows.filter((r) => r.id !== slot.exceptId && !INACTIVE_STATUSES.includes(r.status) && new Date(r.startsAt) < slot.end && new Date(r.endsAt) > slot.start);
+  if (live.some((r) => r.doctorId === slot.doctorId)) throw new ApiError(409, 'Hekimin bu saatte başka randevusu var.');
+  if (slot.unitId && live.some((r) => r.unitId === slot.unitId)) throw new ApiError(409, 'Ünit bu saatte dolu.');
+  const s = minutesOfDay(slot.start.toISOString());
+  const e = s + Math.round((slot.end.getTime() - slot.start.getTime()) / 60_000);
+  const day = weekday(clinicDate(slot.start));
+  const inShift = doctors.find((d) => d.id === slot.doctorId)!.shifts.some((x) => x.weekday === day && toMin(x.startsAt) % 1440 <= s && toMin(x.endsAt) >= e);
+  if (!inShift && !allowOffShift) throw new ApiError(400, 'Seçilen saat hekimin vardiyası dışında.', [{ field: 'offShift', message: 'Mesai dışı randevu onay gerektirir.' }]);
 }
 
 function view(r: Row): AppointmentView {
@@ -663,9 +682,10 @@ function demoLogs(): AccessLogEntry[] {
   return logDb;
 }
 const SEED_MSG: [MessageTemplate['event'], MessageTemplate['channel'], string, string][] = [
-  ['RANDEVU_ONAY', 'SMS', 'Randevu onayı (SMS)', 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}'],
+  ['RANDEVU_ONAY', 'SMS', 'Randevu onayı (SMS)', 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz oluşturulmuştur. {klinik}'],
   ['RANDEVU_HATIRLATMA', 'SMS', 'Randevu hatırlatma (SMS)', 'Sayın {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için: {link} {klinik}'],
   ['RANDEVU_HATIRLATMA', 'WHATSAPP', 'Randevu hatırlatma (WhatsApp)', 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için bağlantıya dokunun: {link} {klinik}'],
+  ['RANDEVU_DEGISIKLIK', 'SMS', 'Randevu değişikliği (SMS)', RESCHEDULE_TEMPLATE],
   ['TEDAVI_SONRASI', 'WHATSAPP', 'Tedavi sonrası bilgilendirme', 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}'],
   ['KONTROL_HATIRLATMA', 'SMS', 'Kontrol zamanı', 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}'],
   ['YARIM_TEDAVI', 'SMS', 'Yarım kalan tedavi', 'Sayın {hasta}, tedavinizin devam eden aşamaları için sizi bekliyoruz. Uygun gününüzü bildirmek için bizi arayabilirsiniz. {klinik}'],
@@ -702,7 +722,8 @@ export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'sav
     if (title.length < 3) f.push({ field: 'title', message: 'Başlık gerekli' });
     if (body.length < 10) f.push({ field: 'body', message: 'Mesaj metni gerekli' });
     const bad = unknownMessageVars(body);
-    if (bad.length) f.push({ field: 'body', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
+    if (bad.includes('hekim') || namesDoctor(body, doctors.map((d) => d.name))) f.push({ field: 'body', message: NO_DOCTOR_IN_MESSAGE });
+    else if (bad.length) f.push({ field: 'body', message: `Tanımsız değişken: ${bad.map((k) => `{${k}}`).join(', ')}` });
     for (const m of adIssues(body)) f.push({ field: 'body', message: `Reklam yasağı: ${m}` });
     if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
     if (msgDb.some((m) => m.id !== id && m.title === title)) throw new ApiError(409, 'Bu başlıkla bir şablon zaten var.');
@@ -740,6 +761,8 @@ export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'sav
     await sleep(300);
     needPerm('ayar:yonet');
     const errors: { row: number; message: string }[] = [];
+    const conflicts: { row: number; message: string }[] = [];
+    const taken: { row: number; doctor: string; from: number; to: number }[] = [];
     let created = 0;
     let skipped = 0;
     const req = IMPORT_FIELDS[kind].filter((x) => x.required);
@@ -771,8 +794,21 @@ export const demoSettingsApi: Pick<Api, 'accessLogs' | 'messageTemplates' | 'sav
       }
       if (e) errors.push({ row, message: e });
       else created++;
+      if (!e && kind === 'RANDEVU') {
+        const date = parseTrDate(v.tarih)!;
+        const time = parseTime(v.saat)!;
+        const from = Date.parse(at(date, time));
+        const slot = { row, doctor: docName(v.hekim), from, to: from + Number(v.sure || 30) * 60_000 };
+        ensureDay(date);
+        const others = [
+          ...taken.filter((t) => t.doctor === slot.doctor && t.from < slot.to && t.to > slot.from).map((t) => `dosyadaki satır ${t.row}`),
+          ...rows_().filter((r) => docName(doctors.find((d) => d.id === r.doctorId)!.name) === slot.doctor && !INACTIVE_STATUSES.includes(r.status) && Date.parse(r.startsAt) < slot.to && Date.parse(r.endsAt) > slot.from).map((r) => { const p = findPatient(r.patientId); return `kayıtlı randevu (${p.firstName} ${p.lastName})`; }),
+        ];
+        if (others.length) conflicts.push({ row, message: `${v.hekim}, ${v.tarih} ${time}: ${others.join(', ')} ile çakışıyor` });
+        taken.push(slot);
+      }
     }
-    return { kind, dryRun, total: rows.length, created, skipped, errors };
+    return { kind, dryRun, total: rows.length, created, skipped, errors, conflicts };
   },
   async backupStatus() {
     await sleep(60);
@@ -1118,7 +1154,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
 };
 
 // ── Hatırlatmalar (DENT-17) — API kurallarının aynası ──
-interface DemoOut extends OutboundMessageView { patientId: string; appointmentId: string | null; token: string | null }
+interface DemoOut extends OutboundMessageView { patientId: string; appointmentId: string | null; token: string | null; slotAt?: string; sendAfter?: number }
 const outDb: DemoOut[] = [];
 const recallSeed = (i: number): { lastVisit: string | null; open: number } => {
   const today = clinicDate();
@@ -1158,6 +1194,7 @@ function demoDispatch(p: DemoPatient, kind: OutboundKind, extra: { appointmentId
       body = renderMessage(tpl.body, { hasta: `${p.firstName} ${p.lastName}`, klinik: channelDb.clinicName, ...extra.vars });
       const ad = adIssues(body);
       if (ad.length) reason = `Şablon reklam kuralına aykırı: ${ad[0]}`;
+      else if (namesDoctor(tpl.body, doctors.map((d) => d.name))) reason = NO_DOCTOR_IN_MESSAGE;
     }
   }
   const token = extra.appointmentId ? uid() + uid() + uid() : null;
@@ -1166,31 +1203,51 @@ function demoDispatch(p: DemoPatient, kind: OutboundKind, extra: { appointmentId
   }
   return { ok: !reason, reason, token: token ?? undefined };
 }
+/** API kuralı: hastaya mesaj gittiyse yeni saat beklemeyle sıraya alınır; bildiği saate dönülürse gönderilmez. */
+function demoRescheduled(r: Row): 'PLANLANDI' | 'ONAYLANDI' {
+  for (let i = outDb.length - 1; i >= 0; i--) if (outDb[i].appointmentId === r.id && outDb[i].status === 'BEKLIYOR') outDb.splice(i, 1);
+  const known = outDb.find((o) => o.appointmentId === r.id && o.status === 'GONDERILDI');
+  if (!known) return 'PLANLANDI';
+  if (known.slotAt === r.startsAt) return known.reply === 'ONAY' ? 'ONAYLANDI' : 'PLANLANDI';
+  const p = findPatient(r.patientId);
+  outDb.unshift({ id: uid(), patientId: p.id, patient: { id: p.id, name: `${p.firstName} ${p.lastName}` }, appointmentId: r.id, token: null, slotAt: r.startsAt, sendAfter: Date.now() + RESCHEDULE_DELAY_MIN * 60_000, kind: 'RANDEVU_DEGISIKLIK', channel: null, status: 'BEKLIYOR', error: null, body: null, reply: null, by: session?.fullName ?? null, createdAt: new Date().toISOString() });
+  return 'PLANLANDI';
+}
+function demoSendPending() {
+  for (const q of outDb.filter((o) => o.status === 'BEKLIYOR' && o.sendAfter! <= Date.now())) {
+    outDb.splice(outDb.indexOf(q), 1);
+    const r = rows.find((x) => x.id === q.appointmentId);
+    if (r && Date.parse(r.startsAt) > Date.now() && ['PLANLANDI', 'ONAYLANDI'].includes(r.status)) demoAppointmentMessage('RANDEVU_DEGISIKLIK', r);
+  }
+}
+function demoAppointmentMessage(kind: OutboundKind, r: Row) {
+  const local = new Date(Date.parse(r.startsAt) + 3 * 3_600_000).toISOString();
+  const token = uid() + uid() + uid();
+  demoDispatch(findPatient(r.patientId), kind, { appointmentId: r.id, record: true, vars: { tarih: `${local.slice(8, 10)}.${local.slice(5, 7)}.${local.slice(0, 4)}`, saat: local.slice(11, 16), link: `${location.origin}${location.pathname}#r/${token}` } });
+  Object.assign(outDb[0], { token, slotAt: r.startsAt });
+}
 function demoReminders() {
+  demoSendPending();
   const today = clinicDate();
   [today, addDays(today, 1), addDays(today, 2)].forEach(ensureDay);
   const now = Date.now();
   const until = now + channelDb.reminderHours * 3_600_000;
   for (const r of rows) {
     const t = new Date(r.startsAt).getTime();
-    if (t <= now || t > until || !['PLANLANDI', 'ONAYLANDI'].includes(r.status) || outDb.some((o) => o.appointmentId === r.id)) continue;
-    const local = new Date(t + 3 * 3_600_000).toISOString();
-    const token = uid() + uid() + uid();
-    const d = doctors.find((x) => x.id === r.doctorId)!;
-    demoDispatch(findPatient(r.patientId), 'RANDEVU_HATIRLATMA', { appointmentId: r.id, record: true, vars: { tarih: `${local.slice(8, 10)}.${local.slice(5, 7)}.${local.slice(0, 4)}`, saat: local.slice(11, 16), hekim: d.name, link: `${location.origin}${location.pathname}#r/${token}` } });
-    outDb[0].token = token;
+    if (t <= now || t > until || !['PLANLANDI', 'ONAYLANDI'].includes(r.status) || outDb.some((o) => o.appointmentId === r.id && (o.status === 'BEKLIYOR' || o.slotAt === r.startsAt))) continue;
+    demoAppointmentMessage('RANDEVU_HATIRLATMA', r);
   }
 }
 function byToken(token: string) {
   const o = outDb.find((x) => x.token === token && x.status === 'GONDERILDI');
-  const r = o && rows.find((x) => x.id === o.appointmentId);
+  const r = o && rows.find((x) => x.id === o.appointmentId && x.startsAt === o.slotAt);
   if (!o || !r) throw new ApiError(404, 'Bağlantı geçersiz.');
   return { o, r };
 }
 const publicView = (token: string) => {
   const { o, r } = byToken(token);
   const p = findPatient(r.patientId);
-  return { firstName: p.firstName, startsAt: r.startsAt, doctor: doctors.find((d) => d.id === r.doctorId)!.name, clinicName: channelDb.clinicName, reply: o.reply, closed: !o.reply && (new Date(r.startsAt).getTime() <= Date.now() || !['PLANLANDI', 'ONAYLANDI'].includes(r.status)) };
+  return { firstName: p.firstName, startsAt: r.startsAt, clinicName: channelDb.clinicName, reply: o.reply, closed: !o.reply && (new Date(r.startsAt).getTime() <= Date.now() || !['PLANLANDI', 'ONAYLANDI'].includes(r.status)) };
 };
 
 export const demoRecallApi: Pick<Api, 'recall' | 'sendRecall' | 'publicReminder' | 'answerReminder'> = {
@@ -1276,6 +1333,14 @@ export const demoApi: Api = {
     ensureDay(date);
     return rows.filter((r) => clinicDate(new Date(r.startsAt)) === date).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map(view);
   },
+  async listRange(from, to) {
+    await sleep();
+    for (let d = from; d <= to; d = addDays(d, 1)) ensureDay(d);
+    return rows
+      .filter((r) => { const d = clinicDate(new Date(r.startsAt)); return d >= from && d <= to; })
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .map(view);
+  },
   async today() {
     const date = clinicDate();
     const list = await demoApi.listDay(date);
@@ -1299,17 +1364,7 @@ export const demoApi: Api = {
     const start = new Date(input.startsAt);
     const dur = input.durationMin ?? procs.find((p) => p.id === input.procedureTypeId)?.defaultDurationMin ?? 60;
     const end = new Date(start.getTime() + dur * 60_000);
-    if (!input.isEmergency) {
-      const date = clinicDate(start);
-      const s = minutesOfDay(start.toISOString());
-      const e = s + dur;
-      const doc = doctors.find((d) => d.id === input.doctorId)!;
-      const inShift = doc.shifts.some((x) => x.weekday === weekday(date) && toMin(x.startsAt) <= s && toMin(x.endsAt) >= e);
-      if (!inShift) throw new ApiError(400, 'Seçilen saat hekimin vardiyası dışında.');
-      const live = rows.filter((r) => r.status !== 'IPTAL' && r.status !== 'GELMEDI' && new Date(r.startsAt) < end && new Date(r.endsAt) > start);
-      if (live.some((r) => r.doctorId === input.doctorId)) throw new ApiError(409, 'Hekimin bu saatte başka randevusu var.');
-      if (input.unitId && live.some((r) => r.unitId === input.unitId)) throw new ApiError(409, 'Ünit bu saatte dolu.');
-    }
+    checkSlot({ doctorId: input.doctorId, unitId: input.unitId ?? null, start, end }, input.offShiftConfirmed || input.isEmergency);
     const r: Row = {
       id: uid(), patientId: input.patientId, doctorId: input.doctorId, unitId: input.unitId ?? null,
       procedureId: input.procedureTypeId ?? null, startsAt: start.toISOString(), endsAt: end.toISOString(),
@@ -1318,12 +1373,31 @@ export const demoApi: Api = {
     rows.push(r);
     return view(r);
   },
+  async moveAppointment(id, input) {
+    await sleep(80);
+    const r = rows.find((x) => x.id === id);
+    if (!r) throw new ApiError(404, 'Randevu bulunamadı.');
+    if (!MOVABLE_STATUSES.includes(r.status)) throw new ApiError(400, 'Yalnız planlanan ya da onaylanan randevu taşınabilir.');
+    const start = new Date(input.startsAt ?? r.startsAt);
+    const end = new Date(start.getTime() + (input.durationMin ? input.durationMin * 60_000 : Date.parse(r.endsAt) - Date.parse(r.startsAt)));
+    const doctorId = input.doctorId ?? r.doctorId;
+    checkSlot({ doctorId, unitId: r.unitId, start, end, exceptId: id }, input.offShiftConfirmed);
+    const timeChanged = start.getTime() !== Date.parse(r.startsAt);
+    Object.assign(r, { doctorId, startsAt: start.toISOString(), endsAt: end.toISOString() });
+    if (timeChanged) {
+      r.status = demoRescheduled(r);
+    }
+    return view(r);
+  },
   async changeStatus(id, status, cancelReason) {
     await sleep(80);
     const r = rows.find((x) => x.id === id);
     if (!r) throw new ApiError(404, 'Randevu bulunamadı.');
     if (!APPOINTMENT_TRANSITIONS[r.status].includes(status)) throw new ApiError(400, 'Bu durum değişikliği yapılamaz.');
     if (status === 'IPTAL' && !cancelReason) throw new ApiError(400, 'İptal nedeni yazılmalı.');
+    if (INACTIVE_STATUSES.includes(r.status) && !INACTIVE_STATUSES.includes(status)) {
+      checkSlot({ doctorId: r.doctorId, unitId: r.unitId, start: new Date(r.startsAt), end: new Date(r.endsAt), exceptId: r.id }, true);
+    }
     r.status = status;
     if (status === 'GELMEDI') patients.find((p) => p.id === r.patientId)!.noShowCount++;
     return view(r);

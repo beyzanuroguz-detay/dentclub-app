@@ -1,3 +1,4 @@
+import { Select } from './ui';
 import { IMPORT_FIELDS, IMPORT_KINDS, type BackupStatus, type ImportKind, type ImportResult } from '@dentclub/shared';
 import { DatabaseBackup, FileUp } from 'lucide-react';
 import { type ChangeEvent, useEffect, useMemo, useState } from 'react';
@@ -87,10 +88,10 @@ export function DataImport() {
               {fields.map((f) => (
                 <div key={f.key} className="field">
                   <label htmlFor={`map-${f.key}`}>{f.label}{f.required && ' *'}</label>
-                  <select id={`map-${f.key}`} value={map[f.key] ?? -1} onChange={(e) => { setMap({ ...map, [f.key]: Number(e.target.value) }); setResult(null); }}>
+                  <Select id={`map-${f.key}`} value={map[f.key] ?? -1} onChange={(e) => { setMap({ ...map, [f.key]: Number(e.target.value) }); setResult(null); }}>
                     <option value={-1}>— yok —</option>
                     {table.headers.map((h, i) => <option key={i} value={i}>{h || `Sütun ${i + 1}`}</option>)}
-                  </select>
+                  </Select>
                 </div>
               ))}
             </div>
@@ -116,13 +117,20 @@ export function DataImport() {
         )}
 
         {result && (
-          <div className={`import-result ${result.errors.length ? 'has-err' : ''}`} role="status">
+          <div className={`import-result ${result.errors.length || result.conflicts.length ? 'has-err' : ''}`} role="status">
             <strong>{result.dryRun ? 'Kontrol sonucu' : IS_DEMO ? 'Aktarıldı (önizlemede kayıt yazılmaz)' : 'Aktarım tamamlandı'}</strong>
-            <span>{result.total} satır · {result.dryRun ? 'aktarılacak' : 'eklendi'} {result.created} · zaten kayıtlı / boş {result.skipped} · hatalı {result.errors.length}</span>
+            <span>{result.total} satır · {result.dryRun ? 'aktarılacak' : 'eklendi'} {result.created} · zaten kayıtlı / boş {result.skipped} · hatalı {result.errors.length}{result.conflicts.length > 0 && ` · çakışan ${result.conflicts.length}`}</span>
             {result.errors.length > 0 && (
               <ul>{result.errors.slice(0, 50).map((e) => <li key={e.row}><span className="num">Satır {e.row}</span> {e.message}</li>)}{result.errors.length > 50 && <li className="muted">… ve {result.errors.length - 50} satır daha</li>}</ul>
             )}
             {result.dryRun && result.errors.length > 0 && <small className="muted">Hatalı satırlar aktarılmaz. Dosyayı düzeltip tekrar seçebilir ya da hatasız satırları şimdi aktarabilirsiniz.</small>}
+            {result.conflicts.length > 0 && (
+              <>
+                <strong>Şu kayıtlar çakışıyor</strong>
+                <ul>{result.conflicts.slice(0, 200).map((c) => <li key={c.row}><span className="num">Satır {c.row}</span> {c.message}</li>)}{result.conflicts.length > 200 && <li className="muted">… ve {result.conflicts.length - 200} satır daha</li>}</ul>
+                <small className="muted">{result.dryRun ? 'Aktarırsanız bu satırlar da eklenir.' : 'Bu satırlar da eklendi.'} Takvimden taşıyarak düzeltebilirsiniz.</small>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -5,7 +5,9 @@ import { ZodPipe } from '../common/zod.pipe';
 import {
   AppointmentsService,
   createAppointmentSchema,
+  moveAppointmentSchema,
   statusChangeSchema,
+  type MoveAppointmentInput,
   type CreateAppointmentInput,
   type StatusChangeInput,
 } from './appointments.service';
@@ -16,7 +18,13 @@ export class AppointmentsController {
 
   @RequirePermission('randevu:oku')
   @Get('appointments')
-  list(@Query('date') date: string | undefined, @CurrentUser() user: AuthUser) {
+  list(
+    @Query('date') date: string | undefined,
+    @Query('from') from: string | undefined,
+    @Query('to') to: string | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    if (from !== undefined || to !== undefined) return this.appointments.listRange(from ?? '', to ?? '', user.id);
     return this.appointments.listDay(date ?? clinicToday(), user.id);
   }
 
@@ -24,6 +32,16 @@ export class AppointmentsController {
   @Post('appointments')
   create(@Body(new ZodPipe(createAppointmentSchema)) body: CreateAppointmentInput, @CurrentUser() user: AuthUser) {
     return this.appointments.create(body, user.id);
+  }
+
+  @RequirePermission('randevu:yaz')
+  @Patch('appointments/:id')
+  move(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(moveAppointmentSchema)) body: MoveAppointmentInput,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.appointments.move(id, body, user.id);
   }
 
   @RequirePermission('randevu:yaz')

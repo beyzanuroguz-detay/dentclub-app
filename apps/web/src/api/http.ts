@@ -76,6 +76,7 @@ export const httpApi: Api = {
   searchPatients: (q) => call(`/patients?q=${encodeURIComponent(q)}`),
   quickPatient: (input) => call('/patients/quick', json('POST', input)),
   reports: (period) => call(`/reports/summary?period=${period}`),
+  reportDetail: (from, to) => call(`/reports/detail?from=${from}&to=${to}`),
   listPatients: ({ q, page, pageSize = 20, filter }) =>
     call(`/patients/list?q=${encodeURIComponent(q)}&page=${page}&pageSize=${pageSize}&filter=${filter}`),
   getPatient: (id) => call(`/patients/${id}`),

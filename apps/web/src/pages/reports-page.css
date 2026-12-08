@@ -1,0 +1,25 @@
+.reports-page .rp-filter { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px; }
+.rp-filter .seg { flex-wrap: wrap; }
+.rp-dates { display: flex; flex-wrap: wrap; gap: 16px; }
+.rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; }
+.rp-wide { grid-column: 1 / -1; }
+.rp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 20px; }
+.rp-kpis > div { display: grid; gap: 4px; }
+.rp-kpis span { font-size: 13.5px; color: var(--ink-2); }
+.rp-kpis b { font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--accent-ink); overflow-wrap: anywhere; }
+.rp-kpis small { font-size: 12.5px; color: var(--ink-2); }
+.rp-bars { display: flex; align-items: end; gap: 3px; height: 140px; overflow-x: auto; }
+.rp-bars > div { flex: 1 0 8px; display: grid; grid-template-rows: 1fr auto; height: 100%; align-items: end; text-align: center; }
+.rp-bars i { display: block; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--accent, #362F37); opacity: 0.75; }
+.rp-bars small { font-size: 10.5px; color: var(--ink-2); }
+.rp-hbars, .rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rp-hbars li { display: grid; grid-template-columns: 110px 1fr 36px; align-items: center; gap: 12px; font-size: 14px; }
+.rp-hbars i { height: 8px; border-radius: 99px; background: var(--line, #eee); overflow: hidden; }
+.rp-hbars em { display: block; height: 100%; border-radius: 99px; background: var(--accent, #362F37); }
+.rp-hbars b, .rp-list b { text-align: right; font-variant-numeric: tabular-nums; }
+.rp-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; font-size: 14px; }
+.rp-list a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-total { font-family: var(--serif); font-size: 26px; color: var(--accent-ink); }
+.rp-sub { margin: 8px 0 0; font-size: 15px; }
+.rp-table td, .rp-table th { white-space: nowrap; }
+@media (max-width: 560px) { .rp-list li { grid-template-columns: minmax(0, 1fr) auto; } .rp-list small { display: none; } }

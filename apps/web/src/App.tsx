@@ -12,6 +12,7 @@ import { Dashboard } from './pages/Dashboard';
 import { LabPage } from './pages/Lab';
 import { PaymentsPage } from './components/Payments';
 import { PublicReminder, RecallPage } from './pages/Recall';
+import { ReportsPage } from './pages/ReportsPage';
 import { Login } from './pages/Login';
 import { PatientDrawer } from './components/PatientDrawer';
 import { openPatient, redirectLegacy, useDataVersion, usePatientTarget } from './patientRoute';
@@ -87,8 +88,9 @@ export function App() {
         {section === 'lab' && can('lab:yaz') && <LabPage meta={meta} onAppointment={(patient, d) => setDraft({ date: d, patient })} />}
         {section === 'odemeler' && can('odeme:oku') && <PaymentsPage />}
         {section === 'hatirlatma' && can('hasta:oku') && <RecallPage />}
+        {section === 'raporlar' && can('rapor:oku') && <ReportsPage />}
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
-        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'hatirlatma', 'ayarlar'].includes(section) && <Soon item={section} />}
+        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'hatirlatma', 'raporlar', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {patient && can('hasta:oku') && (
           <PatientDrawer

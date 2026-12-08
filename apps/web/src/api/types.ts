@@ -5,6 +5,9 @@ import type {
   RecallSendResult,
   ReminderReply,
   PatientAccount,
+  CashCloseInput,
+  CashClosing,
+  EarningsView,
   PaymentInput,
   PaymentOverview,
   PaymentPlanInput,
@@ -218,6 +221,9 @@ export interface Api {
   cancelPayment(id: string, reason: string): Promise<PaymentView>;
   savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
   paymentOverview(day?: string): Promise<PaymentOverview>;
+  closeCashDay(input: CashCloseInput): Promise<CashClosing>;
+  earnings(month: string): Promise<EarningsView>;
+  lockEarnings(month: string): Promise<EarningsView>;
   remindInstallment(id: string): Promise<{ remindedAt: string }>;
   recall(): Promise<RecallOverview>;
   sendRecall(kind: RecallKind, patientIds: string[]): Promise<RecallSendResult>;

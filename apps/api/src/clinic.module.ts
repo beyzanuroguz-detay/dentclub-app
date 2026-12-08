@@ -14,6 +14,7 @@ import { LabController } from './lab/lab.controller';
 import { LabService } from './lab/lab.service';
 import { PaymentsController } from './payments/payments.controller';
 import { PaymentsService } from './payments/payments.service';
+import { EarningsService } from './payments/earnings.service';
 import { MessageSender } from './recall/message-sender';
 import { RecallController } from './recall/recall.controller';
 import { RecallService } from './recall/recall.service';
@@ -47,6 +48,6 @@ import { UsersService } from './users/users.service';
 @Module({
   imports: [AuthModule],
   controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController, PaymentsController, RecallController, StockController, PortalAuthController, PortalController, AppointmentRequestsController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, MessageSender, RecallService, StockService, PortalService, PortalGuard],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, EarningsService, MessageSender, RecallService, StockService, PortalService, PortalGuard],
 })
 export class ClinicModule {}

@@ -670,6 +670,28 @@ export const payments = pgTable(
   (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
 );
 
+// ── Kasa kapanışı ve hakediş kilidi (DENT-22) ─────────────────────────
+
+/** Gün sonu kasa sayımı. Kapanan güne ödeme girilmez, ödeme iptal edilmez. */
+export const cashClosings = pgTable('cash_closings', {
+  day: date('day').primaryKey(),
+  totals: jsonb('totals').notNull(),
+  expectedCashKurus: integer('expected_cash_kurus').notNull(),
+  countedKurus: integer('counted_kurus').notNull(),
+  note: text('note'),
+  closedById: uuid('closed_by_id').notNull().references(() => users.id),
+  closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Ay sonu hakediş dökümü kilidi: kilitlenen ayın satırları dondurulur, o aya ödeme girilmez. */
+export const earningLocks = pgTable('earning_locks', {
+  month: text('month').primaryKey(),
+  rows: jsonb('rows').notNull(),
+  unassignedKurus: integer('unassigned_kurus').notNull().default(0),
+  lockedById: uuid('locked_by_id').notNull().references(() => users.id),
+  lockedAt: timestamp('locked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Hatırlatmalar (DENT-17) ────────────────────────────────────────────
 
 /** Hastaya giden her hatırlatmanın kaydı (gönderilen, atlanan, hatalı). Randevu hatırlatmasında onay/erteleme bağlantısı token'ı. */

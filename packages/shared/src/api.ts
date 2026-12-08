@@ -1468,6 +1468,8 @@ export interface PaymentOverview {
   day: string;
   dayTotals: Partial<Record<PaymentMethod, number>>;
   dayPayments: (PaymentView & { patientName: string })[];
+  /** Gün kapatıldıysa sayım kaydı (DENT-22); kapalı güne ödeme girilmez, iptal edilmez. */
+  closing: import('./earnings').CashClosing | null;
 }
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);

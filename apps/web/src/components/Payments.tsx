@@ -4,6 +4,7 @@ import { Fragment } from 'react';
 import { PatientName } from './PatientName';
 import {
   formatKurus, parseTlToKurus, PAYMENT_METHODS, PAYMENT_PLAN_TYPES, splitInstallments,
+  EARNING_RULES, type EarningsView,
   type DueInstallment, type PatientAccount, type PaymentMethod, type PaymentOverview, type PaymentPlanType, type PlanAccount,
 } from '@dentclub/shared';
 import { AlertTriangle, Ban, BellRing, Plus, X } from 'lucide-react';
@@ -235,10 +236,103 @@ export function PaymentsPage() {
             {Object.entries(PAYMENT_METHODS).map(([k, v]) => <Stat key={k} label={v} v={tl(o.dayTotals[k as PaymentMethod] ?? 0)} />)}
             <Stat label="Toplam" strong v={tl(Object.values(o.dayTotals).reduce((n, x) => n + (x ?? 0), 0))} />
           </div>
+          <CashClose o={o} onDone={load} />
           <ul className="tpl-list">
             {o.dayPayments.map((x) => <li key={x.id}><div><PatientName id={x.patientId} name={x.patientName} tab="odeme" /> <small className="muted">{x.refund ? 'İade −' : ''}{tl(x.amountKurus)} · {PAYMENT_METHODS[x.method]} · {x.by}</small></div></li>)}
           </ul>
         </div>
+      )}
+      {can('hakedis:oku') && <Earnings />}
+    </div>
+  );
+}
+
+/** DENT-22: gün sonu nakit sayımı ve kapanış. Kapanan güne ödeme girilmez. */
+function CashClose({ o, onDone }: { o: PaymentOverview; onDone(): void }) {
+  const { can } = useSession();
+  const [counted, setCounted] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const c = o.closing;
+  if (c) {
+    return (
+      <p className={`pay-close ${c.diffKurus ? 'off' : 'ok'}`}>
+        Kasa kapatıldı · sayılan nakit {tl(c.countedKurus)} · beklenen {tl(c.expectedCashKurus)} · fark {c.diffKurus > 0 ? '+' : ''}{tl(c.diffKurus)}
+        <small className="muted block">{c.by} · {new Date(c.at).toLocaleString('tr-TR')}{c.note ? ` · ${c.note}` : ''}</small>
+      </p>
+    );
+  }
+  if (!can('odeme:yaz')) return null;
+  async function close(e: FormEvent) {
+    e.preventDefault();
+    const k = parseTlToKurus(counted);
+    if (k === null) return setError('Sayılan nakit tutarını girin.');
+    try { await api.closeCashDay({ day: o.day, countedKurus: k, note: note || null }); setCounted(''); setNote(''); setError(null); onDone(); } catch (err) { setError((err as Error).message); }
+  }
+  return (
+    <form className="pay-close-form" onSubmit={close}>
+      <input aria-label="Sayılan nakit" inputMode="decimal" placeholder="Sayılan nakit (₺)" value={counted} onChange={(e) => setCounted(e.target.value)} />
+      <input aria-label="Not" placeholder="Not (fark varsa)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="btn primary small">Günü kapat</button>
+      {error && <div className="alert" role="alert">{error}</div>}
+    </form>
+  );
+}
+
+const lastMonths = (n: number) => {
+  const [y, m] = clinicDate().split('-').map(Number);
+  return Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - i, 1)); return d.toISOString().slice(0, 7); });
+};
+const monthName = (ym: string) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+
+/** DENT-22: ay sonu hekim hakedişi. Yalnız hekimler görür; hekim kendi satırını, yönetici hepsini. Yönetici biten ayı kilitler. */
+function Earnings() {
+  const { user } = useSession();
+  const months = lastMonths(12);
+  const [month, setMonth] = useState(months[1]);
+  const [v, setV] = useState<EarningsView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.earnings(month).then((x) => { setV(x); setError(null); }, (e) => setError(e.message));
+  useEffect(() => { load(); }, [month]);
+  const admin = user?.role === 'YONETICI';
+  async function lock() {
+    try { setV(await api.lockEarnings(month)); } catch (e) { setError((e as Error).message); }
+  }
+  const sum = (k: 'doctorKurus' | 'bonusKurus' | 'companyKurus' | 'netKurus') => v?.rows.reduce((n, r) => n + r[k], 0) ?? 0;
+  return (
+    <div className="glass card">
+      <div className="card-head">
+        <h2>Hekim hakedişi</h2>
+        <Select aria-label="Ay" value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+        </Select>
+      </div>
+      <p className="muted small">Net kâr = tahsilat − iade − lab maliyeti. Hekim %{EARNING_RULES.HEKIM.doctorPct}, şirket %{EARNING_RULES.HEKIM.companyPct}; gece hekimine ayrıca %{EARNING_RULES.GECE_HEKIMI.bonusPct} gece primi.</p>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {v && (
+        <>
+          <table className="pay-table">
+            <thead><tr><th>Hekim</th><th>Tahsilat</th><th>İade</th><th>Lab</th><th>Net kâr</th><th>Hekim payı</th><th>Prim</th><th>Şirket payı</th></tr></thead>
+            <tbody>
+              {v.rows.map((r) => (
+                <tr key={r.doctor.id}>
+                  <td>{r.doctor.name}</td><td>{tl(r.collectedKurus)}</td><td>{tl(r.refundKurus)}</td><td>{tl(r.labKurus)}</td>
+                  <td>{tl(r.netKurus)}</td><td>{tl(r.doctorKurus)}</td><td>{r.bonusKurus ? tl(r.bonusKurus) : '—'}</td><td>{tl(r.companyKurus)}</td>
+                </tr>
+              ))}
+              {v.rows.length === 0 && <tr><td colSpan={8} className="muted">Kayıt yok.</td></tr>}
+            </tbody>
+            {admin && v.rows.length > 1 && (
+              <tfoot><tr><td>Toplam</td><td colSpan={3} /><td>{tl(sum('netKurus'))}</td><td>{tl(sum('doctorKurus'))}</td><td>{tl(sum('bonusKurus'))}</td><td>{tl(sum('companyKurus'))}</td></tr></tfoot>
+            )}
+          </table>
+          {admin && !!v.unassignedKurus && <p className="muted small">Plana bağlı olmayan tahsilat {tl(v.unassignedKurus)} hakedişe girmedi.</p>}
+          <div className="pay-lock">
+            {v.locked
+              ? <span className="badge tiny">Kilitli · {v.locked.by} · {new Date(v.locked.at).toLocaleDateString('tr-TR')}</span>
+              : admin && month < months[0] && <button className="btn small" onClick={lock}>Ayı kilitle</button>}
+          </div>
+        </>
       )}
     </div>
   );

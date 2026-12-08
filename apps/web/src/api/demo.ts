@@ -122,6 +122,7 @@ import {
   type PrescriptionView,
   type RxItem,
   type RxTemplate,
+  computeEarning, monthRange, type CashClosing, type EarningRole, type EarningRow,
 } from '@dentclub/shared';
 import { addDays, at, clinicDate, minutesOfDay, toMin, weekday } from '../format';
 
@@ -1100,7 +1101,68 @@ function seedPayments() {
 }
 const payView = ({ createdByRole: _r, ...x }: DemoPayment): PaymentView => ({ ...x });
 
-export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment'> = {
+// ── DENT-22 kasa kapanışı ve hakediş (API kurallarının aynası) ──
+const closeDb = new Map<string, CashClosing>();
+const lockDb = new Map<string, { at: string; by: string; rows: EarningRow[]; unassignedKurus: number }>();
+function assertOpen(day: string) {
+  if (closeDb.has(day)) throw new ApiError(409, 'Bu günün kasası kapatıldı; ödeme girilemez ya da iptal edilemez.');
+  if (lockDb.has(day.slice(0, 7))) throw new ApiError(409, 'Bu ayın hakedişi kilitlendi; ödeme girilemez ya da iptal edilemez.');
+}
+function computeEarnings(month: string) {
+  const { from, to } = monthRange(month);
+  const plans = new Map(approvedPlans().map((p) => [p.id, p.doctor.id]));
+  const v = new Map<string, { c: number; r: number; l: number }>();
+  const get = (id: string) => v.get(id) ?? v.set(id, { c: 0, r: 0, l: 0 }).get(id)!;
+  let unassignedKurus = 0;
+  for (const x of payDb) {
+    if (x.cancelledAt || x.paidAt < from || x.paidAt > to) continue;
+    const d = x.planId ? plans.get(x.planId) : undefined;
+    if (!d) unassignedKurus += x.refund ? -x.amountKurus : x.amountKurus;
+    else if (x.refund) get(d).r += x.amountKurus;
+    else get(d).c += x.amountKurus;
+  }
+  for (const o of labOrderDb) {
+    const day = o.deliveredAt ?? o.sentAt;
+    if (o.costKurus && day && day >= from && day <= to) get(o.doctorId).l += o.costKurus;
+  }
+  const rows: EarningRow[] = doctors.map((d) => {
+    const x = v.get(d.id) ?? { c: 0, r: 0, l: 0 };
+    const role = d.role as EarningRole;
+    return { doctor: { id: d.id, name: d.name, role }, collectedKurus: x.c, refundKurus: x.r, labKurus: x.l, ...computeEarning(x.c, x.r, x.l, role) };
+  });
+  return { rows, unassignedKurus };
+}
+
+export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment' | 'closeCashDay' | 'earnings' | 'lockEarnings'> = {
+  async closeCashDay(input) {
+    await sleep();
+    needPerm('odeme:yaz');
+    if (input.day > clinicDate()) throw new ApiError(400, 'İleri tarihli gün kapatılamaz.');
+    if (closeDb.has(input.day)) throw new ApiError(409, 'Bu günün kasası zaten kapatıldı.');
+    const totals: CashClosing['totals'] = {};
+    for (const x of payDb) if (x.paidAt === input.day && !x.cancelledAt) totals[x.method] = (totals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
+    const exp = totals.NAKIT ?? 0;
+    const c: CashClosing = { day: input.day, totals, expectedCashKurus: exp, countedKurus: input.countedKurus, diffKurus: input.countedKurus - exp, note: input.note || null, by: session!.fullName, at: new Date().toISOString() };
+    closeDb.set(input.day, c);
+    return c;
+  },
+  async earnings(month) {
+    await sleep(60);
+    needPerm('hakedis:oku');
+    seedPayments();
+    const l = lockDb.get(month);
+    const { rows, unassignedKurus } = l ?? computeEarnings(month);
+    const admin = session!.role === 'YONETICI';
+    return { month, locked: l ? { at: l.at, by: l.by } : null, rows: admin ? rows : rows.filter((r) => r.doctor.id === session!.id), unassignedKurus: admin ? unassignedKurus : null };
+  },
+  async lockEarnings(month) {
+    await sleep();
+    if (session?.role !== 'YONETICI') throw new ApiError(403, 'Hakedişi yalnız yönetici kilitler.');
+    if (month >= clinicDate().slice(0, 7)) throw new ApiError(400, 'Yalnız biten ay kilitlenir.');
+    if (lockDb.has(month)) throw new ApiError(409, 'Bu ay zaten kilitli.');
+    lockDb.set(month, { at: new Date().toISOString(), by: session.fullName, ...computeEarnings(month) });
+    return this.earnings(month);
+  },
   async account(pid) {
     await sleep(60);
     needPerm('odeme:oku');
@@ -1121,6 +1183,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     needPerm('odeme:yaz');
     if (!input.amountKurus || input.amountKurus <= 0) throw new ApiError(400, 'Tutar sıfırdan büyük olmalı', [{ field: 'amountKurus', message: 'Tutar sıfırdan büyük olmalı' }]);
     if (input.paidAt > clinicDate()) throw new ApiError(400, 'İleri tarihli ödeme girilemez.');
+    assertOpen(input.paidAt);
     const plan = input.planId ? approvedPlans(pid).find((p) => p.id === input.planId) : null;
     if (input.planId && !plan) throw new ApiError(409, 'Ödeme yalnız onaylı plana bağlanır.');
     const card = input.method === 'KART' || input.method === 'MAIL_ORDER';
@@ -1135,6 +1198,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     if (reason.trim().length < 5) throw new ApiError(400, 'İptal gerekçesi en az 5 karakter', [{ field: 'reason', message: 'İptal gerekçesi en az 5 karakter' }]);
     const x = payDb.find((p) => p.id === id && !p.cancelledAt);
     if (!x) throw new ApiError(404, 'Ödeme bulunamadı ya da zaten iptal.');
+    assertOpen(x.paidAt);
     Object.assign(x, { cancelledAt: new Date().toISOString(), cancelReason: reason.trim() });
     return payView(x);
   },
@@ -1159,7 +1223,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     const list = payDb.filter((x) => x.paidAt === d && !x.cancelledAt).map((x) => { const pt = findPatient(x.patientId); return { ...payView(x), patientName: `${pt.firstName} ${pt.lastName}` }; });
     const dayTotals: PaymentOverview['dayTotals'] = {};
     for (const x of list) dayTotals[x.method] = (dayTotals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
-    return { late: dues.filter((x) => x.lateDays > 0), upcoming: dues.filter((x) => x.lateDays === 0), day: d, dayTotals, dayPayments: list };
+    return { late: dues.filter((x) => x.lateDays > 0), upcoming: dues.filter((x) => x.lateDays === 0), day: d, dayTotals, dayPayments: list, closing: closeDb.get(d) ?? null };
   },
   async remindInstallment(id) {
     await sleep();

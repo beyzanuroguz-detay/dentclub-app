@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
     fileParallelism: false,
+    setupFiles: ['test/setup.ts'],
   },
   plugins: [swc.vite({ module: { type: 'es6' } })],
 });

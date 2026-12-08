@@ -683,6 +683,10 @@ export const outboundMessages = pgTable(
     token: text('token').unique(),
     reply: text('reply'),
     repliedAt: timestamp('replied_at', { withTimezone: true }),
+    /** Randevu mesajının duyurduğu başlangıç; onay bağlantısı yalnız randevu hâlâ bu saatteyse geçerlidir. */
+    slotAt: timestamp('slot_at', { withTimezone: true }),
+    /** Bekleyen (BEKLIYOR) mesajın en erken gönderim zamanı. */
+    sendAfter: timestamp('send_after', { withTimezone: true }),
     createdById: uuid('created_by_id').references(() => users.id),
     createdAt: createdAt(),
   },

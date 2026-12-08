@@ -13,7 +13,8 @@ import { LabPage } from './pages/Lab';
 import { PaymentsPage } from './components/Payments';
 import { PublicReminder, RecallPage } from './pages/Recall';
 import { Login } from './pages/Login';
-import { PatientCard } from './pages/PatientCard';
+import { PatientDrawer } from './components/PatientDrawer';
+import { openPatient, redirectLegacy, useDataVersion, usePatientTarget } from './patientRoute';
 import { Settings } from './pages/Settings';
 import { Patients } from './pages/Patients';
 import { useRoute, useSession } from './session';
@@ -32,7 +33,14 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [newPatient, setNewPatient] = useState(false);
   const [askConsent, setAskConsent] = useState<import('@dentclub/shared').PatientDetail | null>(null);
-  const [section, sub, part] = route.split('/');
+  const [section, sub] = route.split('/');
+  const patient = usePatientTarget();
+  const fresh = version + useDataVersion();
+
+  // Eski #hastalar/<id>/<sekme> linkleri listede çekmece olarak açılır.
+  useEffect(() => {
+    redirectLegacy(route);
+  }, [route]);
 
   const loadMeta = useCallback(() => api.meta().then(setMeta, () => setMeta(null)), []);
   useEffect(() => {
@@ -62,29 +70,19 @@ export function App() {
     <>
       <Backdrop />
       <Shell route={route} theme={theme} onTheme={setTheme} toneOf={toneOf}>
-        {route === 'pano' && <Dashboard key={version} meta={meta} toneOf={toneOf} onNew={() => setDraft({ date: clinicDate() })} />}
+        {route === 'pano' && <Dashboard version={fresh} meta={meta} toneOf={toneOf} onNew={() => setDraft({ date: clinicDate() })} onNewPatient={() => setNewPatient(true)} />}
         {route === 'takvim' && (
           <Calendar
             date={date}
             onDate={setDate}
             meta={meta}
             toneOf={toneOf}
-            version={version}
-            onSlot={(doctorId, time) => setDraft({ date, doctorId, time })}
+            version={fresh}
+            onSlot={(day, doctorId, time) => setDraft({ date: day, doctorId, time })}
             onNew={() => setDraft({ date })}
           />
         )}
-        {section === 'hastalar' && !sub && <Patients version={version} onNew={() => setNewPatient(true)} />}
-        {section === 'hastalar' && sub && (
-          <PatientCard
-            id={sub}
-            initialTab={part}
-            version={version}
-            toneOf={toneOf}
-            onToast={setToast}
-            onAppointment={(patient) => setDraft({ date: clinicDate(), patient })}
-          />
-        )}
+        {section === 'hastalar' && <Patients version={fresh} onNew={() => setNewPatient(true)} />}
         {section === 'planlar' && can('plan:oku') && <PlansPage />}
         {section === 'lab' && can('lab:yaz') && <LabPage meta={meta} onAppointment={(patient, d) => setDraft({ date: d, patient })} />}
         {section === 'odemeler' && can('odeme:oku') && <PaymentsPage />}
@@ -92,12 +90,21 @@ export function App() {
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
         {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'hatirlatma', 'ayarlar'].includes(section) && <Soon item={section} />}
 
+        {patient && can('hasta:oku') && (
+          <PatientDrawer
+            target={patient}
+            version={fresh}
+            toneOf={toneOf}
+            onToast={setToast}
+            onAppointment={(p) => setDraft({ date: clinicDate(), patient: p })}
+          />
+        )}
         {newPatient && (
           <PatientForm
             onClose={() => setNewPatient(false)}
             onSaved={(p) => {
               setNewPatient(false);
-              location.hash = `hastalar/${p.id}`;
+              openPatient(p.id);
               setToast(`${p.firstName} ${p.lastName} kaydedildi.`);
               if (!p.kvkk) setAskConsent(p);
             }}

@@ -78,6 +78,8 @@
   --radius: 18px;
   --ease: 180ms ease;
   --pad: 24px;
+  --content-max: 1680px;
+  --page-x: clamp(16px, 3vw, 56px);
   --gap: 24px;
   --wait: var(--lav);
   --ok: var(--green);

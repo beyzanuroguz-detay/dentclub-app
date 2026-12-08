@@ -1480,14 +1480,11 @@ export const demoApi: Api = {
     const days: string[] = [];
     for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length <= 120) ensureDay(d); }
     const now = Date.now();
-    const net = (x: { amountKurus: number; refund: boolean }) => (x.refund ? -x.amountKurus : x.amountKurus);
-    const docOfPlan = (planId: string | null) => (planId ? planDb.find((p) => p.id === planId)?.doctorId ?? null : null);
     const appts = rows.filter((r) => r.status !== 'IPTAL' && (!selfId || r.doctorId === selfId) && days.includes(clinicDate(new Date(r.startsAt))));
-    const pays = payDb.filter((x) => !x.cancelledAt && x.paidAt >= from && x.paidAt <= to && (!selfId || docOfPlan(x.planId) === selfId));
     const newPts = patients.filter((p) => { const d = clinicDate(new Date(p.createdAt)); return d >= from && d <= to; });
     const daily = days.map((date) => {
       const a = appts.filter((r) => clinicDate(new Date(r.startsAt)) === date);
-      return { date, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: a.filter((r) => r.status === 'GELMEDI').length, newPatients: newPts.filter((p) => clinicDate(new Date(p.createdAt)) === date).length, collectedKurus: pays.filter((x) => x.paidAt === date).reduce((n, x) => n + net(x), 0) };
+      return { date, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: a.filter((r) => r.status === 'GELMEDI').length, newPatients: newPts.filter((p) => clinicDate(new Date(p.createdAt)) === date).length };
     });
     const src = new Map<ReportSummary['sources'][number]['source'], number>();
     for (const p of newPts) src.set(p.source, (src.get(p.source) ?? 0) + 1);
@@ -1503,8 +1500,8 @@ export const demoApi: Api = {
       return {
         id: d.id, name: d.name, role: d.role, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: missed,
         noShowRate: percent(missed, a.filter((r) => new Date(r.startsAt).getTime() < now).length),
-        collectedKurus: pays.filter((x) => docOfPlan(x.planId) === d.id).reduce((n, x) => n + net(x), 0),
-        acceptedKurus: acc.filter((p) => p.doctorId === d.id).reduce((n, p) => n + p.totalKurus, 0),
+        accepted: acc.filter((p) => p.doctorId === d.id).length,
+        rejected: rej.filter((p) => p.doctorId === d.id).length,
       };
     });
     const bal = new Map<string, { id: string; name: string; doctor: string | null; remainingKurus: number }>();
@@ -1519,11 +1516,11 @@ export const demoApi: Api = {
     const missed = due.filter((r) => r.status === 'GELMEDI').length;
     const out: ReportDetail = {
       from, to, daily, doctors: docs,
-      unassignedKurus: pays.filter((x) => !docOfPlan(x.planId)).reduce((n, x) => n + net(x), 0),
       sources: [...src].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
-      offers: { accepted: acc.length, rejected: rej.length, pending: mine.filter((p) => p.status === 'TEKLIF').length, rate: percent(acc.length, decided.length), acceptedKurus: acc.reduce((n, p) => n + p.totalKurus, 0), rejectedKurus: rej.reduce((n, p) => n + p.totalKurus, 0), reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count) },
+      offers: { accepted: acc.length, rejected: rej.length, pending: mine.filter((p) => p.status === 'TEKLIF').length, rate: percent(acc.length, decided.length), reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count) },
       balance: { totalKurus: open.reduce((n, b) => n + b.remainingKurus, 0), patientCount: open.length, patients: open.slice(0, 50) },
       noShow: { due: due.length, missed, rate: percent(missed, due.length) },
+      ops: selfId ? null : { unfinished: demoCandidates().YARIM_TEDAVI.length, lateLab: labOrderDb.filter((o) => o.status === 'LABDA' && o.dueDate < clinicDate()).length },
     };
     return out;
   },

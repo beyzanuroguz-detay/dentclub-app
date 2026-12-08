@@ -15,8 +15,9 @@ import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { clinicDayRange, clinicToday, toClinicLocal } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
-import { appointments, openingBalances, patients, payments, shifts, treatmentPlans, users } from '../db/schema';
+import { appointments, labOrders, openingBalances, patients, payments, shifts, treatmentPlans, users } from '../db/schema';
 import { PlansService } from '../plans/plans.service';
+import { RecallService } from '../recall/recall.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -54,6 +55,7 @@ export class ReportsService {
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
     private readonly plans: PlansService,
+    private readonly recall: RecallService,
   ) {}
 
   /** Raporlar sayfası (Y-01…Y-06). Hekimler birbirinin rakamını görür; gece hekimi yalnız kendini. */
@@ -68,11 +70,6 @@ export class ReportsService {
       .select({ startsAt: appointments.startsAt, status: appointments.status, doctorId: appointments.doctorId })
       .from(appointments)
       .where(and(ne(appointments.status, 'IPTAL'), selfId ? eq(appointments.doctorId, selfId) : undefined, gte(appointments.startsAt, from), lt(appointments.startsAt, to)));
-    const pays = await this.db
-      .select({ paidAt: payments.paidAt, amountKurus: payments.amountKurus, refund: payments.refund, doctorId: treatmentPlans.doctorId })
-      .from(payments)
-      .leftJoin(treatmentPlans, eq(treatmentPlans.id, payments.planId))
-      .where(and(isNull(payments.cancelledAt), gte(payments.paidAt, fromDay), lte(payments.paidAt, toDay), selfId ? eq(treatmentPlans.doctorId, selfId) : undefined));
     const newPts = await this.db
       .select({ createdAt: patients.createdAt, source: patients.source })
       .from(patients)
@@ -87,7 +84,6 @@ export class ReportsService {
         completed: a.filter((r) => r.status === 'TAMAMLANDI').length,
         noShow: a.filter((r) => r.status === 'GELMEDI').length,
         newPatients: newPts.filter((p) => dayOf(p.createdAt) === d).length,
-        collectedKurus: pays.filter((p) => p.paidAt === d).reduce((n, p) => n + net(p), 0),
       });
     }
 
@@ -127,11 +123,11 @@ export class ReportsService {
           completed: a.filter((r) => r.status === 'TAMAMLANDI').length,
           noShow: missed,
           noShowRate: percent(missed, done.length),
-          collectedKurus: pays.filter((p) => p.doctorId === d.id).reduce((n, p) => n + net(p), 0),
-          acceptedKurus: acc.filter((p) => p.doctor.id === d.id).reduce((n, p) => n + p.totalKurus, 0),
+          accepted: acc.filter((p) => p.doctor.id === d.id).length,
+          rejected: rej.filter((p) => p.doctor.id === d.id).length,
         };
       })
-      .filter((d) => d.appointments || d.collectedKurus || d.acceptedKurus || docs.length <= 4);
+      .filter((d) => d.appointments || d.accepted || d.rejected || docs.length <= 4);
 
     // Y-05 açık bakiye: onaylı plan + açılış bakiyesi − net ödeme.
     const approved = await this.plans.summaries(and(scopePlan, eq(treatmentPlans.status, 'ONAYLANDI')), 100_000);
@@ -173,17 +169,25 @@ export class ReportsService {
       to: toDay,
       daily,
       doctors,
-      unassignedKurus: pays.filter((p) => !p.doctorId).reduce((n, p) => n + net(p), 0),
       sources,
       offers: {
         accepted: acc.length, rejected: rej.length, pending, rate: percent(acc.length, decided.length),
-        acceptedKurus: acc.reduce((n, p) => n + p.totalKurus, 0),
-        rejectedKurus: rej.reduce((n, p) => n + p.totalKurus, 0),
         reasons: [...reasonMap].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
       },
       balance: { totalKurus: open.reduce((n, b) => n + b.remainingKurus, 0), patientCount: open.length, patients: open.slice(0, 50) },
       noShow: { due: due.length, missed, rate: percent(missed, due.length) },
+      ops: selfId ? null : await this.ops(),
     };
+  }
+
+  /** Yarım kalan tedavi (hatırlatma listesindeki) ve teslimi geçen laboratuvar işi sayısı. */
+  private async ops(): Promise<ReportDetail['ops']> {
+    const c = await this.recall.candidates();
+    const [{ n }] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(labOrders)
+      .where(and(eq(labOrders.status, 'LABDA'), lt(labOrders.dueDate, clinicToday())));
+    return { unfinished: c.YARIM_TEDAVI.length, lateLab: n };
   }
 
   async summary(period: ReportPeriod, user: AuthUser, now = new Date()): Promise<ReportSummary> {

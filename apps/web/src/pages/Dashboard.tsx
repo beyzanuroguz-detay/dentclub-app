@@ -16,7 +16,6 @@ import { PatientName } from '../components/PatientName';
 import { PatientPicker } from '../components/PatientPicker';
 import { openPatient } from '../patientRoute';
 import { Avatar } from '../components/Avatar';
-import { Reports } from '../components/Reports';
 import { Ring } from '../components/Ring';
 import { hm, longDay } from '../format';
 import { useSession } from '../session';
@@ -135,7 +134,6 @@ export function Dashboard({ meta, toneOf, onNew, onNewPatient, version }: Props)
         </article>
       </div>
 
-      {can('rapor:oku') && <Reports toneOf={toneOf} />}
 
       <div className="dash">
         <article className="glass card units">

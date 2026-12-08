@@ -61,7 +61,8 @@ describe('rapor özeti', () => {
   it('rapor detayı: Y-01…Y-06 alanları, gün sayısı', async () => {
     const res = await request(app.getHttpServer()).get('/api/reports/detail?from=2026-11-01&to=2026-11-30').set('Authorization', `Bearer ${tokens.yonetici}`).expect(200);
     expect(res.body.daily).toHaveLength(30);
-    for (const k of ['doctors', 'sources', 'offers', 'balance', 'noShow', 'unassignedKurus']) expect(res.body).toHaveProperty(k);
+    for (const k of ['doctors', 'sources', 'offers', 'balance', 'noShow', 'ops']) expect(res.body).toHaveProperty(k);
+    expect(res.body.daily[0]).not.toHaveProperty('collectedKurus');
     expect(res.body.balance.patients.every((p: { remainingKurus: number }) => p.remainingKurus > 0)).toBe(true);
   });
 

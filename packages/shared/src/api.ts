@@ -156,29 +156,28 @@ export interface ReportDoctorRow {
   completed: number;
   noShow: number;
   noShowRate: number | null;
-  /** Hekimin planlarına bağlı net tahsilat (iade düşülmüş). */
-  collectedKurus: number;
-  /** Dönemde onaylanan tekliflerin tutarı. */
-  acceptedKurus: number;
+  /** Dönemde karara bağlanan teklifler. */
+  accepted: number;
+  rejected: number;
 }
 
 export interface ReportDetail {
   from: string;
   to: string;
-  /** Y-01 günlük özet. */
-  daily: { date: string; appointments: number; completed: number; noShow: number; newPatients: number; collectedKurus: number }[];
-  /** Y-02 hekim bazında iş ve ciro (gece hekimi role ile ayrılır). */
+  /** Y-01 günlük özet. Ciro ve hakediş ilk sürümde yok (DENT-50). */
+  daily: { date: string; appointments: number; completed: number; noShow: number; newPatients: number }[];
+  /** Y-02 hekim bazında iş (gece hekimi role ile ayrılır). */
   doctors: ReportDoctorRow[];
-  /** Plana bağlanmamış tahsilat (hekime yazılamayan). */
-  unassignedKurus: number;
   /** Y-03 hasta kaynağı. */
   sources: { source: PatientSource; count: number }[];
   /** Y-04 teklif kabul/ret: dönemde karara bağlananlar; bekleyen = şu an teklifte. */
-  offers: { accepted: number; rejected: number; pending: number; rate: number | null; acceptedKurus: number; rejectedKurus: number; reasons: { reason: RejectReason; count: number }[] };
+  offers: { accepted: number; rejected: number; pending: number; rate: number | null; reasons: { reason: RejectReason; count: number }[] };
   /** Y-05 açık bakiye (bugün itibarıyla). */
   balance: { totalKurus: number; patientCount: number; patients: { id: string; name: string; doctor: string | null; remainingKurus: number }[] };
   /** Y-06 gelmeme: zamanı geçmiş, iptal edilmemiş randevular içinde gelmeyen. */
   noShow: { due: number; missed: number; rate: number | null };
+  /** Operasyon uyarıları (bugün itibarıyla); tüm hekimleri göremeyene null. */
+  ops: { unfinished: number; lateLab: number } | null;
 }
 
 /** Hastanın bugünkü klinik içi durumu (K-01/K-02 statü rozeti). */

@@ -1,3 +1,4 @@
+import { DateInput, Select } from './ui';
 import { Portal } from './Portal';
 import {
   IMAGE_KINDS,
@@ -231,19 +232,19 @@ function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onCl
           <div className="grid2">
             <div className="field">
               <label htmlFor="up-kind">Tür</label>
-              <select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
+              <Select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
                 {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <option key={k} value={k}>{IMAGE_KINDS[k]}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="field">
               <label htmlFor="up-src">Kaynak</label>
-              <select id="up-src" value={source} onChange={(e) => setSource(e.target.value as ImageSource)}>
+              <Select id="up-src" value={source} onChange={(e) => setSource(e.target.value as ImageSource)}>
                 {(Object.keys(IMAGE_SOURCES) as ImageSource[]).map((k) => <option key={k} value={k}>{IMAGE_SOURCES[k]}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="field">
               <label htmlFor="up-date">Çekim tarihi</label>
-              <input id="up-date" type="date" value={takenAt} max={clinicDate()} onChange={(e) => setTakenAt(e.target.value)} />
+              <DateInput id="up-date" value={takenAt} max={clinicDate()} onChange={(e) => setTakenAt(e.target.value)} />
               {errors.takenAt && <span className="err">{errors.takenAt}</span>}
             </div>
             <div className="field">

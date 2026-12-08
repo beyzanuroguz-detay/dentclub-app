@@ -90,6 +90,15 @@ export interface NewAppointment {
   durationMin?: number;
   isEmergency: boolean;
   note?: string;
+  /** Mesai dışı saat onay penceresinde kabul edildi. */
+  offShiftConfirmed?: boolean;
+}
+
+export interface MoveInput {
+  startsAt?: string;
+  doctorId?: string;
+  durationMin?: number;
+  offShiftConfirmed?: boolean;
 }
 
 export interface QuickPatient {
@@ -121,7 +130,10 @@ export interface Api {
   meta(): Promise<MetaView>;
   today(): Promise<DashboardToday>;
   listDay(date: string): Promise<AppointmentView[]>;
+  /** Hafta ve ay için tek istek (iki uç dahil). */
+  listRange(from: string, to: string): Promise<AppointmentView[]>;
   createAppointment(input: NewAppointment): Promise<AppointmentView>;
+  moveAppointment(id: string, input: MoveInput): Promise<AppointmentView>;
   changeStatus(id: string, status: AppointmentStatus, cancelReason?: string): Promise<AppointmentView>;
   searchPatients(q: string): Promise<PatientSummary[]>;
   quickPatient(input: QuickPatient): Promise<PatientSummary>;

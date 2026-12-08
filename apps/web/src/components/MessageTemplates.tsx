@@ -1,3 +1,4 @@
+import { Select } from './ui';
 import {
   adIssues, MARKETING_EVENTS, MESSAGE_CHANNELS, MESSAGE_EVENTS, MESSAGE_VARIABLES, renderMessage, SMS_SEGMENT,
   type ChannelSettings, type MessageChannel, type MessageEvent, type MessageTemplate,
@@ -7,7 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Portal } from './Portal';
 
-const SAMPLE = { hasta: 'Ayşe Yılmaz', tarih: '12.01.2027', saat: '10:30', hekim: 'Dt. Bersu Leylek' };
+const SAMPLE = { hasta: 'Ayşe Yılmaz', tarih: '12.01.2027', saat: '10:30' };
 
 /** Ayarlar > Mesaj şablonları ve kanallar (X-05). Gönderim sağlayıcısı DENT-16 ile bağlanır. */
 export function MessageTemplates() {
@@ -162,15 +163,15 @@ function TemplateDialog({ initial, clinic, onClose, onSaved }: { initial: Messag
           <div className="grid2">
             <div className="field">
               <label htmlFor="mt-e">Ne zaman</label>
-              <select id="mt-e" value={event} onChange={(e) => setEvent(e.target.value as MessageEvent)}>
+              <Select id="mt-e" value={event} onChange={(e) => setEvent(e.target.value as MessageEvent)}>
                 {Object.entries(MESSAGE_EVENTS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </Select>
             </div>
             <div className="field">
               <label htmlFor="mt-c">Kanal</label>
-              <select id="mt-c" value={channel} onChange={(e) => setChannel(e.target.value as MessageChannel)}>
+              <Select id="mt-c" value={channel} onChange={(e) => setChannel(e.target.value as MessageChannel)}>
                 {Object.entries(MESSAGE_CHANNELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
+              </Select>
             </div>
           </div>
           {MARKETING_EVENTS.includes(event) && <p className="muted small">Ticari ileti: yalnız ticari ileti izni (İYS) olan hastalara gönderilir.</p>}

@@ -1,3 +1,4 @@
+import { Select } from './ui';
 import { Portal } from './Portal';
 import {
   formatTRY,
@@ -486,7 +487,7 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
                   <tr key={r.key}>
                     <td><input className="mini" inputMode="numeric" aria-label="Diş (FDI)" value={r.tooth} placeholder={p?.perTooth ? '36' : '—'} onChange={(e) => patch(r.key, { tooth: e.target.value.replace(/\D/g, '').slice(0, 2) })} /></td>
                     <td>
-                      <select aria-label="İşlem" value={r.priceItemId} onChange={(e) => patch(r.key, { priceItemId: e.target.value, unit: null })}>
+                      <Select aria-label="İşlem" value={r.priceItemId} onChange={(e) => patch(r.key, { priceItemId: e.target.value, unit: null })}>
                         <option value="">İşlem seçin</option>
                         {cats.map((c) => (
                           <optgroup key={c} label={c}>
@@ -494,7 +495,7 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
                           </optgroup>
                         ))}
                         {r.priceItemId && !p && <option value={r.priceItemId}>(listeden kaldırılmış işlem)</option>}
-                      </select>
+                      </Select>
                     </td>
                     <td><input className="mini" type="number" min={1} max={32} aria-label="Adet" disabled={p?.perTooth} value={p?.perTooth ? 1 : r.qty} onChange={(e) => patch(r.key, { qty: Math.max(1, Number(e.target.value) || 1) })} /></td>
                     <td><input className="mini" type="number" min={1} max={9} aria-label="Aşama" value={r.stage} onChange={(e) => patch(r.key, { stage: Math.max(1, Number(e.target.value) || 1) })} /></td>
@@ -524,11 +525,11 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
       <div className="discount">
         <div className="field">
           <label htmlFor="pl-dt">İndirim {!canPrice && <span className="muted">(yalnız yönetici hekim)</span>}</label>
-          <select id="pl-dt" value={dType} disabled={!canPrice} onChange={(e) => setDType(e.target.value as DiscountType)}>
+          <Select id="pl-dt" value={dType} disabled={!canPrice} onChange={(e) => setDType(e.target.value as DiscountType)}>
             <option value="YOK">İndirim yok</option>
             <option value="YUZDE">Yüzde (%)</option>
             <option value="TUTAR">Tutar (TL)</option>
-          </select>
+          </Select>
         </div>
         {dType !== 'YOK' && (
           <>
@@ -573,7 +574,7 @@ ${withPrices ? `<p class="r">${o.discountKurus ? `Ara toplam ${formatTRY(o.subto
   const w = window.open('', '_blank', 'width=820,height=1000');
   if (!w) return;
   w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Tedavi planı — ${esc(plan.patient.name)}</title>
-<style>body{font:14px/1.5 system-ui,sans-serif;color:#362F37;margin:40px}h1{font-size:22px;margin:0}h2{font-size:16px;margin:28px 0 8px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e8e0da;vertical-align:top}th{font-weight:600;font-size:12px;color:#7D7079}.r{text-align:right}.sig{display:flex;gap:48px;margin-top:56px}.sig div{flex:1;border-top:1px solid #362F37;padding-top:6px;font-size:12px}small{color:#7D7079}</style></head><body>
+<style>body{font:300 14px/1.5 'Inter Display',Inter,sans-serif;letter-spacing:-0.01em;color:#362F37;margin:40px}h1{font-size:22px;font-weight:400;margin:0}h2{font-size:16px;font-weight:400;margin:28px 0 8px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e8e0da;vertical-align:top}th{font-weight:400;font-size:12px;color:#7D7079}.r{text-align:right}.sig{display:flex;gap:48px;margin-top:56px}.sig div{flex:1;border-top:1px solid #362F37;padding-top:6px;font-size:12px}small{color:#7D7079}</style></head><body>
 <h1>DentClub · Tedavi planı</h1>
 <p>${esc(plan.patient.name)} · ${esc(plan.doctor.name)} · ${new Date(plan.createdAt).toLocaleDateString('tr-TR')}${plan.version > 1 ? ` · Sürüm ${plan.version}` : ''}<br><strong>${esc(plan.title)}</strong></p>
 ${body}

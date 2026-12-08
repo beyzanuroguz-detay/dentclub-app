@@ -14,7 +14,7 @@
 .tooth.sel { background: var(--soft-2); }
 .tooth:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 1px; }
 .t-num { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.tooth.sel .t-num { color: var(--ink); font-weight: 600; }
+.tooth.sel .t-num { color: var(--ink); font-weight: 400; }
 .t-svg path { fill: var(--tooth); stroke: var(--tooth-line); stroke-width: 1.4; transition: fill var(--ease); }
 .t-svg.missing path { fill: transparent; stroke-dasharray: 3 3; opacity: 0.6; }
 .tooth:hover .t-svg path { stroke: var(--ink-2); }
@@ -36,13 +36,13 @@
 .rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .rec { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: 16px; background: var(--soft); }
 .rec.closed { opacity: 0.6; }
-.rec-tooth { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--card); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-tooth { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--card); font-weight: 400; font-variant-numeric: tabular-nums; }
 .rec-editor { display: grid; gap: 14px; padding: 20px; border-radius: 18px; background: var(--soft); }
-.chip.plan.on { background: color-mix(in srgb, var(--wait) 24%, var(--field)); border-color: var(--wait); }
+.chip.plan.on { background: color-mix(in srgb, var(--erik) 20%, transparent); }
 .chip.small { min-height: 32px; padding: 0 12px; }
 .inset { padding: 20px; border-radius: 18px; display: grid; gap: 14px; background: var(--soft); box-shadow: none; }
 .tooth-drawer { width: min(460px, calc(100% - 32px)); padding: var(--pad); gap: 28px; background: var(--card); box-shadow: var(--shadow-pop); }
-.tooth-drawer h2 { font-size: 40px; }
+.tooth-drawer h2 { font-size: 26px; }
 .tooth-drawer section { display: grid; gap: 14px; }
 
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
@@ -53,13 +53,13 @@
 .thumb.sel .thumb-img { outline: 2px solid var(--primary); outline-offset: 2px; }
 .thumb figcaption { font-size: 12.5px; }
 .check.cmp { padding: 2px 0 0; font-size: 12.5px; }
-.tooth-filter input { min-height: 42px; width: 160px; border-radius: 999px; background: var(--soft); border-color: transparent; }
+.tooth-filter input { width: 160px; }
 
 .viewer { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto 1fr; background: rgba(8, 6, 9, 0.94); color: #f3ece6; animation: fade 200ms ease both; }
 .viewer-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .viewer .icon-btn, .viewer .btn { color: #f3ece6; border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.06); }
 .viewer .slider { display: inline-flex; align-items: center; gap: 6px; }
-.viewer .slider input { width: 110px; accent-color: #D8C3B4; }
+.viewer .slider input { width: 110px; }
 .viewer-panes { display: grid; gap: 2px; min-height: 0; }
 .viewer-panes.n2 { grid-template-columns: 1fr 1fr; }
 .pane { margin: 0; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
@@ -86,4 +86,4 @@
 @media (max-width: 900px) { .tooth-panel { grid-template-columns: minmax(0, 1fr); } }
 .tooth-panel section { display: grid; gap: 14px; }
 .tooth-panel.empty p { margin: 8px 0 0; }
-.tooth-title { margin-top: 4px; font-family: var(--serif); font-size: 40px; font-weight: 600; line-height: 1.1; }
+.tooth-title { margin-top: 4px; font-size: 28px; font-weight: 300; line-height: 1.2; }

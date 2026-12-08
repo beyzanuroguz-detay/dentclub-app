@@ -120,6 +120,19 @@ describe('ayarlar: erişim logu, mesaj şablonları, veri aktarımı, yedek (DEN
     expect(ob.amountKurus).toBe(125050);
   });
 
+  it('randevu aktarımı çakışan satırları atlamaz, listeler', async () => {
+    const row = (n: number, saat: string) => ({ row: n, values: { telefon: tel(1), hekim: `Dt. Ayar${stamp}`, tarih: '11.01.2025', saat, sure: '30' } });
+    const send = (dryRun: boolean, rows: unknown[]) => api().post('/api/import/RANDEVU').set(as(tY)).send({ dryRun, rows }).expect(201);
+    const rows = [row(2, '10:00'), row(3, '10:15'), row(4, '11:00')];
+    const dry = await send(true, rows);
+    expect(dry.body.conflicts).toEqual([{ row: 3, message: expect.stringContaining('dosyadaki satır 2') }]);
+    const real = await send(false, rows);
+    expect(real.body).toMatchObject({ created: 3, skipped: 0 });
+    expect(real.body.conflicts).toHaveLength(1);
+    const again = await send(true, [row(9, '11:00')]);
+    expect(again.body.conflicts[0].message).toContain('kayıtlı randevu');
+  });
+
   it('erişim logu hasta adıyla ve alanla filtrelenir; görüntüleme de loglanır', async () => {
     const [pid] = await pids();
     await api().get(`/api/patients/${pid}`).set(as(tY)).expect(200);

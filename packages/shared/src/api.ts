@@ -32,6 +32,13 @@ export const APPOINTMENT_TRANSITIONS: Record<AppointmentStatus, readonly Appoint
   IPTAL: [],
 };
 
+/** Saati, günü, hekimi ya da süresi değiştirilebilen randevular. */
+export const MOVABLE_STATUSES: readonly AppointmentStatus[] = ['PLANLANDI', 'ONAYLANDI'];
+/** Takvimde yer tutmayan durumlar: çakışma sayılmaz. */
+export const INACTIVE_STATUSES: readonly AppointmentStatus[] = ['IPTAL', 'GELMEDI'];
+/** Tek istekte listelenebilecek en fazla gün (ay ızgarası). */
+export const APPOINTMENT_RANGE_MAX_DAYS = 42;
+
 export const PATIENT_SOURCES = [
   'KAPIDAN',
   'TAVSIYE',
@@ -818,7 +825,7 @@ export function accessActionLabel(action: string): string {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
     'kayit-ekle': 'kayıt ekle', 'kayit-kapat': 'kayıt kapat', 'uyari-gecildi': 'uyarı geçildi', 'surum-goruntule': 'sürüm görüntüle',
     'imza-goruntule': 'imza görüntüle', 'kvkk-imza-goruntule': 'KVKK imzası görüntüle', 'yeni-surum': 'yeni sürüm', ac: 'aç',
-    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti', sms: 'SMS', iptal: 'iptal', hatirlat: 'hatırlatma',
+    'sablon-ekle': 'şablon ekle', 'sablon-guncelle': 'şablon güncelle', 'kanal-guncelle': 'kanal ayarı', yukle: 'yükle', 'geciken-liste': 'geciken liste', durum: 'durum değişti', sms: 'SMS', iptal: 'iptal', hatirlat: 'hatırlatma', tasi: 'taşı', 'mesai-disi': 'mesai dışı onayı', listele: 'listele',
   };
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
@@ -831,6 +838,7 @@ export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
 export const MESSAGE_EVENTS = {
   RANDEVU_ONAY: 'Randevu oluşturulunca',
   RANDEVU_HATIRLATMA: 'Randevu hatırlatma',
+  RANDEVU_DEGISIKLIK: 'Randevu saati değişince',
   TEDAVI_SONRASI: 'Tedavi sonrası bilgilendirme',
   KONTROL_HATIRLATMA: 'Kontrol zamanı',
   ODEME_HATIRLATMA: 'Ödeme hatırlatma',
@@ -847,21 +855,34 @@ export const MESSAGE_VARIABLES = {
   hasta: 'Hasta adı soyadı',
   tarih: 'Randevu tarihi',
   saat: 'Randevu saati',
-  hekim: 'Hekim',
   klinik: 'Klinik adı',
   link: 'Randevu onay / erteleme bağlantısı',
 } as const;
-/** Hastaya giden hiçbir mesajda tutar/fiyat yer almaz (klinik kararı); bu yüzden {tutar} değişkeni yoktur. */
+/**
+ * Hastaya giden hiçbir mesajda tutar/fiyat ve hekim adı yer almaz (klinik kararı; gece hekimi gizlidir).
+ * Bu yüzden {tutar} ve {hekim} değişkenleri yoktur.
+ */
 
 /** {hasta}, {tarih} … değişkenlerini doldurur; bilinmeyen değişken olduğu gibi kalır. */
 export function renderMessage(body: string, vars: Partial<Record<keyof typeof MESSAGE_VARIABLES, string>>): string {
-  return body.replace(/\{(\w+)\}/g, (m, k: string) => (vars as Record<string, string | undefined>)[k] ?? m);
+  // Eski şablonlarda kalan {hekim} hastaya gitmez.
+  const clean = body.replace(/\s*\{hekim\}(\s+ile(?=\s|$))?/g, '');
+  return clean.replace(/\{(\w+)\}/g, (m, k: string) => (vars as Record<string, string | undefined>)[k] ?? m);
 }
 
 /** Şablonda tanımsız değişken var mı? */
 export function unknownMessageVars(body: string): string[] {
   return [...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !(k in MESSAGE_VARIABLES));
 }
+
+/** Şablon metninde elle yazılmış hekim adı ya da unvanı var mı? */
+export function namesDoctor(body: string, doctorNames: string[]): boolean {
+  const norm = (v: string) => v.toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  const text = norm(body);
+  if (/(^|[^\p{L}])(dt|dr)\.?\s+\p{L}/u.test(text)) return true;
+  return doctorNames.map((n) => norm(n).replace(/^(dt|dr)\.?\s*/, '')).some((n) => n.includes(' ') && text.includes(n));
+}
+export const NO_DOCTOR_IN_MESSAGE = 'Hastaya giden mesajda hekim adı yazılamaz.';
 
 export const SMS_SEGMENT = 155;
 
@@ -959,6 +980,8 @@ export interface ImportResult {
   created: number;
   skipped: number;
   errors: ImportRowError[];
+  /** Randevu aktarımında aynı hekimin dolu saatine denk gelen satırlar; yine de aktarılır. */
+  conflicts: ImportRowError[];
 }
 
 /** "1.250,50" / "1250.5" / "₺1.250" → kuruş. Geçersizse null. */
@@ -1271,10 +1294,10 @@ export interface PrescriptionInput {
 }
 
 /** Hastaya giden reçete SMS'i. */
-export function rxSmsText(p: Pick<PrescriptionView, 'patient' | 'doctor' | 'items' | 'createdAt'>, clinic: string): string {
+export function rxSmsText(p: Pick<PrescriptionView, 'patient' | 'items' | 'createdAt'>, clinic: string): string {
   const day = new Date(p.createdAt).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });
   const lines = p.items.map((it, i) => `${i + 1}) ${it.name} ${it.usage}${it.note ? ` ${it.note}` : ''}`);
-  return `Sayın ${p.patient.name}, ${clinic} ${day} tarihli reçeteniz (${p.doctor.name}): ${lines.join('; ')}. Geçmiş olsun.`;
+  return `Sayın ${p.patient.name}, ${clinic} ${day} tarihli reçeteniz: ${lines.join('; ')}. Geçmiş olsun.`;
 }
 
 // ── Ödeme ve taksit takibi (DENT-16) ────────────────────────────────────

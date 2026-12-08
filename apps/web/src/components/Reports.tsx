@@ -1,5 +1,5 @@
 import { PATIENT_SOURCE_LABELS, type ReportPeriod, type ReportSummary } from '@dentclub/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api } from '../api';
 import { Avatar } from './Avatar';
 import { Ring } from './Ring';
@@ -16,6 +16,8 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
   const [period, setPeriod] = useState<ReportPeriod>('week');
   const [data, setData] = useState<ReportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Grafikte seçili sütun; seçim yoksa içinde bulunulan gün/hafta. */
+  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -32,6 +34,9 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
   const last = rates?.[rates.length - 1];
   const prev = rates?.[rates.length - 2];
   const peak = data ? data.buckets.reduce((a, b) => (b.count > a.count ? b : a), data.buckets[0]) : null;
+
+  const selected = data?.buckets.some((b) => b.start === picked) ? picked : data?.buckets.find((b) => b.isCurrent)?.start;
+  const isOn = (b: ReportSummary['buckets'][number]) => b.start === selected;
 
   return (
     <section className="reports" aria-labelledby="rap-h">
@@ -53,17 +58,17 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
             <h3>{period === 'quarter' ? 'Haftalara göre randevu' : 'Günlere göre randevu'}</h3>
             {data && <span>{data.total} randevu · {p.unit} {data.previousTotal}</span>}
           </header>
-          <div className="bars" role="img" aria-label={data ? data.buckets.map((b) => `${b.label}: ${b.count}`).join(', ') : 'Yükleniyor'}>
+          <div className="bars" role="group" aria-label="Sütun seç">
             {data?.buckets.map((b) => (
-              <div key={b.start} className={`bar ${b.isCurrent ? 'cur' : ''}`} style={{ height: `${(b.count / maxBucket) * 100}%` }} title={`${b.label}: ${b.count} randevu`}>
-                {(b.isCurrent || b === peak) && b.count > 0 && <span>{b.count}</span>}
-              </div>
+              <button type="button" key={b.start} className="bar-col" aria-pressed={isOn(b)} aria-label={`${b.label}: ${b.count} randevu`} title={`${b.label}: ${b.count} randevu`} onClick={() => setPicked(b.start)}>
+                <i style={{ height: `${(b.count / maxBucket) * 100}%` }}>{(isOn(b) || b === peak) && b.count > 0 && <span>{b.count}</span>}</i>
+              </button>
             ))}
           </div>
           <div className={`bar-labels ${data && data.buckets.length > 14 ? 'sparse' : ''}`}>
             {data?.buckets.map((b, i) => (
-              <span key={b.start} className={b.isCurrent ? 'cur' : ''}>
-                {data.buckets.length > 14 && i % 5 !== 0 && !b.isCurrent ? '' : b.isCurrent && period === 'week' ? 'Bugün' : b.label}
+              <span key={b.start} className={isOn(b) ? 'cur' : ''}>
+                {data.buckets.length > 14 && i % 5 !== 0 && !isOn(b) ? '' : b.isCurrent && period === 'week' ? 'Bugün' : b.label}
               </span>
             ))}
           </div>
@@ -113,7 +118,7 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
           <div className="rings">
             {data?.doctors.map((d) => (
               <div key={d.id} className="ring-item">
-                <Ring value={d.occupancy ?? 0} size={92} tone={toneOf(d.id)} label={`${d.name} doluluk %${d.occupancy ?? 0}`} />
+                <Ring value={d.occupancy ?? 0} size={92} label={`${d.name} doluluk %${d.occupancy ?? 0}`} />
                 <span className="who"><Avatar name={d.name} tone={toneOf(d.id)} size="sm" />{d.name.replace(/^Dt\.\s*/, '').split(' ')[0]}</span>
                 <small>{d.appointments} randevu</small>
               </div>
@@ -128,6 +133,7 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
 
 /** Tek seri çizgi: boş haftalar atlanır, son değer etiketlenir. */
 function Trend({ points }: { points: (number | null)[] }) {
+  const id = useId();
   const max = 30;
   const w = 700;
   const h = 110;
@@ -137,7 +143,14 @@ function Trend({ points }: { points: (number | null)[] }) {
   return (
     <div className="trend" role="img" aria-label={`Haftalık gelmeme oranı: ${points.map((p) => (p === null ? 'veri yok' : `%${p}`)).join(', ')}`}>
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
-        <path d={path} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="currentColor" stopOpacity="0.24" />
+            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {lastPt && <path d={`${path} L${lastPt[0].toFixed(0)},${h} L${xy.find(Boolean)![0].toFixed(0)},${h} Z`} fill={`url(#${id})`} />}
+        <path d={path} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
       {lastPt && <span className="trend-end" style={{ top: `${(lastPt[1] / h) * 100}%` }}>%{points.filter((p) => p !== null).slice(-1)[0]}</span>}
     </div>

@@ -1,3 +1,7 @@
+import { inShift } from '../pages/calendarLayout';
+import { Confirm } from './Confirm';
+import { isOffShiftError } from './MoveConfirm';
+import { DateInput, Select, TimeInput } from './ui';
 import { Portal } from './Portal';
 import {
   PATIENT_SOURCE_LABELS,
@@ -42,6 +46,7 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [askOffShift, setAskOffShift] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => searchRef.current?.focus(), []);
@@ -62,6 +67,10 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
     if (proc) setDuration(proc.defaultDurationMin);
   }, [proc]);
 
+  // Uyarı yalnız bilgi verir; kayda burada engel konmaz (kural sunucudadır).
+  const chosen = meta.doctors.find((d) => d.id === doctorId);
+  const offHours = !!chosen && !!date && !!time && !inShift(chosen.shifts, date, time, duration);
+
   async function savePatient(): Promise<PatientSummary | null> {
     try {
       const p = await api.quickPatient({ ...np, nationalId: np.nationalId || undefined, referredBy: np.referredBy || undefined });
@@ -79,8 +88,14 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
     }
   }
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
+    if (offHours && (patient || creating)) return setAskOffShift(true);
+    void save(false);
+  }
+
+  async function save(offShiftConfirmed: boolean) {
+    setAskOffShift(false);
     setError(null);
     setFields({});
     setBusy(true);
@@ -100,10 +115,12 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
         durationMin: duration,
         isEmergency,
         note: note || undefined,
+        offShiftConfirmed,
       });
       onCreated(a);
     } catch (err) {
-      setError((err as Error).message);
+      if (!offShiftConfirmed && isOffShiftError(err)) setAskOffShift(true);
+      else setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -170,10 +187,10 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
                 <Field id="np-phone" label="Telefon" err={fields.phone}><input id="np-phone" type="tel" inputMode="tel" value={np.phone} onChange={set('phone')} placeholder="5XX XXX XX XX" required /></Field>
                 <Field id="np-tc" label="TC kimlik no (isteğe bağlı)" err={fields.nationalId}><input id="np-tc" inputMode="numeric" maxLength={11} value={np.nationalId} onChange={set('nationalId')} /></Field>
                 <Field id="np-src" label="Kliniği nereden duydu?" err={fields.source}>
-                  <select id="np-src" value={np.source} onChange={set('source')} required>
+                  <Select id="np-src" value={np.source} onChange={set('source')} required>
                     <option value="" disabled>Seçin</option>
                     {PATIENT_SOURCES.map((s) => <option key={s} value={s}>{PATIENT_SOURCE_LABELS[s]}</option>)}
-                  </select>
+                  </Select>
                 </Field>
                 {np.source === 'TAVSIYE' && (
                   <Field id="np-ref" label="Kim önerdi?"><input id="np-ref" value={np.referredBy} onChange={set('referredBy')} /></Field>
@@ -187,32 +204,37 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
             <legend>Randevu</legend>
             <div className="grid2">
               <Field id="na-doc" label="Hekim">
-                <select id="na-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+                <Select id="na-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
                   {meta.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}{d.role === 'GECE_HEKIMI' ? ' (gece)' : ''}</option>)}
-                </select>
+                </Select>
               </Field>
               <Field id="na-proc" label="İşlem">
-                <select id="na-proc" value={procedureTypeId} onChange={(e) => setProcedureTypeId(e.target.value)}>
+                <Select id="na-proc" value={procedureTypeId} onChange={(e) => setProcedureTypeId(e.target.value)}>
                   <option value="">Seçin</option>
                   {meta.procedureTypes.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.defaultDurationMin} dk</option>)}
-                </select>
+                </Select>
               </Field>
-              <Field id="na-date" label="Tarih"><input id="na-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+              <Field id="na-date" label="Tarih"><DateInput id="na-date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
               <div className="grid2 tight">
-                <Field id="na-time" label="Saat"><input id="na-time" type="time" step={900} value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
+                <Field id="na-time" label="Saat"><TimeInput id="na-time" step={900} value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
                 <Field id="na-dur" label="Süre (dk)"><input id="na-dur" type="number" min={5} max={480} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
               </div>
               <Field id="na-unit" label="Ünit">
-                <select id="na-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                <Select id="na-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                   <option value="">Sonra belirlenecek</option>
                   {meta.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-                </select>
+                </Select>
               </Field>
               <label className="check">
                 <input type="checkbox" checked={isEmergency} onChange={(e) => setIsEmergency(e.target.checked)} />
-                <span><strong>Acil hasta</strong><small>Vardiya ve çakışma kontrolü atlanır, araya alınır.</small></span>
+                <span><strong>Acil hasta</strong><small>Mesai dışına da alınabilir. Dolu saate randevu verilmez.</small></span>
               </label>
             </div>
+            {offHours && (
+              <div className="alert" role="status">
+                Bu saat {chosen!.name} için mesai dışı. Kaydederken onayınız istenir.
+              </div>
+            )}
             <Field id="na-note" label="Not (isteğe bağlı)"><textarea id="na-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           </fieldset>
 
@@ -222,6 +244,11 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
           </footer>
         </form>
       </div>
+      {askOffShift && (
+        <Confirm title="Mesai dışı randevu kaydedilsin mi?" confirmLabel="Mesai dışı kaydet" onConfirm={() => void save(true)} onClose={() => setAskOffShift(false)}>
+          <p>Bu saat {chosen?.name} için mesai dışı. Onayınız adınızla erişim loguna yazılır.</p>
+        </Confirm>
+      )}
     </Portal>
   );
 }

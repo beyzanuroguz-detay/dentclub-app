@@ -8,6 +8,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   type LucideIcon,
   Package,
   SlidersHorizontal,
@@ -16,6 +18,7 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { IS_DEMO } from '../api';
+import { useSidebar } from './sidebar';
 import { useSession } from '../session';
 import { Brand, type Theme, ThemeToggle } from '../theme';
 import { Avatar } from './Avatar';
@@ -67,36 +70,59 @@ interface Props {
 export function Shell({ route: fullRoute, theme, onTheme, toneOf, children }: Props) {
   const route = fullRoute.split('/')[0];
   const { user, logout, can } = useSession();
+  const { open, toggle, shortcut } = useSidebar();
+  const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  useEffect(() => setTip(null), [open, fullRoute]);
   if (!user) return null;
+  /** Kapalı menüde ad, ikonun yanında görünür (sabit konum: kaydırma alanı kırpmaz). */
+  const tipFor = (text: string) => {
+    if (open) return {};
+    const show = (e: { currentTarget: HTMLElement }) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      setTip({ text, top: r.top + r.height / 2 });
+    };
+    const hide = () => setTip(null);
+    return { onMouseEnter: show, onFocus: show, onMouseLeave: hide, onBlur: hide };
+  };
   const items = NAV.filter((n) => can(n.perm));
   const mobile = items.filter((n) => MOBILE.includes(n.route)).slice(0, 4);
   const [menu, setMenu] = useState(false);
   useEffect(() => setMenu(false), [fullRoute]);
 
   return (
-    <div className="shell">
+    <div className={`shell ${open ? '' : 'closed'}`}>
       <aside className="side">
-        <Brand />
-        <nav aria-label="Ana menü">
+        <div className="side-head">
+          <Brand />
+          <button type="button" className="side-toggle" onClick={toggle} aria-expanded={open} aria-controls="side-nav" aria-label={open ? 'Menüyü kapat' : 'Menüyü aç'} title={`${open ? 'Menüyü kapat' : 'Menüyü aç'} (${shortcut})`}>
+            {open ? <PanelLeftClose size={14} strokeWidth={1.25} /> : <PanelLeftOpen size={14} strokeWidth={1.25} />}
+          </button>
+        </div>
+        <nav id="side-nav" aria-label="Ana menü" onScroll={() => setTip(null)}>
           {items.map((n) => (
-            <a key={n.route} href={`#${n.route}`} className={`${route === n.route ? 'on' : ''} ${n.soon ? 'soon-item' : ''}`} aria-current={route === n.route ? 'page' : undefined} title={n.soon ? `Yakında · Jira ${n.soon}` : undefined}>
-              <i className="nav-dot" aria-hidden="true" />
-              <n.icon size={17} strokeWidth={1.25} aria-hidden="true" />
+            <a key={n.route} href={`#${n.route}`} className={`${route === n.route ? 'on' : ''} ${n.soon ? 'soon-item' : ''}`} aria-current={route === n.route ? 'page' : undefined} title={open && n.soon ? `Yakında · Jira ${n.soon}` : undefined} {...tipFor(n.soon ? `${n.label} · yakında` : n.label)}>
+              <n.icon size={16} strokeWidth={1.25} aria-hidden="true" />
               <span>{n.label}</span>
-
             </a>
           ))}
         </nav>
-        <div className="me">
-          <Avatar name={user.fullName} tone={toneOf(user.id)} />
-          <div>
-            <strong>{user.fullName}</strong>
-            <small>{ROLE_LABELS[user.role]}</small>
+        {open ? (
+          <div className="me">
+            <Avatar name={user.fullName} tone={toneOf(user.id)} />
+            <div>
+              <strong>{user.fullName}</strong>
+              <small>{ROLE_LABELS[user.role]}</small>
+            </div>
+            <button className="icon-btn plain small" onClick={logout} aria-label="Çıkış yap" title="Çıkış yap">
+              <LogOut size={16} strokeWidth={1.25} />
+            </button>
           </div>
-          <button className="icon-btn plain small" onClick={logout} aria-label="Çıkış yap" title="Çıkış yap">
-            <LogOut size={16} strokeWidth={1.5} />
+        ) : (
+          <button type="button" className="me-closed" onClick={toggle} aria-label={`${user.fullName}: menüyü aç`} {...tipFor(`${user.fullName} · ${ROLE_LABELS[user.role]}`)}>
+            <Avatar name={user.fullName} tone={toneOf(user.id)} size="lg" />
           </button>
-        </div>
+        )}
+        {tip && <span className="side-tip" role="tooltip" style={{ top: tip.top }}>{tip.text}</span>}
       </aside>
 
       <div className="main">

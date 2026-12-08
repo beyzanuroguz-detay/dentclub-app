@@ -13,3 +13,6 @@ dist-demo/
 # Hasta görüntüleri (DENT-8)
 apps/api/uploads/
 uploads/
+
+# Yerel Docker ayarları (şifre içerebilir)
+docker-compose.override.yml

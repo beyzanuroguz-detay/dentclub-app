@@ -62,9 +62,11 @@ export const SEED_CONSENTS: { kind: 'GENEL' | 'ISLEM'; title: string; body: stri
 
 /** Örnek mesaj şablonları (DENT-12). Klinik kendi metniyle değiştirir. */
 export const SEED_MESSAGES: { event: string; channel: 'SMS' | 'WHATSAPP' | 'EPOSTA'; title: string; body: string }[] = [
-  { event: 'RANDEVU_ONAY', channel: 'SMS', title: 'Randevu onayı (SMS)', body: 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz {hekim} ile oluşturulmuştur. {klinik}' },
+  { event: 'RANDEVU_ONAY', channel: 'SMS', title: 'Randevu onayı (SMS)', body: 'Sayın {hasta}, {tarih} {saat} tarihli randevunuz oluşturulmuştur. {klinik}' },
   { event: 'RANDEVU_HATIRLATMA', channel: 'SMS', title: 'Randevu hatırlatma (SMS)', body: 'Sayın {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için: {link} {klinik}' },
   { event: 'RANDEVU_HATIRLATMA', channel: 'WHATSAPP', title: 'Randevu hatırlatma (WhatsApp)', body: 'Merhaba {hasta}, {tarih} {saat} randevunuzu hatırlatırız. Onaylamak ya da ertelemek için bağlantıya dokunun: {link} {klinik}' },
+  { event: 'RANDEVU_DEGISIKLIK', channel: 'SMS', title: 'Randevu değişikliği (SMS)', body: 'Sayın {hasta}, randevunuz {tarih} {saat} olarak değişti. Onaylamak ya da ertelemek için: {link} {klinik}' },
+  { event: 'RANDEVU_DEGISIKLIK', channel: 'WHATSAPP', title: 'Randevu değişikliği (WhatsApp)', body: 'Merhaba {hasta}, randevunuz {tarih} {saat} olarak değişti. Onaylamak ya da ertelemek için bağlantıya dokunun: {link} {klinik}' },
   { event: 'TEDAVI_SONRASI', channel: 'WHATSAPP', title: 'Tedavi sonrası bilgilendirme', body: 'Geçmiş olsun {hasta}. İşlem sonrası bilgilendirme notunuzu ekte gönderiyoruz; sorunuz olursa bize yazabilirsiniz. {klinik}' },
   { event: 'KONTROL_HATIRLATMA', channel: 'SMS', title: 'Kontrol zamanı', body: 'Sayın {hasta}, 6 aylık diş kontrolünüzün zamanı geldi. Randevu için bizi arayabilirsiniz. {klinik}' },
   { event: 'YARIM_TEDAVI', channel: 'SMS', title: 'Yarım kalan tedavi', body: 'Sayın {hasta}, tedavinizin devam eden aşamaları için sizi bekliyoruz. Uygun gününüzü bildirmek için bizi arayabilirsiniz. {klinik}' },

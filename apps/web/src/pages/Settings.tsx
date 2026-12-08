@@ -1,3 +1,4 @@
+import { TimeInput } from '../components/ui';
 import { Portal } from '../components/Portal';
 import { ConsentTemplates } from '../components/ConsentTemplates';
 import { PriceList } from '../components/PriceList';
@@ -334,9 +335,9 @@ function UserDialog({
                 {DAYS.map((d, i) => (
                   <div key={d} className={`shift-row ${rows[i].on ? '' : 'off'}`}>
                     <label className="check inline"><input type="checkbox" checked={rows[i].on} onChange={(e) => setRow(i, { on: e.target.checked })} /><span>{d}</span></label>
-                    <input type="time" aria-label={`${d} başlangıç`} value={rows[i].startsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { startsAt: e.target.value })} />
+                    <TimeInput aria-label={`${d} başlangıç`} value={rows[i].startsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { startsAt: e.target.value })} />
                     <span className="muted">–</span>
-                    <input type="time" aria-label={`${d} bitiş`} value={rows[i].endsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { endsAt: e.target.value })} />
+                    <TimeInput aria-label={`${d} bitiş`} value={rows[i].endsAt} disabled={!rows[i].on} onChange={(e) => setRow(i, { endsAt: e.target.value })} />
                   </div>
                 ))}
               </div>

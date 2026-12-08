@@ -1,3 +1,4 @@
+import { Select } from './ui';
 import {
   isMinor,
   SIGNER_RELATIONS,
@@ -236,10 +237,10 @@ function SignDialog({ patient, templates, initial, onClose, onSaved }: { patient
           {error && <div className="alert" role="alert">{error}</div>}
           <div className="field">
             <label htmlFor="sg-t">Onam</label>
-            <select id="sg-t" value={templateId} onChange={(e) => { setTemplateId(e.target.value); setRead(false); }}>
+            <Select id="sg-t" value={templateId} onChange={(e) => { setTemplateId(e.target.value); setRead(false); }}>
               <option value="">Seçin</option>
               {templates.map((x) => <option key={x.id} value={x.id}>{x.title}{x.kind === 'GENEL' ? ' (genel)' : ''}</option>)}
-            </select>
+            </Select>
           </div>
           {t?.kind === 'ISLEM' && (
             <fieldset className="field">
@@ -263,11 +264,11 @@ function SignDialog({ patient, templates, initial, onClose, onSaved }: { patient
               <div className="grid2 tight">
                 <div className="field">
                   <label htmlFor="sg-rel">İmzalayan</label>
-                  <select id="sg-rel" value={relation} onChange={(e) => setRelation(e.target.value as SignerRelation)}>
+                  <Select id="sg-rel" value={relation} onChange={(e) => setRelation(e.target.value as SignerRelation)}>
                     {(Object.keys(SIGNER_RELATIONS) as SignerRelation[]).map((r) => (
                       <option key={r} value={r} disabled={minor && r === 'HASTA'}>{SIGNER_RELATIONS[r]}</option>
                     ))}
-                  </select>
+                  </Select>
                   {minor && <small className="muted">Hasta 18 yaşından küçük: veli ya da vasi imzalar.</small>}
                 </div>
                 <div className="field">

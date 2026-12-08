@@ -1,3 +1,7 @@
+import { useDataVersion } from '../patientRoute';
+import { DateInput, Select } from '../components/ui';
+import { Fragment } from 'react';
+import { PatientName } from '../components/PatientName';
 import {
   formatTRY, LAB_STATUS_LABELS, LAB_TRANSITIONS, LAB_FITTING_BUFFER_DAYS, parseTlToKurus,
   type LabOrderView, type LabStatus, type LabView, type MetaView, type PatientSummary, type PlanProgressItem,
@@ -25,6 +29,7 @@ export function StatusBadge({ s }: { s: LabStatus }) {
 /** L-01 iş listesi · L-02 yeni iş emri · L-03 iş detayı ve durum · L-04 kurye çıktısı. */
 export function LabPage({ meta, onAppointment }: { meta: MetaView | null; onAppointment(p: PatientSummary, date: string): void }) {
   const { can } = useSession();
+  const changed = useDataVersion();
   const [view, setView] = useState<View>('acik');
   const [labId, setLabId] = useState('');
   const [labs, setLabs] = useState<LabView[]>([]);
@@ -38,7 +43,7 @@ export function LabPage({ meta, onAppointment }: { meta: MetaView | null; onAppo
   const load = useCallback(() => {
     setList(null);
     api.labOrders({ view, labId: labId || undefined }).then(setList, (e) => setError(e.message));
-  }, [view, labId]);
+  }, [view, labId, changed]);
   useEffect(() => { loadLabs(); }, [loadLabs]);
   useEffect(load, [load]);
 
@@ -62,10 +67,10 @@ export function LabPage({ meta, onAppointment }: { meta: MetaView | null; onAppo
           <div className="seg" role="group" aria-label="İş durumu">
             {VIEWS.map(([v, l]) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{l}</button>)}
           </div>
-          <select aria-label="Laboratuvar" value={labId} onChange={(e) => setLabId(e.target.value)}>
+          <Select aria-label="Laboratuvar" value={labId} onChange={(e) => setLabId(e.target.value)}>
             <option value="">Tüm laboratuvarlar</option>
             {labs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="table-wrap">
           <table className="appt-table">
@@ -74,7 +79,7 @@ export function LabPage({ meta, onAppointment }: { meta: MetaView | null; onAppo
               {list?.map((o) => (
                 <tr key={o.id} className={`clickable ${o.lateDays ? 'late' : ''}`} onClick={() => setOpen(o.id)}>
                   <td className="num">#{o.no}</td>
-                  <td>{o.patient.name}</td>
+                  <td><PatientName id={o.patient.id} name={o.patient.name} /></td>
                   <td>{o.workType}{o.teeth && <small className="muted block">Diş {o.teeth}{o.shade && ` · ${o.shade}`}</small>}</td>
                   <td>{o.lab.name}</td>
                   <td>{o.doctor.name}</td>
@@ -107,8 +112,8 @@ export function LabAlerts() {
     <div className="alert warn lab-alert" role="status">
       <AlertTriangle size={16} strokeWidth={1.5} />
       <span>
-        <b>{list.length} laboratuvar işi gecikti:</b>{' '}
-        {list.slice(0, 3).map((o) => `${o.patient.name} · ${o.workType} (${o.lab.name}, ${o.lateDays} gün)`).join('; ')}
+        {list.length} laboratuvar işi gecikti:{' '}
+        {list.slice(0, 3).map((o, i) => <Fragment key={o.id}>{i > 0 && '; '}<PatientName id={o.patient.id} name={o.patient.name} /> · {o.workType} ({o.lab.name}, {o.lateDays} gün)</Fragment>)}
         {list.length > 3 && ` ve ${list.length - 3} iş daha`}. Laboratuvarı arayın.
       </span>
       <a className="btn small" href="#lab">Laboratuvar</a>
@@ -216,28 +221,28 @@ function NewLabOrder({ meta, labs, onClose, onSaved }: { meta: MetaView; labs: L
         <legend>İş</legend>
         {items.length > 0 && (
           <Field id="lo-item" label="Plan kalemi (isteğe bağlı)">
-            <select id="lo-item" value={f.planItemId} onChange={(e) => pick(e.target.value)}>
+            <Select id="lo-item" value={f.planItemId} onChange={(e) => pick(e.target.value)}>
               <option value="">Plandan seçmeden</option>
               {items.map((i) => <option key={i.planItemId} value={i.planItemId}>{i.tooth ? `${i.tooth} · ` : ''}{i.name} ({i.planTitle})</option>)}
-            </select>
+            </Select>
           </Field>
         )}
         <Field id="lo-work" label="İşin türü" err={fields.workType}><input id="lo-work" value={f.workType} onChange={set('workType')} placeholder="Ör. Zirkonyum kron" required /></Field>
         <Field id="lo-teeth" label="Diş(ler)" err={fields.teeth}><input id="lo-teeth" value={f.teeth} onChange={set('teeth')} placeholder="Ör. 36 ya da 14-16" /></Field>
         <Field id="lo-shade" label="Renk" err={fields.shade}><input id="lo-shade" value={f.shade} onChange={set('shade')} placeholder="Ör. A2" /></Field>
         <Field id="lo-doc" label="Hekim" err={fields.doctorId}>
-          <select id="lo-doc" value={f.doctorId} onChange={set('doctorId')} required>
+          <Select id="lo-doc" value={f.doctorId} onChange={set('doctorId')} required>
             <option value="">Seçin</option>
             {meta.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
+          </Select>
         </Field>
         <Field id="lo-lab" label="Laboratuvar (hekim seçer)" err={fields.labId}>
-          <select id="lo-lab" value={f.labId} onChange={set('labId')} required>
+          <Select id="lo-lab" value={f.labId} onChange={set('labId')} required>
             <option value="">Seçin</option>
             {labs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+          </Select>
         </Field>
-        <Field id="lo-due" label="İstenen teslim" err={fields.dueDate}><input id="lo-due" type="date" min={clinicDate()} value={f.dueDate} onChange={set('dueDate')} required /></Field>
+        <Field id="lo-due" label="İstenen teslim" err={fields.dueDate}><DateInput id="lo-due" min={clinicDate()} value={f.dueDate} onChange={set('dueDate')} required /></Field>
         <Field id="lo-cost" label="Lab maliyeti (₺)" err={fields.costKurus}><input id="lo-cost" inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Ör. 1.500" /></Field>
         <Field id="lo-note" label="Laboratuvara not" err={fields.note}><textarea id="lo-note" rows={2} value={f.note} onChange={set('note')} /></Field>
         {f.dueDate && <p className="muted full">Prova randevusu teslimden {LAB_FITTING_BUFFER_DAYS.min}–{LAB_FITTING_BUFFER_DAYS.max} gün sonra önerilir: {day(addDays(f.dueDate, LAB_FITTING_BUFFER_DAYS.min))} – {day(addDays(f.dueDate, LAB_FITTING_BUFFER_DAYS.max))}.</p>}
@@ -311,7 +316,7 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
             <>
               <div className="row"><StatusBadge s={o.status} />{o.lateDays > 0 && <span className="badge tiny warn">{o.lateDays} gün gecikti</span>}</div>
               <dl className="lab-facts">
-                <dt>Hasta</dt><dd><a className="who-link" href={`#hastalar/${o.patient.id}`}>{o.patient.name}</a></dd>
+                <dt>Hasta</dt><dd><PatientName id={o.patient.id} name={o.patient.name} /></dd>
                 <dt>Hekim</dt><dd>{o.doctor.name}</dd>
                 <dt>Laboratuvar</dt><dd>{o.lab.name}</dd>
                 <dt>Diş / renk</dt><dd>{o.teeth ?? '–'} / {o.shade ?? '–'}</dd>
@@ -333,7 +338,7 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
                 <fieldset className="na-section">
                   <legend>Durumu güncelle</legend>
                   <Field id="ls-note" label="Not (isteğe bağlı)"><input id="ls-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ör. Lab aradı, yarın gelir" /></Field>
-                  {resend && <Field id="ls-due" label="Laba geri gönderirken yeni teslim tarihi"><input id="ls-due" type="date" min={clinicDate()} value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
+                  {resend && <Field id="ls-due" label="Laba geri gönderirken yeni teslim tarihi"><DateInput id="ls-due" min={clinicDate()} value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
                   <div className="row wrap">
                     {next.map((s) => (
                       <button key={s} className={`btn small ${s === 'IPTAL' ? 'danger' : ''}`} onClick={() => run(api.setLabStatus(o.id, { status: s, note: note || null, dueDate: s === 'LABDA' ? due || null : null }))}>
@@ -349,10 +354,10 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
                   <legend>Düzenle</legend>
                   {doctor && o.status === 'HAZIRLANIYOR' && (
                     <Field id="le-lab" label="Laboratuvar">
-                      <select id="le-lab" value={edit.labId} onChange={(e) => setEdit({ ...edit, labId: e.target.value })}>{labs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+                      <Select id="le-lab" value={edit.labId} onChange={(e) => setEdit({ ...edit, labId: e.target.value })}>{labs.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select>
                     </Field>
                   )}
-                  <Field id="le-due" label="İstenen teslim"><input id="le-due" type="date" value={edit.dueDate} onChange={(e) => setEdit({ ...edit, dueDate: e.target.value })} /></Field>
+                  <Field id="le-due" label="İstenen teslim"><DateInput id="le-due" value={edit.dueDate} onChange={(e) => setEdit({ ...edit, dueDate: e.target.value })} /></Field>
                   <Field id="le-cost" label="Lab maliyeti (₺)"><input id="le-cost" inputMode="decimal" value={edit.cost} onChange={(e) => setEdit({ ...edit, cost: e.target.value })} /></Field>
                   <div className="row end full">
                     <button className="btn small" onClick={() => setEdit(null)}>Vazgeç</button>

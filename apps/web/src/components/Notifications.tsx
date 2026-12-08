@@ -2,6 +2,7 @@ import type { NotificationPage } from '@dentclub/shared';
 import { Bell } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, IS_DEMO } from '../api';
+import { openPatient, parseLegacyLink } from '../patientRoute';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -27,7 +28,10 @@ export function NotificationBell() {
   const go = async (id: string, link: string | null) => {
     setPage(await api.readNotifications([id]));
     setOpen(false);
-    if (link) location.hash = link;
+    if (!link) return;
+    const patient = parseLegacyLink(link);
+    if (patient) openPatient(patient.id, patient.tab);
+    else location.hash = link;
   };
 
   return (

@@ -9,7 +9,7 @@ export const sessionSchema = z.object({
   note: opt(2000),
   appointmentId: z.uuid().nullish().transform((v) => v ?? null),
   items: z
-    .array(z.object({ planItemId: z.uuid(), completed: z.boolean(), material: opt(200), lot: opt(120), note: opt(500) }))
+    .array(z.object({ planItemId: z.uuid(), completed: z.boolean(), material: opt(200), lot: opt(120), stockLotId: z.uuid().nullish().transform((v) => v ?? null), note: opt(500) }))
     .min(1, 'Seansta yapılan en az bir işlem seçilmeli')
     .max(50),
   ackMissingConsent: z.boolean().default(false),

@@ -767,6 +767,8 @@ export interface SessionItemView {
   material: string | null;
   /** İmplant/malzeme seri-lot (barkod okuyucuyla girilebilir). */
   lot: string | null;
+  /** Stoktan düşülen lot (DENT-18) */
+  stockLotId?: string | null;
   note: string | null;
 }
 export interface SessionView {
@@ -791,7 +793,7 @@ export interface SessionInput {
   durationMin?: number | null;
   note?: string | null;
   appointmentId?: string | null;
-  items: { planItemId: string; completed: boolean; material?: string | null; lot?: string | null; note?: string | null }[];
+  items: { planItemId: string; completed: boolean; material?: string | null; lot?: string | null; stockLotId?: string | null; note?: string | null }[];
   /** Onamı eksik kalem varsa kullanıcı uyarıyı görüp devam ettiğini bildirir. */
   ackMissingConsent?: boolean;
   /** Hekim girerken doğrudan onaylayabilir. */
@@ -864,7 +866,7 @@ export function accessActionLabel(action: string): string {
   const AREA: Record<string, string> = {
     hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
     anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
-    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu', odeme: 'Ödeme', 'odeme-plani': 'Ödeme planı',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu', odeme: 'Ödeme', 'odeme-plani': 'Ödeme planı', stok: 'Stok', cihaz: 'Cihaz', otoklav: 'Sterilizasyon',
   };
   const VERB: Record<string, string> = {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
@@ -875,7 +877,7 @@ export function accessActionLabel(action: string): string {
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
 
-export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete', 'odeme'] as const;
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete', 'odeme', 'stok', 'cihaz', 'otoklav'] as const;
 
 export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
 export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
@@ -1083,6 +1085,10 @@ export const NOTIFICATION_KINDS = {
   ODEME_GECIKME: 'Geciken taksit',
   LAB_GECIKME: 'Geciken laboratuvar işi',
   RANDEVU_ERTELEME: 'Hasta randevuyu ertelemek istiyor',
+  STOK_AZ: 'Stok minimum seviyede',
+  SKT_YAKIN: 'Son kullanma tarihi',
+  CIHAZ_BAKIM: 'Cihaz kalibrasyon / bakım',
+  OTOKLAV_HATA: 'Başarısız otoklav çevrimi',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 

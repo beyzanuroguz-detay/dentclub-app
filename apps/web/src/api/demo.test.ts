@@ -169,4 +169,19 @@ describe('önizleme laboratuvar (DENT-15)', () => {
     const g = (await demoApi.labOrders({ view: 'hepsi' })).find((x) => x.status === 'GELDI')!;
     await expect(demoApi.setLabStatus(g.id, { status: 'LABDA' })).rejects.toMatchObject({ status: 400 });
   });
+
+  it('stok: okutulan seri seansta düşer, ÜTS izlemede hastası görünür; SKT geçmiş lot kullanılamaz', async () => {
+    await demoApi.login('nazli@demo.local', '');
+    const lot = (await demoApi.stockLots()).find((l) => l.serialNo === 'SN-1001')!;
+    const item = (await demoApi.progress('h0')).items[0];
+    const s = await demoApi.createSession('h0', { doctorId: 'd2', date: '2026-12-08', ackMissingConsent: true, items: [{ planItemId: item.planItemId, completed: false, lot: lot.barcode }] });
+    expect(s.items[0]).toMatchObject({ lot: 'SN-1001', stockLotId: lot.id });
+    expect((await demoApi.stockLots()).some((l) => l.id === lot.id)).toBe(false);
+    const trace = await demoApi.stockMoves({ code: 'sn-1001' });
+    expect(trace[0]).toMatchObject({ type: 'KULLANIM', patient: { id: 'h0' } });
+    await expect(demoApi.createSession('h0', { doctorId: 'd2', date: '2026-12-08', ackMissingConsent: true, items: [{ planItemId: item.planItemId, completed: false, stockLotId: lot.id }] })).rejects.toMatchObject({ status: 409 });
+    const greft = (await demoApi.stockItems()).find((i) => i.kind === 'GREFT')!;
+    expect(greft.lots.some((l) => l.expiry === 'GECTI')).toBe(true);
+    await expect(demoApi.receiveStock(greft.id, { qty: 1, lotNo: 'X' })).rejects.toMatchObject({ status: 400 });
+  });
 });

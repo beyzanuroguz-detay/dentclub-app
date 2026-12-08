@@ -20,6 +20,20 @@ import {
   type LabOrderView,
   type LabStatus,
   type LabView,
+  addMonths,
+  DEVICE_WARN_DAYS,
+  dueState,
+  EXPIRY_WARN_DAYS,
+  isLowStock,
+  normCode,
+  suggestedOrder,
+  type AutoclaveCycleView,
+  type DeviceView,
+  type DueState,
+  type StockItemView,
+  type StockLotView,
+  type StockMoveType,
+  type StockMoveView,
   DEFAULT_CHANNELS,
   IMPORT_FIELDS,
   parseTime,
@@ -1304,7 +1318,284 @@ export const demoRecallApi: Pick<Api, 'recall' | 'sendRecall' | 'publicReminder'
   },
 };
 
+// ── Stok, cihaz ve sterilizasyon (DENT-18): API kurallarının aynası ─────────
+type DemoLot = StockLotView;
+type DemoItem = Omit<StockItemView, 'qty' | 'low' | 'expiry' | 'lots'>;
+const stockItemDb: DemoItem[] = [];
+const stockLotDb: DemoLot[] = [];
+const stockMoveDb: (Omit<StockMoveView, 'item' | 'lot'> & { itemId: string; lotId: string | null })[] = [];
+const deviceDb: (Omit<DeviceView, 'calibration' | 'maintenance'>)[] = [];
+const cycleDb: (AutoclaveCycleView & { receipt?: Blob })[] = [];
+const ncode = (s: string | null | undefined) => normCode(s);
+function stockView(i: DemoItem): StockItemView {
+  const today = dayOf(0);
+  const lots = stockLotDb.filter((l) => l.itemId === i.id && l.qty > 0).map((l) => ({ ...l, expiry: dueState(l.expiryDate, today, EXPIRY_WARN_DAYS) }))
+    .sort((a, b) => (a.expiryDate ?? '9').localeCompare(b.expiryDate ?? '9'));
+  const qty = lots.reduce((n, l) => n + l.qty, 0);
+  const usable = lots.filter((l) => l.expiry !== 'GECTI').reduce((n, l) => n + l.qty, 0);
+  const rank = (s: DueState | null) => (s === 'GECTI' ? 3 : s === 'YAKIN' ? 2 : s === 'OK' ? 1 : 0);
+  return { ...i, qty, low: isLowStock(usable, i.minQty), expiry: lots.reduce<DueState | null>((w, l) => (rank(l.expiry) > rank(w) ? l.expiry : w), null), lots };
+}
+const findItem = (id: string) => {
+  const i = stockItemDb.find((x) => x.id === id);
+  if (!i) throw new ApiError(404, 'Malzeme bulunamadı.');
+  return i;
+};
+function deviceView(d: (typeof deviceDb)[number]): DeviceView {
+  const t = dayOf(0);
+  return { ...d, calibration: dueState(d.nextCalibration, t, DEVICE_WARN_DAYS), maintenance: dueState(d.nextMaintenance, t, DEVICE_WARN_DAYS), events: d.events.slice(0, 20) };
+}
+function moveView(m: (typeof stockMoveDb)[number]): StockMoveView {
+  const i = findItem(m.itemId);
+  const l = stockLotDb.find((x) => x.id === m.lotId);
+  const { itemId: _i, lotId: _l, ...rest } = m;
+  return { ...rest, item: { id: i.id, name: i.name, unit: i.unit }, lot: l ? { id: l.id, lotNo: l.lotNo, serialNo: l.serialNo, barcode: l.barcode } : null };
+}
+function addMove(itemId: string, lotId: string | null, type: StockMoveType, qty: number, note: string | null, patient: { id: string; name: string } | null = null) {
+  stockMoveDb.unshift({ id: uid(), at: new Date().toISOString(), type, qty, itemId, lotId, patient, note, by: session!.fullName });
+}
+/** Seans kaydında: seçilen ya da okutulan lotu bulur (createSession kullanır). */
+function demoResolveLots(items: { stockLotId?: string | null; lot?: string | null }[]) {
+  const today = dayOf(0);
+  const need = new Map<string, number>();
+  return items.map((i) => {
+    let l = i.stockLotId ? stockLotDb.find((x) => x.id === i.stockLotId) : undefined;
+    if (i.stockLotId && !l) throw new ApiError(400, 'Seçilen stok lotu bulunamadı.');
+    if (!l && ncode(i.lot)) {
+      const hits = stockLotDb.filter((x) => x.qty > 0 && findItem(x.itemId).trackLots && [x.serialNo, x.barcode, x.lotNo].some((v) => v && ncode(v) === ncode(i.lot)));
+      if (hits.length === 1) l = hits[0];
+    }
+    if (!l) return null;
+    const it = findItem(l.itemId);
+    if (l.expiryDate && l.expiryDate < today) throw new ApiError(400, `${it.name} (${l.serialNo ?? l.lotNo}) son kullanma tarihi geçmiş.`);
+    need.set(l.id, (need.get(l.id) ?? 0) + 1);
+    if (need.get(l.id)! > l.qty) throw new ApiError(409, `${it.name} stokta yok.`);
+    return { lot: l, material: [it.name, it.brand].filter(Boolean).join(' · '), code: l.serialNo ?? l.lotNo ?? l.barcode ?? '' };
+  });
+}
+function demoUseLots(uses: ReturnType<typeof demoResolveLots>, patientId: string) {
+  const p = findPatient(patientId);
+  for (const u of uses) if (u) {
+    u.lot.qty -= 1;
+    addMove(u.lot.itemId, u.lot.id, 'KULLANIM', -1, null, { id: p.id, name: `${p.firstName} ${p.lastName}` });
+  }
+}
+{
+  const today = dayOf(0);
+  const add = (i: Omit<DemoItem, 'id' | 'active' | 'note' | 'orderedAt'>, lots: Omit<DemoLot, 'id' | 'itemId' | 'expiry' | 'receivedAt'>[]) => {
+    const id = uid();
+    stockItemDb.push({ id, active: true, note: null, orderedAt: null, ...i });
+    for (const l of lots) stockLotDb.push({ id: uid(), itemId: id, receivedAt: dayOf(-20), expiry: null, ...l });
+    return id;
+  };
+  add({ name: 'İmplant 4.1×10 mm', kind: 'IMPLANT', brand: 'Örnek Marka', unit: 'adet', minQty: 2, utsCode: '08680000000017', trackLots: true }, [
+    { lotNo: 'L24A', serialNo: 'SN-1001', barcode: '0108680000000017SN1001', expiryDate: dayOf(400), qty: 1 },
+    { lotNo: 'L24A', serialNo: 'SN-1002', barcode: '0108680000000017SN1002', expiryDate: dayOf(400), qty: 1 },
+    { lotNo: 'L23C', serialNo: 'SN-0987', barcode: '0108680000000017SN0987', expiryDate: dayOf(40), qty: 1 },
+  ]);
+  add({ name: 'İmplant 3.5×11.5 mm', kind: 'IMPLANT', brand: 'Örnek Marka', unit: 'adet', minQty: 2, utsCode: '08680000000024', trackLots: true }, [
+    { lotNo: 'L24B', serialNo: 'SN-2001', barcode: '0108680000000024SN2001', expiryDate: dayOf(380), qty: 1 },
+  ]);
+  add({ name: 'Kemik grefti 0.5 g', kind: 'GREFT', brand: 'Örnek Greft', unit: 'adet', minQty: 3, utsCode: null, trackLots: true }, [
+    { lotNo: 'G-5521', serialNo: null, barcode: 'G5521', expiryDate: dayOf(-5), qty: 1 },
+    { lotNo: 'G-5530', serialNo: null, barcode: 'G5530', expiryDate: dayOf(200), qty: 4 },
+  ]);
+  add({ name: 'Nitril eldiven (M)', kind: 'SARF', brand: null, unit: 'kutu', minQty: 10, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 6 }]);
+  add({ name: 'Kompozit A2', kind: 'SARF', brand: 'Örnek', unit: 'şırınga', minQty: 4, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 12 }]);
+  add({ name: 'Anestezik kartuş', kind: 'SARF', brand: null, unit: 'kutu', minQty: 5, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 9 }]);
+  for (const l of stockLotDb) stockMoveDb.push({ id: uid(), at: `${l.receivedAt}T09:00:00.000Z`, type: 'GIRIS', qty: l.qty, itemId: l.itemId, lotId: l.id, patient: null, note: null, by: 'Selin Koç' });
+  const dev = (d: Partial<(typeof deviceDb)[number]> & { name: string }) => {
+    const v = { id: uid(), kind: null, serialNo: null, isAutoclave: false, calibrationMonths: null, lastCalibration: null, nextCalibration: null, maintenanceMonths: null, lastMaintenance: null, nextMaintenance: null, note: null, active: true, events: [], ...d };
+    deviceDb.push(v);
+    return v.id;
+  };
+  const oto = dev({ name: 'Otoklav 1', kind: 'B sınıfı otoklav', serialNo: 'OT-2291', isAutoclave: true, maintenanceMonths: 6, lastMaintenance: addMonths(today, -5), nextMaintenance: addMonths(today, 1), calibrationMonths: 12, lastCalibration: addMonths(today, -11), nextCalibration: dayOf(10) });
+  dev({ name: 'Panoramik röntgen', kind: 'Görüntüleme', serialNo: 'PX-778', calibrationMonths: 12, lastCalibration: addMonths(today, -6), nextCalibration: addMonths(today, 6) });
+  dev({ name: 'Kompresör', kind: 'Altyapı', maintenanceMonths: 3, lastMaintenance: addMonths(today, -4), nextMaintenance: addMonths(today, -1) });
+  for (let n = 0; n < 6; n++) cycleDb.push({ id: uid(), device: { id: oto, name: 'Otoklav 1' }, date: dayOf(-Math.floor(n / 2)), cycleNo: String(1240 - n), program: '134 °C sargılı', temperatureC: 134, minutes: 18, result: n === 3 ? 'BASARISIZ' : 'BASARILI', sets: `Set ${n + 1}`, note: n === 3 ? 'Basınç düşük; tekrarlandı' : null, hasReceipt: false, by: 'Selin Koç', createdAt: `${dayOf(-Math.floor(n / 2))}T${10 + n}:00:00.000Z` });
+}
+
+export const demoStockApi: Pick<Api, 'stockOverview' | 'stockItems' | 'saveStockItem' | 'receiveStock' | 'adjustStock' | 'toggleOrdered' | 'stockOrders' | 'stockMoves' | 'stockLots' | 'devices' | 'saveDevice' | 'addDeviceEvent' | 'autoclaveCycles' | 'addAutoclaveCycle' | 'receiptBlob'> = {
+  async stockOverview() {
+    await sleep(50);
+    needPerm('stok:yaz');
+    const items = stockItemDb.filter((i) => i.active).map(stockView);
+    const lots = items.flatMap((i) => i.lots);
+    const devs = deviceDb.map(deviceView);
+    return {
+      low: items.filter((i) => i.low).length, expiring: lots.filter((l) => l.expiry === 'YAKIN').length, expired: lots.filter((l) => l.expiry === 'GECTI').length,
+      devicesDue: devs.filter((d) => d.active && ((d.calibration && d.calibration !== 'OK') || (d.maintenance && d.maintenance !== 'OK'))).length,
+      failedCycles: cycleDb.filter((c) => c.result === 'BASARISIZ' && c.date >= addMonths(dayOf(0), -1)).length,
+    };
+  },
+  async stockItems(all) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return stockItemDb.filter((i) => all || i.active).map(stockView).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveStockItem(input, id) {
+    await sleep();
+    needPerm('stok:yaz');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Malzeme adı gerekli' }]);
+    if (stockItemDb.some((i) => i.name === name && i.id !== id)) throw new ApiError(409, 'Bu adla bir malzeme var.');
+    const old = id ? findItem(id) : null;
+    if (old && old.trackLots !== input.trackLots && stockView(old).qty > 0) throw new ApiError(409, 'Stokta ürün varken lot takibi değiştirilemez.');
+    const v: DemoItem = { id: id ?? uid(), name, kind: input.kind, brand: input.brand?.trim() || null, unit: input.unit.trim() || 'adet', minQty: input.minQty, utsCode: input.utsCode?.trim() || null, trackLots: input.trackLots, active: input.active ?? true, note: input.note?.trim() || null, orderedAt: old?.orderedAt ?? null };
+    if (old) Object.assign(old, v);
+    else stockItemDb.push(v);
+    return stockView(old ?? v);
+  },
+  async receiveStock(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    const today = dayOf(0);
+    const lotNo = input.lotNo?.trim() || null, serialNo = input.serialNo?.trim() || null, expiryDate = input.expiryDate || null;
+    if (!(input.qty >= 1)) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'qty', message: 'Adet en az 1' }]);
+    if (it.trackLots) {
+      if (!lotNo && !serialNo) throw new ApiError(400, 'Lot ya da seri numarası gerekli.');
+      if (!expiryDate) throw new ApiError(400, 'Son kullanma tarihi gerekli.');
+      if (serialNo && input.qty !== 1) throw new ApiError(400, 'Seri numaralı üründe adet 1 olmalı.');
+    }
+    if (expiryDate && expiryDate < today) throw new ApiError(400, 'Son kullanma tarihi geçmiş ürün stoğa alınamaz.');
+    if (serialNo && stockLotDb.some((l) => l.itemId === id && l.serialNo === serialNo)) throw new ApiError(409, 'Bu seri numarası zaten kayıtlı.');
+    let l = serialNo ? undefined : stockLotDb.find((x) => x.itemId === id && x.lotNo === lotNo && !x.serialNo && x.expiryDate === expiryDate);
+    if (l) {
+      l.qty += input.qty;
+      if (input.barcode) l.barcode = input.barcode.trim();
+    } else {
+      l = { id: uid(), itemId: id, lotNo, serialNo, barcode: input.barcode?.trim() || null, expiryDate, qty: input.qty, receivedAt: today, expiry: null };
+      stockLotDb.push(l);
+    }
+    addMove(id, l.id, 'GIRIS', input.qty, input.note?.trim() || null);
+    it.orderedAt = null;
+    return stockView(it);
+  },
+  async adjustStock(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    if (!input.delta) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'delta', message: 'Adet 0 olamaz' }]);
+    if (input.note.trim().length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'note', message: 'Gerekçe gerekli' }]);
+    if (input.type === 'IMHA' && input.delta > 0) throw new ApiError(400, 'İmhada adet düşülür.');
+    let l = input.lotId ? stockLotDb.find((x) => x.id === input.lotId && x.itemId === id) : undefined;
+    if (!input.lotId) {
+      if (it.trackLots) throw new ApiError(400, 'Lot seçilmeli.');
+      l = stockLotDb.filter((x) => x.itemId === id && !x.lotNo && !x.serialNo).sort((a, b) => b.qty - a.qty)[0];
+      if (!l) stockLotDb.push((l = { id: uid(), itemId: id, lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 0, receivedAt: dayOf(0), expiry: null }));
+    }
+    if (!l || l.qty + input.delta < 0) throw new ApiError(409, 'Stok eksiye düşemez ya da lot bu malzemeye ait değil.');
+    l.qty += input.delta;
+    addMove(id, l.id, input.type, input.delta, input.note.trim());
+    return stockView(it);
+  },
+  async toggleOrdered(id) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    it.orderedAt = it.orderedAt ? null : new Date().toISOString();
+    return stockView(it);
+  },
+  async stockOrders() {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return stockItemDb.filter((i) => i.active).map(stockView).filter((i) => i.low).map((i) => ({ ...i, suggested: suggestedOrder(i.qty, i.minQty) }));
+  },
+  async stockMoves(q) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    const c = ncode(q.code);
+    return stockMoveDb
+      .filter((m) => !q.itemId || m.itemId === q.itemId)
+      .filter((m) => {
+        if (!c) return true;
+        const l = stockLotDb.find((x) => x.id === m.lotId);
+        return [l?.lotNo, l?.serialNo, l?.barcode].some((v) => v && ncode(v) === c) || ncode(findItem(m.itemId).utsCode) === c;
+      })
+      .slice(0, 300).map(moveView);
+  },
+  async stockLots() {
+    await sleep(40);
+    needPerm('stok:yaz');
+    const today = dayOf(0);
+    return stockLotDb
+      .filter((l) => l.qty > 0 && (!l.expiryDate || l.expiryDate >= today))
+      .map((l) => ({ l, i: findItem(l.itemId) }))
+      .filter(({ i }) => i.active && i.trackLots)
+      .map(({ l, i }) => ({ ...l, expiry: dueState(l.expiryDate, today, EXPIRY_WARN_DAYS), itemName: i.name, brand: i.brand, kind: i.kind }))
+      .sort((a, b) => a.itemName.localeCompare(b.itemName, 'tr') || (a.expiryDate ?? '').localeCompare(b.expiryDate ?? ''));
+  },
+  async devices() {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return deviceDb.map(deviceView).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveDevice(input, id) {
+    await sleep();
+    needPerm('stok:yaz');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Cihaz adı gerekli' }]);
+    if (deviceDb.some((d) => d.name === name && d.id !== id)) throw new ApiError(409, 'Bu adla bir cihaz var.');
+    const old = id ? deviceDb.find((d) => d.id === id) : undefined;
+    if (id && !old) throw new ApiError(404, 'Cihaz bulunamadı.');
+    const v = {
+      id: id ?? uid(), name, kind: input.kind?.trim() || null, serialNo: input.serialNo?.trim() || null, isAutoclave: input.isAutoclave,
+      calibrationMonths: input.calibrationMonths ?? null, nextCalibration: input.nextCalibration || null, lastCalibration: old?.lastCalibration ?? null,
+      maintenanceMonths: input.maintenanceMonths ?? null, nextMaintenance: input.nextMaintenance || null, lastMaintenance: old?.lastMaintenance ?? null,
+      note: input.note?.trim() || null, active: input.active ?? true, events: old?.events ?? [],
+    };
+    if (old) Object.assign(old, v);
+    else deviceDb.push(v);
+    return deviceView(old ?? v);
+  },
+  async addDeviceEvent(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const d = deviceDb.find((x) => x.id === id);
+    if (!d) throw new ApiError(404, 'Cihaz bulunamadı.');
+    if (input.date > dayOf(0)) throw new ApiError(400, 'İleri tarihli kayıt girilemez.');
+    const cal = input.type === 'KALIBRASYON';
+    const last = cal ? d.lastCalibration : d.lastMaintenance;
+    if (!last || input.date >= last) {
+      if (cal) Object.assign(d, { lastCalibration: input.date, nextCalibration: d.calibrationMonths ? addMonths(input.date, d.calibrationMonths) : d.nextCalibration });
+      else Object.assign(d, { lastMaintenance: input.date, nextMaintenance: d.maintenanceMonths ? addMonths(input.date, d.maintenanceMonths) : d.nextMaintenance });
+    }
+    d.events = [{ id: uid(), type: input.type, date: input.date, note: input.note?.trim() || null, by: session!.fullName }, ...d.events].sort((a, b) => b.date.localeCompare(a.date));
+    return deviceView(d);
+  },
+  async autoclaveCycles(q) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return cycleDb.filter((c) => (!q.from || c.date >= q.from) && (!q.to || c.date <= q.to)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).map(({ receipt: _r, ...c }) => c);
+  },
+  async addAutoclaveCycle(input, receipt) {
+    await sleep();
+    needPerm('stok:yaz');
+    const d = deviceDb.find((x) => x.id === input.deviceId && x.active);
+    if (!d || !d.isAutoclave) throw new ApiError(400, 'Otoklav geçerli değil.');
+    if (!input.cycleNo.trim()) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'cycleNo', message: 'Çevrim no gerekli' }]);
+    if (input.date > dayOf(0)) throw new ApiError(400, 'İleri tarihli çevrim girilemez.');
+    if (cycleDb.some((c) => c.device.id === d.id && c.cycleNo === input.cycleNo.trim())) throw new ApiError(409, 'Bu çevrim numarası zaten kayıtlı.');
+    if (receipt && !['image/jpeg', 'image/png', 'image/webp'].includes(receipt.type)) throw new ApiError(400, 'Fiş fotoğrafı JPEG, PNG ya da WebP olmalı.');
+    const c = {
+      id: uid(), device: { id: d.id, name: d.name }, date: input.date, cycleNo: input.cycleNo.trim(), program: input.program?.trim() || null, temperatureC: input.temperatureC ?? null, minutes: input.minutes ?? null,
+      result: input.result, sets: input.sets?.trim() || null, note: input.note?.trim() || null, hasReceipt: !!receipt, by: session!.fullName, createdAt: new Date().toISOString(), receipt: receipt ?? undefined,
+    };
+    cycleDb.push(c);
+    const { receipt: _r, ...v } = c;
+    return v;
+  },
+  async receiptBlob(id) {
+    await sleep(40);
+    const c = cycleDb.find((x) => x.id === id);
+    if (!c?.receipt) throw new ApiError(404, 'Fiş fotoğrafı yok.');
+    return c.receipt;
+  },
+};
+
 export const demoApi: Api = {
+  ...demoStockApi,
   ...demoRecallApi,
   ...demoSettingsApi,
   ...demoLabApi,
@@ -1957,16 +2248,19 @@ async chart(pid) {
     }
     const doc = staff.find((u) => u.id === input.doctorId);
     if (!doc) throw new ApiError(400, 'Seansın hekimi geçerli değil.');
+    const uses = demoResolveLots(input.items);
     const now = new Date().toISOString();
     const s: SessionView = {
       id: uid(), patientId: pid, doctor: { id: doc.id, name: doc.fullName }, date: input.date, durationMin: input.durationMin ?? null, note: input.note?.trim() || null,
       status: input.approve ? 'ONAYLANDI' : 'BEKLIYOR', enteredBy: session!.fullName, approvedBy: input.approve ? session!.fullName : null, approvedAt: input.approve ? now : null,
       satisfactionNote: input.satisfactionNote?.trim() || null, createdAt: now,
-      items: input.items.map((i) => {
+      items: input.items.map((i, n) => {
         const pi = allowed.get(i.planItemId)!;
-        return { id: uid(), planItemId: pi.id, tooth: pi.tooth, name: pi.name, completed: i.completed, material: i.material?.trim() || null, lot: i.lot?.trim() || null, note: i.note?.trim() || null };
+        const u = uses[n];
+        return { id: uid(), planItemId: pi.id, tooth: pi.tooth, name: pi.name, completed: i.completed, material: i.material?.trim() || u?.material || null, lot: u?.code || i.lot?.trim() || null, stockLotId: u?.lot.id ?? null, note: i.note?.trim() || null };
       }),
     };
+    demoUseLots(uses, pid);
     sessionDb.push(s);
     return hideNote(s);
   },

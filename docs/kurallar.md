@@ -130,6 +130,16 @@ Son güncelleme: 8 Aralık 2026
 
 ---
 
+### Stok, cihaz ve sterilizasyon (DENT-18)
+- Yetki `stok:yaz` (yönetici, hekim, asistan). Bildirimler yönetici ve asistanlara gider.
+- Malzeme kartında minimum seviye; seviyede ya da altında "Az" ve sipariş listesine girer (önerilen = minimumun 2 katına tamamla). Bildirim bir kez gider, stok yükselince yenilenir. SKT'si geçen lot kullanılabilir adete sayılmaz.
+- İmplant ve greft (lot izlenen malzeme): girişte lot ya da seri no ve SKT zorunlu; seri numaralı üründe adet 1; SKT geçmiş ürün stoğa alınamaz.
+- Seansta seçilen ya da okutulan seri/lot/barkod stokta tek bir lota uyuyorsa 1 adet düşer, hareket hastaya bağlanır. SKT geçmiş ya da stokta olmayan lotla seans kaydedilmez.
+- Sayım/imha gerekçeyle girilir; stok eksiye düşmez. Hareketler silinmez.
+- ÜTS izleme: seri, lot, barkod ya da ÜTS no ile aranınca giriş ve hangi hastaya kullanıldığı görünür.
+- Cihaz: kalibrasyon/bakım periyodu (ay). "Yapıldı" kaydı sonraki tarihi hesaplar. 14 gün kala ve geçince bildirim (her vade için bir kez). SKT için 60 gün.
+- Otoklav çevrimi: çevrim no (otoklav başına tekil), program, sıcaklık, süre, setler, sonuç ve fiş fotoğrafı. Başarısız çevrim anında bildirilir.
+
 ## 5. Ekranların rolleri
 
 | | Genel Bakış | Raporlar |
@@ -184,7 +194,7 @@ Son güncelleme: 8 Aralık 2026
 - **Adresler:** Web `localhost:3000`, API `localhost:4000/api`.
 - **`.env` (repoya gönderilmez):** `DATABASE_URL`, `JWT_SECRET` (en az 32 karakter), `SEED_DOCTORS`, `SEED_DOCTOR_PASSWORD`.
 - **Vite ayarı:** `@dentclub/shared` geliştirme modunda `packages/shared/src/index.ts`'ten okunur.
-- **Migration'lar:** 0000–0013 arası 14 migration var. Yeni API başlatılmadan önce `db:migrate` çalıştırılmalı.
+- **Migration'lar:** 0000–0014 arası 15 migration var (0014_stok: DENT-18). Yeni API başlatılmadan önce `db:migrate` çalıştırılmalı.
 
 ---
 

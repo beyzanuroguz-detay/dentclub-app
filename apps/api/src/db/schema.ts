@@ -448,6 +448,8 @@ export const sessionItems = pgTable(
     material: text('material'),
     lot: text('lot'),
     note: text('note'),
+    /** Stoktan düşülen lot (DENT-18) */
+    stockLotId: uuid('stock_lot_id'),
   },
   (t) => [index('session_items_session_idx').on(t.sessionId), index('session_items_plan_item_idx').on(t.planItemId)],
 );
@@ -691,4 +693,127 @@ export const outboundMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('outbound_patient_kind_idx').on(t.patientId, t.kind, t.createdAt), index('outbound_appointment_idx').on(t.appointmentId)],
+);
+
+// ── Stok, cihaz ve sterilizasyon (DENT-18) ─────────────────────────────
+
+/** Malzeme kartı. trackLots: lot/seri ve SKT izlenir (implant, greft). */
+export const stockItems = pgTable(
+  'stock_items',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull().default('SARF'),
+    brand: text('brand'),
+    unit: text('unit').notNull().default('adet'),
+    minQty: integer('min_qty').notNull().default(0),
+    utsCode: text('uts_code'),
+    trackLots: boolean('track_lots').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    note: text('note'),
+    /** Sipariş listesinde "sipariş verildi" işareti; mal kabulde silinir. */
+    orderedAt: timestamp('ordered_at', { withTimezone: true }),
+    /** Minimum seviye bildirimi bir kez gider; seviye üstüne çıkınca silinir. */
+    lowNotifiedAt: timestamp('low_notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('stock_items_name_uq').on(t.name)],
+);
+
+/** Lot / seri. Lot izlenmeyen malzemede tek "genel" lot (kodsuz) tutulur. */
+export const stockLots = pgTable(
+  'stock_lots',
+  {
+    id: id(),
+    itemId: uuid('item_id').notNull().references(() => stockItems.id, { onDelete: 'cascade' }),
+    lotNo: text('lot_no'),
+    serialNo: text('serial_no'),
+    barcode: text('barcode'),
+    expiryDate: date('expiry_date'),
+    qty: integer('qty').notNull().default(0),
+    receivedAt: date('received_at').notNull(),
+    /** SKT bildirimi bir kez gider. */
+    expiryNotifiedAt: timestamp('expiry_notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('stock_lots_item_idx').on(t.itemId), check('stock_lots_qty_ck', sql`${t.qty} >= 0`)],
+);
+
+/** Stok hareketi (silinmez). qty: giriş +, çıkış −. */
+export const stockMoves = pgTable(
+  'stock_moves',
+  {
+    id: id(),
+    itemId: uuid('item_id').notNull().references(() => stockItems.id, { onDelete: 'cascade' }),
+    lotId: uuid('lot_id').references(() => stockLots.id),
+    type: text('type').notNull(),
+    qty: integer('qty').notNull(),
+    patientId: uuid('patient_id').references(() => patients.id),
+    sessionItemId: uuid('session_item_id').references(() => sessionItems.id),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('stock_moves_item_idx').on(t.itemId, t.at), index('stock_moves_lot_idx').on(t.lotId)],
+);
+
+/** Cihaz: kalibrasyon ve bakım tarihleri. notifiedFor: bildirimin gittiği vade (aynı vade için bir kez). */
+export const devices = pgTable(
+  'devices',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    kind: text('kind'),
+    serialNo: text('serial_no'),
+    isAutoclave: boolean('is_autoclave').notNull().default(false),
+    calibrationMonths: smallint('calibration_months'),
+    lastCalibration: date('last_calibration'),
+    nextCalibration: date('next_calibration'),
+    calNotifiedFor: date('cal_notified_for'),
+    maintenanceMonths: smallint('maintenance_months'),
+    lastMaintenance: date('last_maintenance'),
+    nextMaintenance: date('next_maintenance'),
+    mntNotifiedFor: date('mnt_notified_for'),
+    note: text('note'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('devices_name_uq').on(t.name)],
+);
+
+export const deviceEvents = pgTable(
+  'device_events',
+  {
+    id: id(),
+    deviceId: uuid('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    date: date('date').notNull(),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('device_events_device_idx').on(t.deviceId, t.date)],
+);
+
+/** Otoklav çevrim kaydı; fiş fotoğrafı UPLOAD_DIR altında. */
+export const autoclaveCycles = pgTable(
+  'autoclave_cycles',
+  {
+    id: id(),
+    deviceId: uuid('device_id').notNull().references(() => devices.id),
+    date: date('date').notNull(),
+    cycleNo: text('cycle_no').notNull(),
+    program: text('program'),
+    temperatureC: smallint('temperature_c'),
+    minutes: smallint('minutes'),
+    result: text('result').notNull(),
+    sets: text('sets'),
+    note: text('note'),
+    receiptKey: text('receipt_key'),
+    receiptMime: text('receipt_mime'),
+    receiptBytes: integer('receipt_bytes'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('autoclave_cycles_date_idx').on(t.date), uniqueIndex('autoclave_cycles_no_uq').on(t.deviceId, t.cycleNo)],
 );

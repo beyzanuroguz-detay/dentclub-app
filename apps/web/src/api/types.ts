@@ -223,6 +223,21 @@ export interface Api {
   sendRecall(kind: RecallKind, patientIds: string[]): Promise<RecallSendResult>;
   publicReminder(token: string): Promise<PublicReminderView>;
   answerReminder(token: string, reply: ReminderReply): Promise<PublicReminderView>;
+  stockOverview(): Promise<import('@dentclub/shared').StockOverview>;
+  stockItems(all?: boolean): Promise<import('@dentclub/shared').StockItemView[]>;
+  saveStockItem(input: import('@dentclub/shared').StockItemInput, id?: string): Promise<import('@dentclub/shared').StockItemView>;
+  receiveStock(itemId: string, input: import('@dentclub/shared').StockReceiveInput): Promise<import('@dentclub/shared').StockItemView>;
+  adjustStock(itemId: string, input: import('@dentclub/shared').StockAdjustInput): Promise<import('@dentclub/shared').StockItemView>;
+  toggleOrdered(itemId: string): Promise<import('@dentclub/shared').StockItemView>;
+  stockOrders(): Promise<(import('@dentclub/shared').StockItemView & { suggested: number })[]>;
+  stockMoves(q: import('@dentclub/shared').StockMoveQuery): Promise<import('@dentclub/shared').StockMoveView[]>;
+  stockLots(): Promise<import('@dentclub/shared').StockLotOption[]>;
+  devices(): Promise<import('@dentclub/shared').DeviceView[]>;
+  saveDevice(input: import('@dentclub/shared').DeviceInput, id?: string): Promise<import('@dentclub/shared').DeviceView>;
+  addDeviceEvent(id: string, input: import('@dentclub/shared').DeviceEventInput): Promise<import('@dentclub/shared').DeviceView>;
+  autoclaveCycles(q: { from?: string; to?: string }): Promise<import('@dentclub/shared').AutoclaveCycleView[]>;
+  addAutoclaveCycle(input: import('@dentclub/shared').AutoclaveCycleInput, receipt?: File | null): Promise<import('@dentclub/shared').AutoclaveCycleView>;
+  receiptBlob(id: string): Promise<Blob>;
 }
 
 export interface PatientListQuery {

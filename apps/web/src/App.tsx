@@ -10,6 +10,7 @@ import { clinicDate } from './format';
 import { Calendar } from './pages/Calendar';
 import { Dashboard } from './pages/Dashboard';
 import { LabPage } from './pages/Lab';
+import { StockPage } from './pages/Stock';
 import { PaymentsPage } from './components/Payments';
 import { PublicReminder, RecallPage } from './pages/Recall';
 import { ReportsPage } from './pages/ReportsPage';
@@ -86,11 +87,12 @@ export function App() {
         {section === 'hastalar' && <Patients version={fresh} onNew={() => setNewPatient(true)} />}
         {section === 'planlar' && can('plan:oku') && <PlansPage />}
         {section === 'lab' && can('lab:yaz') && <LabPage meta={meta} onAppointment={(patient, d) => setDraft({ date: d, patient })} />}
+        {section === 'stok' && can('stok:yaz') && <StockPage />}
         {section === 'odemeler' && can('odeme:oku') && <PaymentsPage />}
         {section === 'hatirlatma' && can('hasta:oku') && <RecallPage />}
         {section === 'raporlar' && can('rapor:oku') && <ReportsPage toneOf={toneOf} />}
         {section === 'ayarlar' && can('ayar:yonet') && <Settings toneOf={toneOf} onChanged={loadMeta} />}
-        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'odemeler', 'hatirlatma', 'raporlar', 'ayarlar'].includes(section) && <Soon item={section} />}
+        {!['pano', 'takvim', 'hastalar', 'planlar', 'lab', 'stok', 'odemeler', 'hatirlatma', 'raporlar', 'ayarlar'].includes(section) && <Soon item={section} />}
 
         {patient && can('hasta:oku') && (
           <PatientDrawer

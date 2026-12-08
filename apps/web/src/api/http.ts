@@ -154,6 +154,30 @@ export const httpApi: Api = {
   readNotifications: (ids) => call('/notifications/read', json('POST', { ids })),
   pushKey: () => call('/push/key'),
   pushSubscribe: (sub) => call('/push/subscribe', json('POST', sub)),
+  stockOverview: () => call('/stock/overview'),
+  stockItems: (all) => call(`/stock/items${all ? '?all=1' : ''}`),
+  saveStockItem: (input, id) => call(id ? `/stock/items/${id}` : '/stock/items', json(id ? 'PATCH' : 'POST', input)),
+  receiveStock: (id, input) => call(`/stock/items/${id}/receive`, json('POST', input)),
+  adjustStock: (id, input) => call(`/stock/items/${id}/adjust`, json('POST', input)),
+  toggleOrdered: (id) => call(`/stock/items/${id}/ordered`, { method: 'POST' }),
+  stockOrders: () => call('/stock/orders'),
+  stockMoves: (q) => call(`/stock/moves?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  stockLots: () => call('/stock/lots'),
+  devices: () => call('/devices'),
+  saveDevice: (input, id) => call(id ? `/devices/${id}` : '/devices', json(id ? 'PATCH' : 'POST', input)),
+  addDeviceEvent: (id, input) => call(`/devices/${id}/events`, json('POST', input)),
+  autoclaveCycles: (q) => call(`/autoclave?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  async addAutoclaveCycle(input, receipt) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(input)) if (v != null && v !== '') fd.append(k, String(v));
+    if (receipt) fd.append('receipt', receipt);
+    return call('/autoclave', { method: 'POST', body: fd });
+  },
+  async receiptBlob(id) {
+    const res = await fetch(`${BASE}/autoclave/${id}/receipt`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, 'Fiş açılamadı.');
+    return res.blob();
+  },
   labs: (all) => call(`/labs${all ? '?all=1' : ''}`),
   saveLab: (input, id) => call(id ? `/labs/${id}` : '/labs', json(id ? 'PATCH' : 'POST', input)),
   labOrders: (q) => call(`/lab/orders?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),

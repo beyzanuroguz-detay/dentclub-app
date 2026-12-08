@@ -1,0 +1,25 @@
+.stock-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stock-kpi { display: grid; gap: 6px; text-align: left; padding: 16px 20px; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.stock-kpi span { font-size: 13px; color: var(--ink-2); }
+.stock-kpi b { font-size: 28px; font-weight: 300; line-height: 1.1; }
+.stock-kpi.bad b { color: var(--bad); }
+.stock-tabs { margin-bottom: 16px; flex-wrap: wrap; }
+.stock-filters { flex-wrap: wrap; gap: 12px; margin-bottom: 12px; align-items: center; }
+.stock-filters p { margin: 0; }
+.stock-filters .grow { flex: 1; }
+.stock-page tr.clickable { cursor: pointer; }
+.stock-page tr.late td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.stock-page td .badge { margin-left: 6px; }
+.stock-page td.row.end { gap: 6px; flex-wrap: wrap; }
+.stock-page .due { display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+.stock-lots td { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.stock-lots ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.stock-lots li { display: grid; grid-template-columns: 2fr 1fr 1.5fr 1fr; gap: 12px; align-items: center; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.stock-grid .full { grid-column: 1 / -1; }
+.stock-grid .label { display: block; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+@media (max-width: 1180px) { .stock-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .stock-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stock-lots li { grid-template-columns: 1fr 1fr; }
+}

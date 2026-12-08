@@ -18,6 +18,7 @@ import { ConsentsService } from '../consents/consents.service';
 import { NotificationsService } from '../mobile/notifications.service';
 import { Database, DB } from '../db/db.module';
 import { appointments, patients, planItems, planOptions, sessionItems, treatmentPlans, treatmentSessions, users } from '../db/schema';
+import { StockService } from '../stock/stock.service';
 import type { SessionParsed } from './sessions.schema';
 
 const doctor = alias(users, 'doctor');
@@ -32,6 +33,7 @@ export class SessionsService {
     private readonly accessLog: AccessLogService,
     private readonly consents: ConsentsService,
     private readonly notifications: NotificationsService,
+    private readonly stock: StockService,
   ) {}
 
   async list(patientId: string, user: AuthUser): Promise<SessionView[]> {
@@ -61,7 +63,7 @@ export class SessionsService {
     return rows.map(({ s, doctorName, by, ok }) => ({
       id: s.id, patientId: s.patientId, doctor: { id: s.doctorId, name: doctorName }, date: s.date, durationMin: s.durationMin, note: s.note,
       status: s.status as SessionStatus, enteredBy: by, approvedBy: ok, approvedAt: s.approvedAt?.toISOString() ?? null, createdAt: s.createdAt.toISOString(),
-      items: items.filter((i) => i.si.sessionId === s.id).map(({ si, tooth, name }) => ({ id: si.id, planItemId: si.planItemId, tooth, name, completed: si.completed, material: si.material, lot: si.lot, note: si.note })),
+      items: items.filter((i) => i.si.sessionId === s.id).map(({ si, tooth, name }) => ({ id: si.id, planItemId: si.planItemId, tooth, name, completed: si.completed, material: si.material, lot: si.lot, stockLotId: si.stockLotId, note: si.note })),
       ...(seeNote ? { satisfactionNote: s.satisfactionNote } : {}),
     }));
   }
@@ -95,6 +97,12 @@ export class SessionsService {
       const what = [!status.general && 'genel onam', ...missing.map((m) => `${m.tooth ?? ''} ${m.name}`.trim())].filter(Boolean).join(', ');
       throw new ConflictException(`Onam eksik: ${what}. İşleme başlamadan imzalatın ya da uyarıyı onaylayarak devam edin.`);
     }
+    // DENT-18: seçilen ya da okutulan lot stoktan düşer; malzeme ve seri/lot alanı stoktan doldurulur
+    const uses = await this.stock.resolveSessionLots(input.items);
+    const rowsIn = input.items.map((i, index) => {
+      const u = uses.find((x) => x.index === index);
+      return u ? { ...i, material: i.material ?? u.material, lot: u.lot || i.lot, stockLotId: u.lotId } : { ...i, stockLotId: null };
+    });
     const approve = input.approve || false;
     const id = await this.db.transaction(async (tx) => {
       const [s] = await tx
@@ -105,9 +113,11 @@ export class SessionsService {
           approvedById: approve ? user.id : null, approvedAt: approve ? new Date() : null,
         })
         .returning({ id: treatmentSessions.id });
-      await tx.insert(sessionItems).values(input.items.map((i) => ({ sessionId: s.id, ...i })));
+      const ins = await tx.insert(sessionItems).values(rowsIn.map((i) => ({ sessionId: s.id, ...i }))).returning({ id: sessionItems.id, planItemId: sessionItems.planItemId });
+      await this.stock.useInSession(tx, uses.map((u) => ({ ...u, sessionItemId: ins.find((x) => x.planItemId === rowsIn[u.index].planItemId)!.id })), patientId, user.id);
       return s.id;
     });
+    await this.stock.afterSession(uses.map((u) => u.itemId));
     await this.accessLog.log({ userId: user.id, patientId, action: 'seans:ekle', detail: `${ids.length} kalem${missing.length || !status.general ? ' · onam uyarısı onaylandı' : ''}` });
     if (!approve && d.id !== user.id) {
       const [p] = await this.db.select({ f: patients.firstName, l: patients.lastName }).from(patients).where(eq(patients.id, patientId));

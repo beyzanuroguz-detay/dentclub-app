@@ -99,6 +99,13 @@
       "when": 1796673636893,
       "tag": "0013_mesaj_saati",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796715721834,
+      "tag": "0014_stok",
+      "breakpoints": true
     }
   ]
 }

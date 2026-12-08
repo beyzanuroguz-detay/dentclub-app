@@ -1,3 +1,4 @@
+import { DateInput, Select } from './ui';
 import {
   isDoctorRole,
   SESSION_STATUS_LABELS,
@@ -217,10 +218,10 @@ function SessionDialog({ patientId, items, doctors, defaultDoctor, onClose, onSa
             </div>
           )}
           <div className="grid3">
-            <div className="field"><label htmlFor="ss-d">Tarih</label><input id="ss-d" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+            <div className="field"><label htmlFor="ss-d">Tarih</label><DateInput id="ss-d" value={date} onChange={(e) => setDate(e.target.value)} /></div>
             <div className="field">
               <label htmlFor="ss-doc">Hekim</label>
-              <select id="ss-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+              <Select id="ss-doc" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
             </div>
             <div className="field"><label htmlFor="ss-dur"><Clock size={12} strokeWidth={1.5} /> Süre (dk)</label><input id="ss-dur" type="number" min={1} max={600} value={duration} onChange={(e) => setDuration(e.target.value)} /></div>
           </div>

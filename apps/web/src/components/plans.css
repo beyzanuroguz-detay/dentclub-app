@@ -3,32 +3,31 @@
 .empty-plan { display: flex; gap: 16px; align-items: center; color: var(--ink-2); }
 .plan-pills { display: flex; flex-wrap: wrap; gap: 12px; }
 .plan-pills button { display: grid; gap: 6px; justify-items: start; min-width: 220px; padding: 16px 20px; border: 0; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); text-align: left; cursor: pointer; transition: box-shadow var(--ease); }
-.plan-pills button[aria-selected='true'] { box-shadow: 0 0 0 2px var(--primary), var(--shadow); }
+.plan-pills button[aria-selected='true'] { background: var(--grad); color: var(--on-grad); }
+.plan-pills button[aria-selected='true'] .muted { color: var(--on-grad); }
+.plan-pills button[aria-selected='true'] .badge { background: var(--card); }
 .small { font-size: 12.5px; }
 .plan-detail { display: grid; gap: 28px; }
 .plan-head { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; align-items: flex-start; }
 .plan-head h3 { font-size: 22px; margin: 0; }
 .plan-head p { margin: 6px 0 0; }
-.note-line { padding: 14px 18px; border-radius: 16px; background: color-mix(in srgb, var(--wait) 12%, transparent); font-size: 14px; }
-button.link { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; font: inherit; cursor: pointer; }
+.note-line { padding: 8px 16px; border-radius: 12px; border-left: 3px solid var(--pudra); background: var(--soft); font-size: 13px; }
 .plan-options { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .plan-option { display: grid; gap: 16px; align-content: start; padding: 24px; border-radius: 22px; background: var(--soft); }
 .plan-option.chosen { background: color-mix(in srgb, var(--ok) 10%, var(--soft)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok) 60%, transparent); }
 .plan-option header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.opt-label { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 13px; flex: none; }
+.opt-label { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--grad); color: var(--on-grad); font-weight: 400; font-size: 13px; flex: none; }
 .plan-stage { display: grid; gap: 8px; }
 .plan-stage ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .plan-stage li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--card); }
-.tooth-no { display: inline-grid; place-items: center; height: 32px; border-radius: 10px; background: var(--tag); color: var(--tag-ink); font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px; }
+.tooth-no { display: inline-grid; place-items: center; height: 32px; border-radius: 10px; background: var(--tag); color: var(--tag-ink); font-weight: 400; font-variant-numeric: tabular-nums; font-size: 13px; }
 .plan-option footer { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .totals { display: grid; justify-items: end; gap: 2px; }
 .totals strong { font-size: 20px; }
 .plan-versions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .plan-versions .muted { display: inline-flex; gap: 6px; align-items: center; margin-right: 4px; }
 .ver { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-size: 12.5px; cursor: pointer; }
-.ver.on { background: var(--primary); color: var(--on-primary); }
-.badge.wait { --c: var(--wait); }
-.seg.wrap { flex-wrap: wrap; border-radius: 20px; }
+.ver.on { background: var(--grad); color: var(--on-grad); }
 .choice-list { display: grid; gap: 10px; }
 .choice { display: grid; grid-template-columns: auto auto 1fr auto; gap: 14px; align-items: center; padding: 16px 18px; border-radius: 16px; background: var(--soft); cursor: pointer; }
 .choice.on { box-shadow: inset 0 0 0 2px var(--primary); }
@@ -40,18 +39,15 @@ button.link { padding: 0; border: 0; background: none; color: var(--ink); text-d
 .opt-edit .row { align-items: flex-end; }
 .grow { flex: 1 1 240px; }
 table.plan-rows { width: 100%; border-collapse: separate; border-spacing: 0 6px; }
-.plan-rows th { text-align: left; font-size: 12px; font-weight: 500; color: var(--ink-2); padding: 0 8px; }
+.plan-rows th { text-align: left; font-size: 12px; font-weight: 400; color: var(--ink-2); padding: 0 8px; }
 .plan-rows td { padding: 0 6px; vertical-align: middle; }
 .plan-rows td.num { white-space: nowrap; text-align: right; }
-.plan-rows select, .plan-rows input { width: 100%; min-height: 42px; padding: 6px 12px; border: 1px solid var(--field-border); border-radius: 12px; background: var(--field); color: var(--ink); font-size: 14px; }
-.plan-rows select { min-width: 200px; }
+.plan-rows select, .plan-rows input { width: 100%; }
+.plan-rows .ui-control { display: grid; min-width: 200px; }
 .plan-rows input.mini { width: 64px; text-align: center; }
-.plan-rows input.mini.wide { width: 110px; text-align: right; }
-.plan-rows input:disabled { opacity: 0.55; }
+.plan-rows input.mini.wide { width: 112px; text-align: right; }
 .discount { display: flex; flex-wrap: wrap; gap: 16px 20px; align-items: flex-end; }
 .discount .totals { margin-left: auto; }
 
 /* Tedavi Planları sayfası */
 .plans-page .appt-table td { vertical-align: middle; }
-.plans-page a.who-link { color: var(--ink); text-decoration: none; font-weight: 500; }
-.price-table input[type='checkbox'] { width: 18px; height: 18px; }

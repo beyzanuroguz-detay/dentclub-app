@@ -1,11 +1,11 @@
-.recall-page .tabs { margin-bottom: 18px; gap: 24px; }
+.recall-page .tabs { margin-bottom: 16px; }
 .recall-page .tpl-list li { display: flex; align-items: center; gap: 12px; }
 .recall-page .tpl-list li > div { flex: 1; min-width: 0; }
 .recall-page .card-head { gap: 16px; align-items: flex-start; }
 .recall-page .card-head p { margin: 0; flex: 1; }
 .reminder-public { min-height: 100vh; display: grid; place-items: center; padding: 24px; position: relative; }
 .reminder-public .card { max-width: 440px; width: 100%; }
-.reminder-public h1 { font-size: 22px; margin: 0 0 12px; }
+.reminder-public h1 { margin: 0 0 12px; }
 .reminder-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .reminder-actions .btn { flex: 1; justify-content: center; }
-.ok-text { color: var(--ok); font-weight: 500; }
+.ok-text { color: var(--ok); font-weight: 400; }

@@ -1,0 +1,39 @@
+/* Ortak form görünümü: tarayıcı varsayılanı yok, iki temada aynı. */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea {
+  appearance: none; -webkit-appearance: none; min-height: 40px; padding: 8px 12px; border: 1px solid var(--field-border); border-radius: 12px; background-color: var(--field); color: var(--ink); font-size: 14px; transition: border-color var(--ease), box-shadow var(--ease);
+}
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']):focus, select:focus, textarea:focus { outline: none; border-color: var(--erik); box-shadow: var(--ring); }
+input::placeholder, textarea::placeholder { color: var(--ink-2); }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.5; cursor: not-allowed; }
+textarea { min-height: 80px; resize: vertical; }
+select option, select optgroup { background-color: var(--card); color: var(--ink); }
+input:-webkit-autofill { -webkit-box-shadow: 0 0 0 40px var(--field) inset; -webkit-text-fill-color: var(--ink); }
+input[type='number'] { -moz-appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; }
+
+/* seçim kutuları */
+input[type='checkbox'], input[type='radio'] { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; flex: none; margin: 0; display: inline-grid; place-content: center; border: 1px solid var(--field-border); background: var(--field); cursor: pointer; }
+input[type='checkbox'] { border-radius: 4px; }
+input[type='radio'] { border-radius: 50%; }
+input[type='checkbox']:checked, input[type='radio']:checked { border-color: transparent; background: var(--grad); }
+input[type='checkbox']:checked::after { content: ''; width: 4px; height: 8px; margin-bottom: 2px; border: solid var(--on-grad); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+input[type='radio']:checked::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--on-grad); }
+input[type='range'] { appearance: none; -webkit-appearance: none; height: 4px; border-radius: 999px; background: var(--soft-2); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--pudra); cursor: pointer; }
+input[type='file']::file-selector-button { margin-right: 12px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--tag); color: var(--tag-ink); font: inherit; cursor: pointer; }
+
+/* Lucide ikonlu sarmalayıcı (Select, DateInput, TimeInput, SearchInput) */
+.ui-control { position: relative; display: inline-grid; align-items: center; max-width: 100%; }
+.field .ui-control { display: grid; width: 100%; }
+.ui-control > select { width: 100%; padding-right: 40px; cursor: pointer; text-overflow: ellipsis; }
+.ui-control > input { width: 100%; padding-right: 40px; }
+.ui-control > svg { position: absolute; right: 12px; pointer-events: none; color: var(--ink-2); }
+/* yerel takvim düğmesi görünmez ama tıklanabilir kalır; üstünde Lucide ikonu durur */
+.ui-control > input::-webkit-calendar-picker-indicator { position: absolute; right: 8px; width: 24px; height: 24px; opacity: 0; cursor: pointer; }
+.ui-control.search > input { padding-left: 40px; padding-right: 12px; border-radius: 999px; }
+.ui-control.search > svg { right: auto; left: 16px; }
+
+.field { display: grid; gap: 8px; align-content: start; }
+.field label { font-size: 13px; color: var(--ink-2); }
+.field .err { color: color-mix(in srgb, var(--bad) var(--badge-text), var(--ink)); font-size: 13px; }

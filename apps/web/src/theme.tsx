@@ -18,7 +18,7 @@ export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(read);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#2E2830' : '#FDFBF8');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1A1919' : '#F5F4F3');
     try {
       localStorage.setItem(KEY, theme);
     } catch {
@@ -52,21 +52,31 @@ export function Backdrop() {
   );
 }
 
-/** Dentclub amblemi: DC ve DENTCLUB. */
-export function Logo({ size = 112 }: { size?: number }) {
+/** public/icon.svg logo dosyasıdır; yüklenemezse yuvarlak "DC" gösterilir. */
+function Mark({ size }: { size: number }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? (
+    <span className="mark" style={{ width: size, height: size }} aria-hidden="true">DC</span>
+  ) : (
+    <img className="mark" src={`${import.meta.env.BASE_URL}icon.svg`} width={size} height={size} alt="" onError={() => setFailed(true)} />
+  );
+}
+
+/** Giriş ekranındaki büyük amblem. */
+export function Logo({ size = 120 }: { size?: number }) {
   return (
-    <div className="logo" role="img" aria-label="Dentclub" style={{ width: size, height: size, fontSize: (16 * size) / 112 }}>
-      <span>DC</span>
-      <span>DENTCLUB</span>
+    <div className="logo" role="img" aria-label="Dentclub">
+      <Mark size={size} />
+      <span className="brand-name" aria-hidden="true">DENTCLUB</span>
     </div>
   );
 }
 
-/** Menüdeki küçük amblem: DC dairesi ve DENTCLUB yazısı. */
+/** Menüdeki amblem: 42px yuvarlak logo ve DENTCLUB yazısı. */
 export function Brand() {
   return (
     <div className="brand" role="img" aria-label="Dentclub">
-      <span className="brand-dc" aria-hidden="true">DC</span>
+      <Mark size={42} />
       <span className="brand-name" aria-hidden="true">DENTCLUB</span>
     </div>
   );

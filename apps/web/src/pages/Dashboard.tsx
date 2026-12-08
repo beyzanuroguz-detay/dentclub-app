@@ -1,3 +1,4 @@
+import { Select } from '../components/ui';
 import {
   APPOINTMENT_STATUS_LABELS,
   type AppointmentStatus,
@@ -5,13 +6,15 @@ import {
   type DashboardToday,
   type MetaView,
 } from '@dentclub/shared';
-import { CalendarDays, Filter, Plus } from 'lucide-react';
+import { CalendarDays, FileText, Filter, Plus, UserPlus, Wallet } from 'lucide-react';
 import { LabAlerts } from './Lab';
 import { PaymentAlerts } from '../components/Payments';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { AlertChip } from '../components/Anamnesis';
-import { PatientDrawer } from '../components/PatientDrawer';
+import { PatientName } from '../components/PatientName';
+import { PatientPicker } from '../components/PatientPicker';
+import { openPatient } from '../patientRoute';
 import { Avatar } from '../components/Avatar';
 import { Reports } from '../components/Reports';
 import { Ring } from '../components/Ring';
@@ -38,15 +41,18 @@ interface Props {
   meta: MetaView | null;
   toneOf(doctorId: string): number | null;
   onNew(): void;
+  onNewPatient(): void;
+  /** Değişince veriler yeniden yüklenir. */
+  version: number;
 }
 
-export function Dashboard({ meta, toneOf, onNew }: Props) {
+export function Dashboard({ meta, toneOf, onNew, onNewPatient, version }: Props) {
   const { user, can } = useSession();
   const [data, setData] = useState<DashboardToday | null>(null);
   const [list, setList] = useState<AppointmentView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [peek, setPeek] = useState<AppointmentView | null>(null);
+  const [pick, setPick] = useState<'odeme' | 'recete' | null>(null);
   const [doctor, setDoctor] = useState('');
 
   const load = useCallback(() => {
@@ -60,7 +66,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
     load();
     const t = setInterval(load, 30_000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, version]);
 
   async function move(id: string, status: AppointmentStatus) {
     setBusy(id);
@@ -78,6 +84,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
   const c = data?.counts;
   const donePct = c && c.total ? Math.round((c.TAMAMLANDI / c.total) * 100) : 0;
   const write = can('randevu:yaz');
+  const busyPatient = (u: DashboardToday['units'][number]) => list.find((a) => a.unit?.id === u.id && a.patient.name === u.busyWith)?.patient.id;
 
   return (
     <section className="page">
@@ -90,8 +97,11 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
           </p>
         </div>
         <div className="row">
-          {write && <button className="btn primary" onClick={onNew}><Plus size={16} strokeWidth={1.5} />Randevu ekle</button>}
-          <a className="btn" href="#takvim"><CalendarDays size={16} strokeWidth={1.5} />Takvim</a>
+          {write && <button className="btn primary" onClick={onNew}><Plus size={16} strokeWidth={1.25} />Randevu ekle</button>}
+          {can('hasta:yaz') && <button className="btn" onClick={onNewPatient}><UserPlus size={16} strokeWidth={1.25} />Hasta kaydı</button>}
+          {can('odeme:yaz') && <button className="btn" onClick={() => setPick('odeme')}><Wallet size={16} strokeWidth={1.25} />Ödeme al</button>}
+          {can('recete:yaz') && <button className="btn" onClick={() => setPick('recete')}><FileText size={16} strokeWidth={1.25} />Reçete yaz</button>}
+          <a className="btn" href="#takvim"><CalendarDays size={16} strokeWidth={1.25} />Takvim</a>
         </div>
       </header>
 
@@ -108,7 +118,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
         <article className="glass card kpi-card">
           <span>Bekleme salonu</span>
           <div className="kpi-line"><b>{c ? c.GELDI : '–'}</b>{c && c.ODADA > 0 && <span className="badge tiny">{c.ODADA} hasta odada</span>}</div>
-          <small>{data?.waiting[0] ? `Sıradaki: ${data.waiting[0].patient.name}` : 'Bekleyen hasta yok'}</small>
+          <small>{data?.waiting[0] ? <>Sıradaki: <PatientName id={data.waiting[0].patient.id} name={data.waiting[0].patient.name} /></> : 'Bekleyen hasta yok'}</small>
         </article>
         <article className="glass card kpi-card with-ring">
           <div>
@@ -136,7 +146,7 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
               <i aria-hidden="true" />
               <div>
                 <strong>{u.name}</strong>
-                <small>{u.busyWith ? `${u.busyWith} · ${hm(u.until!)}'e kadar` : 'Boş'}</small>
+                <small>{u.busyWith ? <>{busyPatient(u) ? <PatientName id={busyPatient(u)!} name={u.busyWith} /> : u.busyWith} · {hm(u.until!)}'e kadar</> : 'Boş'}</small>
               </div>
             </div>
           ))}
@@ -149,10 +159,10 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
             <label className="filter">
               <Filter size={14} strokeWidth={1.5} aria-hidden="true" />
               <span className="sr">Hekim</span>
-              <select value={doctor} onChange={(e) => setDoctor(e.target.value)} aria-label="Hekime göre süz">
+              <Select value={doctor} onChange={(e) => setDoctor(e.target.value)} aria-label="Hekime göre süz">
                 <option value="">Tüm hekimler</option>
                 {meta?.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
+              </Select>
             </label>
           </div>
           {data && !rows.length && <p className="muted">Bugün için randevu yok.</p>}
@@ -169,12 +179,12 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
                       className="clickable"
                       tabIndex={0}
                       aria-label={`${a.patient.name} hasta özetini aç`}
-                      onClick={(e) => !(e.target as HTMLElement).closest('button') && setPeek(a)}
-                      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setPeek(a)}
+                      onClick={(e) => !(e.target as HTMLElement).closest('button') && openPatient(a.patient.id, null, a)}
+                      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && openPatient(a.patient.id, null, a)}
                     >
                       <td className="time">{hm(a.startsAt)}</td>
                       <td>
-                        <strong>{a.patient.name}</strong>
+                        <PatientName id={a.patient.id} name={a.patient.name} />{' '}
                         <AlertChip alerts={a.patient.alerts} />
                         {a.isEmergency && <span className="badge tiny warn">Acil</span>}
                         {a.patient.noShowCount >= 2 && <span className="badge tiny warn">{a.patient.noShowCount} kez gelmedi</span>}
@@ -199,7 +209,16 @@ export function Dashboard({ meta, toneOf, onNew }: Props) {
         </article>
 
       </div>
-      {peek && <PatientDrawer patientId={peek.patient.id} appointment={peek} onClose={() => setPeek(null)} />}
+      {pick && (
+        <PatientPicker
+          title={pick === 'odeme' ? 'Ödeme al: hasta seçin' : 'Reçete yaz: hasta seçin'}
+          onClose={() => setPick(null)}
+          onPick={(p) => {
+            openPatient(p.id, pick);
+            setPick(null);
+          }}
+        />
+      )}
     </section>
   );
 }

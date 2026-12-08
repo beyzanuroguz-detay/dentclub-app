@@ -2,7 +2,9 @@ import { formatTRY, PLAN_STATUS_LABELS, REJECT_REASONS, STAGE_DELAY_DAYS, type D
 import { Hourglass, Megaphone } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { PatientName } from '../components/PatientName';
 import { PlanBadge } from '../components/Plans';
+import { useDataVersion } from '../patientRoute';
 import { shortDay } from '../format';
 import { useSession } from '../session';
 import '../components/plans.css';
@@ -18,16 +20,15 @@ export function PlansPage() {
   const [delayed, setDelayed] = useState<DelayedTreatment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const price = can('fiyat:oku');
+  const changed = useDataVersion();
 
   useEffect(() => {
-    setList(null);
     if (f === 'GECIKEN') {
-      setDelayed(null);
       api.delayedTreatments().then(setDelayed, (e) => setError(e.message));
       return;
     }
     (f === 'KAMPANYA' ? api.campaignPlans() : api.plans(f === 'HEPSI' ? undefined : f)).then(setList, (e) => setError(e.message));
-  }, [f]);
+  }, [f, changed]);
 
   return (
     <section className="page plans-page">
@@ -52,7 +53,7 @@ export function PlansPage() {
               <tbody>
                 {delayed?.map((d) => (
                   <tr key={d.planId}>
-                    <td><a className="who-link" href={`#hastalar/${d.patient.id}/seans`}>{d.patient.name}</a><small className="muted block">{d.patient.phone}</small></td>
+                    <td><PatientName id={d.patient.id} name={d.patient.name} tab="seans" /><small className="muted block">{d.patient.phone}</small></td>
                     <td>{d.planTitle}</td>
                     <td>{d.stage}. aşama: {d.nextItems.join(', ')}</td>
                     <td className="num">{d.lastAt ? shortDay(d.lastAt) : 'Henüz yok'}</td>
@@ -75,7 +76,7 @@ export function PlansPage() {
             <tbody>
               {list?.map((p) => (
                 <tr key={p.id}>
-                  <td><a className="who-link" href={`#hastalar/${p.patient.id}/plan`}>{p.patient.name}</a></td>
+                  <td><PatientName id={p.patient.id} name={p.patient.name} tab="plan" /></td>
                   <td>{p.title}{p.version > 1 && <span className="muted"> · v{p.version}</span>}{p.optionCount > 1 && <span className="muted"> · {p.optionCount} seçenek</span>}</td>
                   <td>{p.doctor.name}</td>
                   <td><PlanBadge s={p.status} />{p.rejectReason && <small className="muted block">{REJECT_REASONS[p.rejectReason]}</small>}</td>

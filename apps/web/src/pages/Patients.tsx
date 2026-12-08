@@ -1,10 +1,13 @@
 import { PATIENT_VISIT_LABELS, type PatientPage, type PatientVisitState } from '@dentclub/shared';
-import { ChevronLeft, ChevronRight, Plus, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type PatientListQuery } from '../api';
 import { AlertChip } from '../components/Anamnesis';
 import { Institutions } from '../components/Institutions';
+import { PatientName } from '../components/PatientName';
+import { SearchInput } from '../components/ui';
 import { age, maskTc, phone, shortDay } from '../format';
+import { openPatient } from '../patientRoute';
 import { useSession } from '../session';
 import './patients.css';
 
@@ -89,8 +92,7 @@ export function Patients({ onNew, version }: Props) {
           <div className="list-tools">
             <div className="field search">
               <label htmlFor="pq" className="sr-only">Hasta ara</label>
-              <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-              <input id="pq" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad, soyad, telefon, TC ya da pasaport" autoComplete="off" />
+              <SearchInput id="pq" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ad, soyad, telefon, TC ya da pasaport" autoComplete="off" />
             </div>
             <div className="seg" role="group" aria-label="Filtre">
               {FILTERS.map((f) => (
@@ -116,15 +118,15 @@ export function Patients({ onNew, version }: Props) {
               </thead>
               <tbody>
                 {data?.items.map((p) => (
-                  <tr key={p.id} onClick={() => (location.hash = `hastalar/${p.id}`)} className="clickable">
+                  <tr key={p.id} onClick={() => openPatient(p.id)} className="clickable">
                     <td>
-                      <a className="who" href={`#hastalar/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                      <span className="who">
                         <span className="avatar patient-av" aria-hidden="true">{pInitials(p)}</span>
                         <span>
-                          <strong>{pName(p)}</strong>
+                          <PatientName id={p.id} name={pName(p)} />
                           <small className="muted block">{maskTc(p.nationalId) ?? 'Yabancı uyruklu'}</small>
                         </span>
-                      </a>
+                      </span>
                       <AlertChip alerts={p.alerts} />
                       {p.noShowCount >= 2 && <span className="badge warn tiny">{p.noShowCount} kez gelmedi</span>}
                     </td>

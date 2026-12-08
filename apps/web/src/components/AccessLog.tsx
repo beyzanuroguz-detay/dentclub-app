@@ -1,5 +1,7 @@
+import { DateInput, Select } from './ui';
+import { PatientName } from './PatientName';
 import { ACCESS_LOG_AREAS, accessActionLabel, type AccessLogPage, type AccessLogQuery, type StaffUser } from '@dentclub/shared';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListFilter } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 
@@ -40,20 +42,20 @@ export function AccessLog() {
         <div className="field"><label htmlFor="al-q">Hasta</label><input id="al-q" placeholder="Ad soyad" value={text} onChange={(e) => setText(e.target.value)} /></div>
         <div className="field">
           <label htmlFor="al-u">Kullanıcı</label>
-          <select id="al-u" value={q.userId ?? ''} onChange={(e) => set({ userId: e.target.value || undefined })}>
+          <Select id="al-u" value={q.userId ?? ''} onChange={(e) => set({ userId: e.target.value || undefined })}>
             <option value="">Tümü</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
-          </select>
+          </Select>
         </div>
         <div className="field">
           <label htmlFor="al-a">İşlem alanı</label>
-          <select id="al-a" value={q.action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })}>
+          <Select id="al-a" value={q.action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })}>
             <option value="">Tümü</option>
             {ACCESS_LOG_AREAS.map((a) => <option key={a} value={a}>{accessActionLabel(`${a}:`).replace(' ·', '')}</option>)}
-          </select>
+          </Select>
         </div>
-        <div className="field"><label htmlFor="al-f">Başlangıç</label><input id="al-f" type="date" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} /></div>
-        <div className="field"><label htmlFor="al-t">Bitiş</label><input id="al-t" type="date" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} /></div>
+        <div className="field"><label htmlFor="al-f">Başlangıç</label><DateInput id="al-f" value={q.from ?? ''} onChange={(e) => set({ from: e.target.value || undefined })} /></div>
+        <div className="field"><label htmlFor="al-t">Bitiş</label><DateInput id="al-t" value={q.to ?? ''} onChange={(e) => set({ to: e.target.value || undefined })} /></div>
       </div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="table-wrap">
@@ -64,7 +66,7 @@ export function AccessLog() {
               <tr key={l.id}>
                 <td className="num">{fmt.format(new Date(l.at))}</td>
                 <td>{l.user?.name ?? <span className="muted">—</span>}</td>
-                <td>{l.patient ? <button className="link" onClick={() => set({ patientId: l.patient!.id })}>{l.patient.name}</button> : <span className="muted">—</span>}</td>
+                <td>{l.patient ? <span className="who"><PatientName id={l.patient.id} name={l.patient.name} /><button className="icon-btn small plain" onClick={() => set({ patientId: l.patient!.id })} aria-label={`Yalnız ${l.patient.name} kayıtları`} title="Yalnız bu hastanın kayıtları"><ListFilter size={14} strokeWidth={1.25} /></button></span> : <span className="muted">—</span>}</td>
                 <td>{accessActionLabel(l.action)}</td>
                 <td className="muted">{l.detail ?? ''}</td>
               </tr>

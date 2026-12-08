@@ -1,3 +1,7 @@
+import { useDataVersion } from '../patientRoute';
+import { DateInput, Select } from './ui';
+import { Fragment } from 'react';
+import { PatientName } from './PatientName';
 import {
   formatKurus, parseTlToKurus, PAYMENT_METHODS, PAYMENT_PLAN_TYPES, splitInstallments,
   type DueInstallment, type PatientAccount, type PaymentMethod, type PaymentOverview, type PaymentPlanType, type PlanAccount,
@@ -122,17 +126,17 @@ function PaymentDialog({ acc, planId, onClose, onSaved }: { acc: PatientAccount;
   return (
     <Sheet title="Tahsilat gir" onClose={onClose} onSubmit={save} error={error}>
       <div className="field"><label htmlFor="py-plan">Plan</label>
-        <select id="py-plan" value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>
+        <Select id="py-plan" value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>
           {acc.plans.map((p) => <option key={p.planId} value={p.planId}>{p.title} · kalan {tl(p.remainingKurus)}</option>)}
           <option value="">Genel / açılış bakiyesi</option>
-        </select></div>
+        </Select></div>
       <div className="field"><label htmlFor="py-a">Tutar (₺)</label><input id="py-a" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="Ör. 2.500" /></div>
       <div className="field"><label htmlFor="py-m">Ödeme türü</label>
-        <select id="py-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value as PaymentMethod })}>
+        <Select id="py-m" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value as PaymentMethod })}>
           {Object.entries(PAYMENT_METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select></div>
+        </Select></div>
       {card && <div className="field"><label htmlFor="py-c">Banka taksiti</label><input id="py-c" type="number" min={1} max={18} value={f.card} onChange={(e) => setF({ ...f, card: e.target.value })} /></div>}
-      <div className="field"><label htmlFor="py-d">Tarih</label><input id="py-d" type="date" max={clinicDate()} value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} /></div>
+      <div className="field"><label htmlFor="py-d">Tarih</label><DateInput id="py-d" max={clinicDate()} value={f.paidAt} onChange={(e) => setF({ ...f, paidAt: e.target.value })} /></div>
       <div className="field"><label htmlFor="py-n">Not</label><input id="py-n" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
       <label className="check"><input type="checkbox" checked={f.refund} onChange={(e) => setF({ ...f, refund: e.target.checked })} /> İade (hastaya geri ödendi)</label>
       <footer><button type="button" className="btn" onClick={onClose}>Vazgeç</button><button className="btn primary" disabled={busy}>Kaydet</button></footer>
@@ -171,13 +175,13 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: PlanAccount; onClose(): 
       <div className="pay-gen">
         <div className="field"><label htmlFor="pp-d">Peşinat (₺)</label><input id="pp-d" inputMode="decimal" value={down} onChange={(e) => setDown(e.target.value)} /></div>
         {type !== 'PESIN' && <div className="field"><label htmlFor="pp-c">{type === 'SENET' ? 'Senet sayısı' : 'Taksit sayısı'}</label><input id="pp-c" type="number" min={1} max={60} value={count} onChange={(e) => setCount(e.target.value)} /></div>}
-        <div className="field"><label htmlFor="pp-f">İlk vade</label><input id="pp-f" type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></div>
+        <div className="field"><label htmlFor="pp-f">İlk vade</label><DateInput id="pp-f" value={first} onChange={(e) => setFirst(e.target.value)} /></div>
         <button type="button" className="btn small" onClick={generate}>Vadeleri oluştur</button>
       </div>
       {rows.map((r, i) => (
         <div className="pay-row" key={i}>
           <span>{i + 1}.</span>
-          <input type="date" aria-label={`${i + 1}. vade`} value={r.dueDate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
+          <DateInput aria-label={`${i + 1}. vade`} value={r.dueDate} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, dueDate: e.target.value } : x)))} />
           <input inputMode="decimal" aria-label={`${i + 1}. tutar`} value={r.amount} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
         </div>
       ))}
@@ -195,7 +199,8 @@ export function PaymentsPage() {
   const [o, setO] = useState<PaymentOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = () => api.paymentOverview(day).then(setO, (e) => setError(e.message));
-  useEffect(() => { load(); }, [day]);
+  const changed = useDataVersion();
+  useEffect(() => { load(); }, [day, changed]);
   async function remind(d: DueInstallment) {
     try { await api.remindInstallment(d.id); load(); } catch (e) { setError((e as Error).message); }
   }
@@ -207,7 +212,7 @@ export function PaymentsPage() {
         {items.map((d) => (
           <li key={d.id}>
             <div>
-              <a href={`#hastalar/${d.patient.id}/odeme`}><strong>{d.patient.name}</strong></a> <small className="muted">{d.planTitle} · {d.doctor.name}</small>
+              <PatientName id={d.patient.id} name={d.patient.name} tab="odeme" /> <small className="muted">{d.planTitle} · {d.doctor.name}</small>
               <small className="muted block">{PAYMENT_PLAN_TYPES[d.type]} {d.no}/{d.count} · vade {dt(d.dueDate)} · {tl(d.amountKurus - d.paidKurus)}{d.remindedAt ? ` · hatırlatıldı ${new Date(d.remindedAt).toLocaleDateString('tr-TR')}` : ''}</small>
             </div>
             {d.lateDays > 0 && <span className="badge tiny danger">{d.lateDays} gün</span>}
@@ -225,13 +230,13 @@ export function PaymentsPage() {
       {o && list('Vadesi yaklaşan (7 gün)', o.upcoming)}
       {o && (
         <div className="glass card">
-          <div className="card-head"><h2>Gün sonu kasa</h2><input type="date" aria-label="Gün" max={clinicDate()} value={day} onChange={(e) => setDay(e.target.value)} /></div>
+          <div className="card-head"><h2>Gün sonu kasa</h2><DateInput aria-label="Gün" max={clinicDate()} value={day} onChange={(e) => setDay(e.target.value)} /></div>
           <div className="pay-sum">
             {Object.entries(PAYMENT_METHODS).map(([k, v]) => <Stat key={k} label={v} v={tl(o.dayTotals[k as PaymentMethod] ?? 0)} />)}
             <Stat label="Toplam" strong v={tl(Object.values(o.dayTotals).reduce((n, x) => n + (x ?? 0), 0))} />
           </div>
           <ul className="tpl-list">
-            {o.dayPayments.map((x) => <li key={x.id}><div><strong>{x.patientName}</strong> <small className="muted">{x.refund ? 'İade −' : ''}{tl(x.amountKurus)} · {PAYMENT_METHODS[x.method]} · {x.by}</small></div></li>)}
+            {o.dayPayments.map((x) => <li key={x.id}><div><PatientName id={x.patientId} name={x.patientName} tab="odeme" /> <small className="muted">{x.refund ? 'İade −' : ''}{tl(x.amountKurus)} · {PAYMENT_METHODS[x.method]} · {x.by}</small></div></li>)}
           </ul>
         </div>
       )}
@@ -247,7 +252,7 @@ export function PaymentAlerts() {
   return (
     <div className="alert warn lab-alert" role="status">
       <AlertTriangle size={16} strokeWidth={1.5} />
-      <span><b>{late.length} taksit gecikti:</b> {late.slice(0, 3).map((d) => `${d.patient.name} (${d.lateDays} gün)`).join('; ')}{late.length > 3 && ` ve ${late.length - 3} taksit daha`}.</span>
+      <span>{late.length} taksit gecikti: {late.slice(0, 3).map((d, i) => <Fragment key={d.id}>{i > 0 && '; '}<PatientName id={d.patient.id} name={d.patient.name} tab="odeme" /> ({d.lateDays} gün)</Fragment>)}{late.length > 3 && ` ve ${late.length - 3} taksit daha`}.</span>
       <a className="btn small" href="#odemeler">Ödemeler</a>
     </div>
   );

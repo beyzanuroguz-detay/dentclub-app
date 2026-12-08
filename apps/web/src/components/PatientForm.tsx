@@ -1,3 +1,5 @@
+import { DateInput, Select } from './ui';
+import { openPatient } from '../patientRoute';
 import { Portal } from './Portal';
 import {
   isMinor,
@@ -110,7 +112,7 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
           {error && (
             <div className="alert" role="alert">
               <span>{error}</span>
-              {existing && <a className="btn small" href={`#hastalar/${existing.id}`} onClick={onClose}>{existing.firstName} {existing.lastName} kartını aç</a>}
+              {existing && <button type="button" className="btn small" onClick={() => { onClose(); openPatient(existing.id); }}>{existing.firstName} {existing.lastName} kartını aç</button>}
             </div>
           )}
 
@@ -133,11 +135,11 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
                   <input id="pf-tc" value={f.nationalId} onChange={set('nationalId')} inputMode="numeric" maxLength={11} />
                 </F>
               )}
-              <F id="pf-bd" label="Doğum tarihi" err={errors.birthDate}><input id="pf-bd" type="date" value={f.birthDate} onChange={set('birthDate')} max={new Date().toISOString().slice(0, 10)} /></F>
+              <F id="pf-bd" label="Doğum tarihi" err={errors.birthDate}><DateInput id="pf-bd" value={f.birthDate} onChange={set('birthDate')} max={new Date().toISOString().slice(0, 10)} /></F>
               <F id="pf-lang" label="İletişim dili" err={errors.preferredLanguage}>
-                <select id="pf-lang" value={f.preferredLanguage} onChange={set('preferredLanguage')}>
+                <Select id="pf-lang" value={f.preferredLanguage} onChange={set('preferredLanguage')}>
                   {Object.entries(PATIENT_LANGUAGES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </Select>
               </F>
             </div>
           </fieldset>
@@ -187,10 +189,10 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
             <legend>Kayıt</legend>
             <div className="grid2">
               <F id="pf-src" label="Kliniği nereden duydu" err={errors.source}>
-                <select id="pf-src" value={f.source} onChange={set('source')}>
+                <Select id="pf-src" value={f.source} onChange={set('source')}>
                   <option value="" disabled>Seçin</option>
                   {PATIENT_SOURCES.map((s) => <option key={s} value={s}>{PATIENT_SOURCE_LABELS[s]}</option>)}
-                </select>
+                </Select>
               </F>
               {f.source === 'TAVSIYE' ? (
                 <F id="pf-ref" label="Tavsiye eden" err={errors.referredBy}><input id="pf-ref" value={f.referredBy} onChange={set('referredBy')} /></F>
@@ -199,10 +201,10 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
               )}
               {can('kurum:oku') && (
                 <F id="pf-inst" label="Anlaşmalı kurum (yalnız yönetici görür)" err={errors.institutionId}>
-                  <select id="pf-inst" value={f.institutionId} onChange={set('institutionId')}>
+                  <Select id="pf-inst" value={f.institutionId} onChange={set('institutionId')}>
                     <option value="">Yok</option>
                     {institutions.map((k) => <option key={k.id} value={k.id}>{k.name}{k.active ? '' : ' (pasif)'}</option>)}
-                  </select>
+                  </Select>
                 </F>
               )}
               <div style={{ gridColumn: '1 / -1' }}>

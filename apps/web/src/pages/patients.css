@@ -1,0 +1,75 @@
+/* DENT-6 · Hastalar, hasta kartı, kayıt formu, KVKK */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.block { display: block; }
+.num { font-variant-numeric: tabular-nums; }
+
+.list-tools { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.field.search { position: relative; flex: 1 1 320px; max-width: 520px; }
+.field.search svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--ink-2); pointer-events: none; }
+.field.search input { padding-left: 44px; border-radius: 999px; background: var(--soft); border-color: transparent; }
+
+.patient-table { min-width: 860px; }
+.patient-table tr.clickable { cursor: pointer; }
+.patient-table .who { color: inherit; text-decoration: none; margin-right: 8px; }
+.patient-table .who strong { margin: 0; }
+.patient-table td:not(:first-child) { white-space: nowrap; }
+.patient-av { --doc: var(--tag); --doc-ink: var(--ink); font-family: var(--serif); font-size: 14px; }
+.patient-av.xl { width: 88px; height: 88px; font-size: 34px; font-weight: 600; }
+.empty { text-align: center; padding: 32px 0 12px; }
+.pager { display: flex; justify-content: center; align-items: center; gap: 14px; }
+
+.pc-back { justify-self: start; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); text-decoration: none; }
+.pc-back:hover { color: var(--ink); }
+.pc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 28px; }
+.pc-title { flex: 1 1 360px; display: grid; gap: 10px; }
+.pc-name { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.pc-meta { display: flex; flex-wrap: wrap; gap: 6px 24px; color: var(--ink-2); font-size: 15px; }
+.warn-text { color: color-mix(in srgb, var(--bad) 75%, var(--ink)); }
+.pc-actions { justify-content: flex-end; }
+.pc-cols { display: flex; flex-wrap: wrap; gap: var(--gap); align-items: flex-start; }
+.pc-main { flex: 2 1 560px; display: grid; gap: var(--gap); }
+.pc-side { flex: 1 1 320px; }
+.pc-note { margin: 0; padding: 18px 22px; border-radius: 16px; background: var(--soft); }
+.info-grid { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 28px 40px; }
+.kv { display: grid; gap: 4px; }
+.kv dt { font-size: 13px; color: var(--ink-2); }
+.kv dd { margin: 0; font-size: 15.5px; font-weight: 500; overflow-wrap: anywhere; }
+.kv dd.muted { font-weight: 400; }
+.sig-img { max-width: 260px; height: 80px; border-radius: 12px; background: var(--soft); justify-self: start; }
+.pc-label { font-size: 12px; font-weight: 500; letter-spacing: 0.2em; color: var(--ink-2); text-transform: uppercase; }
+.pc-appts-wrap { display: grid; gap: 16px; }
+.pc-appts { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
+.pc-appts li { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: start; }
+.pc-appts li > i { width: 8px; height: 8px; margin-top: 9px; border-radius: 50%; }
+.pc-appts li strong { display: block; font-weight: 500; }
+.pc-appts li small { display: block; }
+
+.dialog.wide { width: min(820px, 100%); }
+.dialog.narrow { width: min(480px, 100%); }
+.check.inline { padding-top: 0; align-items: center; }
+.check.inline input { margin-top: 0; accent-color: var(--accent); }
+.check.optional { padding: 14px 18px; border-radius: 16px; background: var(--soft); }
+.alert .btn { margin-left: auto; }
+
+.kvkk-text { max-height: 220px; overflow-y: auto; padding: 20px 24px; border-radius: 18px; background: var(--soft); font-size: 14px; }
+.kvkk-text h3 { margin-bottom: 8px; }
+.kvkk-text p { margin: 0 0 8px; }
+.sig { display: grid; gap: 8px; }
+.sig-pad { width: 100%; height: 170px; border-radius: 18px; background: var(--soft); border: 1px dashed color-mix(in srgb, var(--ink) 25%, transparent); touch-action: none; cursor: crosshair; color: var(--ink); }
+
+.inst-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.inst-list li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 20px; align-items: center; padding: 16px 18px; border-radius: 16px; transition: background-color var(--ease); }
+.inst-list li:hover { background: var(--soft); }
+.inst-list li.off { opacity: 0.6; }
+
+@media (max-width: 860px) {
+  .pc-head { gap: 20px; }
+  .pc-actions { justify-content: flex-start; }
+  .patient-av.xl { width: 64px; height: 64px; font-size: 24px; }
+  .list-tools .seg { overflow-x: auto; max-width: 100%; }
+  .list-tools .seg button { white-space: nowrap; }
+  .patient-table { min-width: 0; }
+  .patient-table th:nth-child(n+3):not(:nth-child(6)), .patient-table td:nth-child(n+3):not(:nth-child(6)) { display: none; }
+  .patient-table th:nth-child(2), .patient-table td:nth-child(2) { display: none; }
+  .patient-table .badge.tiny { margin-top: 6px; }
+}

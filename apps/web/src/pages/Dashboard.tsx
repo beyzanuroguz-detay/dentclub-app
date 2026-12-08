@@ -1,27 +1,59 @@
-import type { AppointmentStatus, DashboardToday } from '@dentclub/shared';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  APPOINTMENT_STATUS_LABELS,
+  type AppointmentStatus,
+  type AppointmentView,
+  type DashboardToday,
+  type MetaView,
+} from '@dentclub/shared';
+import { CalendarDays, Filter, Plus } from 'lucide-react';
+import { LabAlerts } from './Lab';
+import { PaymentAlerts } from '../components/Payments';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
-import { AppointmentRow } from '../components/AppointmentRow';
+import { AlertChip } from '../components/Anamnesis';
+import { PatientDrawer } from '../components/PatientDrawer';
+import { Avatar } from '../components/Avatar';
+import { Reports } from '../components/Reports';
+import { Ring } from '../components/Ring';
 import { hm, longDay } from '../format';
 import { useSession } from '../session';
 import './dashboard.css';
 
-const STATS: { key: AppointmentStatus | 'total'; label: string }[] = [
-  { key: 'total', label: 'Randevu' },
-  { key: 'GELDI', label: 'Bekliyor' },
-  { key: 'ODADA', label: 'Odada' },
-  { key: 'TAMAMLANDI', label: 'Tamamlandı' },
-  { key: 'GELMEDI', label: 'Gelmedi' },
-];
+/** Satırdan tek dokunuşla yapılan durum değişiklikleri. */
+const QUICK: Partial<Record<AppointmentStatus, { to: AppointmentStatus; label: string; danger?: boolean }[]>> = {
+  PLANLANDI: [{ to: 'GELDI', label: 'Geldi' }, { to: 'GELMEDI', label: 'Gelmedi', danger: true }],
+  ONAYLANDI: [{ to: 'GELDI', label: 'Geldi' }, { to: 'GELMEDI', label: 'Gelmedi', danger: true }],
+  GELDI: [{ to: 'ODADA', label: 'Odaya al' }],
+  ODADA: [{ to: 'TAMAMLANDI', label: 'Tamamlandı' }],
+};
 
-export function Dashboard({ onNew }: { onNew(): void }) {
-  const { can } = useSession();
+function greeting(d = new Date()): string {
+  const h = Number(new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', hour: '2-digit', hour12: false }).format(d));
+  if (h >= 5 && h < 12) return 'Günaydın';
+  if (h >= 12 && h < 18) return 'İyi günler';
+  return 'İyi akşamlar';
+}
+
+interface Props {
+  meta: MetaView | null;
+  toneOf(doctorId: string): number | null;
+  onNew(): void;
+}
+
+export function Dashboard({ meta, toneOf, onNew }: Props) {
+  const { user, can } = useSession();
   const [data, setData] = useState<DashboardToday | null>(null);
+  const [list, setList] = useState<AppointmentView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [peek, setPeek] = useState<AppointmentView | null>(null);
+  const [doctor, setDoctor] = useState('');
 
   const load = useCallback(() => {
-    api.today().then(setData, (e) => setError(e.message));
+    api.today().then((d) => {
+      setData(d);
+      return api.listDay(d.date).then(setList);
+    }, (e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -42,82 +74,132 @@ export function Dashboard({ onNew }: { onNew(): void }) {
     }
   }
 
+  const rows = useMemo(() => list.filter((a) => !doctor || a.doctor.id === doctor), [list, doctor]);
+  const c = data?.counts;
+  const donePct = c && c.total ? Math.round((c.TAMAMLANDI / c.total) * 100) : 0;
   const write = can('randevu:yaz');
 
   return (
     <section className="page">
       <header className="page-head">
         <div>
-          <h1>Bugün</h1>
-          <p className="muted">{data ? longDay(data.date) : ' '}</p>
+          <h1>{greeting()}, {user?.fullName}</h1>
+          <p>
+            {data ? longDay(data.date) : ' '}
+            {c && ` · Bugün ${c.total} randevu var${data!.waiting.length ? `, ${data!.waiting.length} hasta bekleme salonunda` : ''}.`}
+          </p>
         </div>
-        {write && <button className="btn primary" onClick={onNew}>+ Yeni randevu</button>}
+        <div className="row">
+          {write && <button className="btn primary" onClick={onNew}><Plus size={16} strokeWidth={1.5} />Randevu ekle</button>}
+          <a className="btn" href="#takvim"><CalendarDays size={16} strokeWidth={1.5} />Takvim</a>
+        </div>
       </header>
 
       {error && <div className="alert" role="alert">{error}</div>}
+      {can('lab:yaz') && <LabAlerts />}
+      {can('odeme:oku') && <PaymentAlerts />}
 
-      <div className="stats">
-        {STATS.map((s) => (
-          <div key={s.key} className={`stat ${s.key !== 'total' ? `st-${s.key}` : ''}`}>
-            <b>{data ? data.counts[s.key] : '–'}</b>
-            <span>{s.label}</span>
+      <div className="kpis stagger">
+        <article className="glass card kpi-card">
+          <span>Bugünkü randevular</span>
+          <b className="accent">{c ? c.total : '–'}</b>
+          <small>{c ? `${c.PLANLANDI + c.ONAYLANDI} randevu sırada` : ' '}</small>
+        </article>
+        <article className="glass card kpi-card">
+          <span>Bekleme salonu</span>
+          <div className="kpi-line"><b>{c ? c.GELDI : '–'}</b>{c && c.ODADA > 0 && <span className="badge tiny">{c.ODADA} hasta odada</span>}</div>
+          <small>{data?.waiting[0] ? `Sıradaki: ${data.waiting[0].patient.name}` : 'Bekleyen hasta yok'}</small>
+        </article>
+        <article className="glass card kpi-card with-ring">
+          <div>
+            <span>Tamamlanan</span>
+            <b>{c ? c.TAMAMLANDI : '–'}</b>
+            <small>Günün %{donePct}'i bitti</small>
           </div>
-        ))}
+          <Ring value={donePct} size={76} label={`Tamamlanan %${donePct}`} />
+        </article>
+        <article className="glass card kpi-card">
+          <span>Gelmeyen</span>
+          <div className="kpi-line"><b>{c ? c.GELMEDI : '–'}</b>{c && c.IPTAL > 0 && <span className="badge tiny warn">{c.IPTAL} iptal</span>}</div>
+          <small>Bugün haber vermeden gelmeyen</small>
+        </article>
       </div>
 
+      {can('rapor:oku') && <Reports toneOf={toneOf} />}
+
       <div className="dash">
-        <div className="dash-main">
-          <section className="card">
-            <h2>Bekleme salonu</h2>
-            {data && !data.waiting.length && <p className="empty">Bekleyen hasta yok.</p>}
-            <ul className="appts">
-              {data?.waiting.map((a) => (
-                <AppointmentRow
-                  key={a.id}
-                  a={a}
-                  actions={write && <button className="btn small primary" disabled={busy === a.id} onClick={() => move(a.id, 'ODADA')}>Odaya al</button>}
-                />
-              ))}
-            </ul>
-          </section>
-
-          <section className="card">
-            <h2>Sıradaki randevular</h2>
-            {data && !data.upcoming.length && <p className="empty">Bugün için bekleyen randevu kalmadı.</p>}
-            <ul className="appts">
-              {data?.upcoming.map((a) => (
-                <AppointmentRow
-                  key={a.id}
-                  a={a}
-                  actions={
-                    write && (
-                      <>
-                        <button className="btn small" disabled={busy === a.id} onClick={() => move(a.id, 'GELDI')}>Geldi</button>
-                        <button className="btn small danger" disabled={busy === a.id} onClick={() => move(a.id, 'GELMEDI')}>Gelmedi</button>
-                      </>
-                    )
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        </div>
-
-        <section className="card units">
+        <article className="glass card units">
           <h2>Ünitler</h2>
+          <div className="units-row">
           {data?.units.map((u) => (
             <div key={u.id} className={`unit ${u.busyWith ? 'busy' : ''}`}>
-              <div className="chair" aria-hidden="true">
-                <svg viewBox="0 0 48 48"><path d="M10 30h22l6-10h4l-6 14H12zm4-18h8v14h-8zm-4 24h30v4H10z" fill="currentColor" /></svg>
-              </div>
+              <i aria-hidden="true" />
               <div>
                 <strong>{u.name}</strong>
                 <small>{u.busyWith ? `${u.busyWith} · ${hm(u.until!)}'e kadar` : 'Boş'}</small>
               </div>
             </div>
           ))}
-        </section>
+          </div>
+        </article>
+
+        <article className="glass card table-card">
+          <div className="card-head">
+            <h2>Bugünkü randevular</h2>
+            <label className="filter">
+              <Filter size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="sr">Hekim</span>
+              <select value={doctor} onChange={(e) => setDoctor(e.target.value)} aria-label="Hekime göre süz">
+                <option value="">Tüm hekimler</option>
+                {meta?.doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {data && !rows.length && <p className="muted">Bugün için randevu yok.</p>}
+          {rows.length > 0 && (
+            <div className="table-wrap">
+              <table className="appt-table">
+                <thead>
+                  <tr><th>Saat</th><th>Hasta</th><th>İşlem</th><th>Hekim</th><th>Ünit</th><th>Durum</th><th><span className="sr">İşlemler</span></th></tr>
+                </thead>
+                <tbody>
+                  {rows.map((a) => (
+                    <tr
+                      key={a.id}
+                      className="clickable"
+                      tabIndex={0}
+                      aria-label={`${a.patient.name} hasta özetini aç`}
+                      onClick={(e) => !(e.target as HTMLElement).closest('button') && setPeek(a)}
+                      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setPeek(a)}
+                    >
+                      <td className="time">{hm(a.startsAt)}</td>
+                      <td>
+                        <strong>{a.patient.name}</strong>
+                        <AlertChip alerts={a.patient.alerts} />
+                        {a.isEmergency && <span className="badge tiny warn">Acil</span>}
+                        {a.patient.noShowCount >= 2 && <span className="badge tiny warn">{a.patient.noShowCount} kez gelmedi</span>}
+                      </td>
+                      <td className="muted">{a.procedure?.name ?? '—'}</td>
+                      <td><span className="who"><Avatar name={a.doctor.name} tone={toneOf(a.doctor.id)} size="sm" />{a.doctor.name}</span></td>
+                      <td className="muted">{a.unit?.name ?? '—'}</td>
+                      <td><span className={`status st-${a.status}`}>{APPOINTMENT_STATUS_LABELS[a.status]}</span></td>
+                      <td className="acts">
+                        {write && QUICK[a.status]?.map((q) => (
+                          <button key={q.to} className={`btn small ${q.danger ? 'danger' : q.to === 'ODADA' ? 'primary' : ''}`} disabled={busy === a.id} onClick={() => move(a.id, q.to)}>
+                            {q.label}
+                          </button>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </article>
+
       </div>
+      {peek && <PatientDrawer patientId={peek.patient.id} appointment={peek} onClose={() => setPeek(null)} />}
     </section>
   );
 }

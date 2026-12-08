@@ -10,8 +10,10 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
+  serial,
   smallint,
   text,
   time,
@@ -102,6 +104,8 @@ export const patients = pgTable(
     phone: text('phone').notNull(),
     email: text('email'),
     address: text('address'),
+    billingTitle: text('billing_title'),
+    billingTaxNo: text('billing_tax_no'),
     billingAddress: text('billing_address'),
     /** Çocuk ya da kısıtlı hastada veli/vasi. */
     guardianName: text('guardian_name'),
@@ -111,6 +115,9 @@ export const patients = pgTable(
     referredBy: text('referred_by'),
     note: text('note'),
     kvkkConsentAt: timestamp('kvkk_consent_at', { withTimezone: true }),
+    kvkkConsentById: uuid('kvkk_consent_by_id').references(() => users.id),
+    /** Aydınlatma metni + açık rıza imzası (PNG data URL). */
+    kvkkSignature: text('kvkk_signature'),
     /** Ticari ileti izni ayrı sorulur (İYS). */
     marketingConsent: boolean('marketing_consent').notNull().default(false),
     createdAt: createdAt(),
@@ -192,4 +199,492 @@ export const accessLogs = pgTable(
     at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('access_logs_patient_idx').on(t.patientId, t.at), index('access_logs_user_idx').on(t.userId, t.at)],
+);
+
+/** Anamnez (DENT-7): her güncelleme yeni sürümdür; eskiler silinmez. */
+export const anamnesisRecords = pgTable(
+  'anamnesis_records',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    data: jsonb('data').notNull(),
+    /** Kayıt anında türetilen kritik uyarılar (listelerde hızlı okumak için). */
+    critical: text('critical').array().notNull().default(sql`'{}'::text[]`),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('anamnesis_patient_version_uq').on(t.patientId, t.version)],
+);
+
+/** Hekimin kritik uyarıyı gerekçe yazarak geçmesi. */
+export const alertOverrides = pgTable(
+  'alert_overrides',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    anamnesisVersion: integer('anamnesis_version'),
+    reason: text('reason').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('alert_overrides_patient_idx').on(t.patientId, t.at)],
+);
+
+/** Muayene (DENT-8): şikayet, bulgular; diş kayıtları muayeneye bağlanabilir. */
+export const examinations = pgTable(
+  'examinations',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    complaint: text('complaint').notNull(),
+    findings: text('findings').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('examinations_patient_idx').on(t.patientId, t.createdAt)],
+);
+
+export const toothRecordKindEnum = pgEnum('tooth_record_kind', ['MEVCUT', 'PLAN']);
+
+/** FDI diş kayıtları: mevcut durum ya da plan. Kapatılan kayıt silinmez, geçmişte kalır. */
+export const toothRecords = pgTable(
+  'tooth_records',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    examinationId: uuid('examination_id').references(() => examinations.id),
+    tooth: smallint('tooth').notNull(),
+    kind: toothRecordKindEnum('kind').notNull(),
+    status: text('status').notNull(),
+    surfaces: text('surfaces').array().notNull().default(sql`'{}'::text[]`),
+    /** Kullanılan malzeme / dolgu markası. */
+    material: text('material'),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedById: uuid('closed_by_id').references(() => users.id),
+  },
+  (t) => [
+    index('tooth_records_patient_idx').on(t.patientId, t.tooth),
+    check('tooth_records_fdi_chk', sql`(${t.tooth} between 11 and 48 and ${t.tooth} % 10 between 1 and 8) or (${t.tooth} between 51 and 85 and ${t.tooth} % 10 between 1 and 5)`),
+  ],
+);
+
+/** Röntgen ve fotoğraflar. Dosya diskte (UPLOAD_DIR), burada yalnız kayıt. */
+export const patientImages = pgTable(
+  'patient_images',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    source: text('source').notNull(),
+    teeth: smallint('teeth').array().notNull().default(sql`'{}'::smallint[]`),
+    takenAt: date('taken_at').notNull(),
+    note: text('note'),
+    storageKey: text('storage_key').notNull().unique(),
+    mime: text('mime').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('patient_images_patient_idx').on(t.patientId, t.takenAt)],
+);
+
+/** Klinik fiyat listesi (DENT-9). Tutarlar kuruş. */
+export const priceItems = pgTable('price_items', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  category: text('category').notNull(),
+  priceKurus: integer('price_kurus').notNull(),
+  perTooth: boolean('per_tooth').notNull().default(true),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const planStatusEnum = pgEnum('plan_status', ['TASLAK', 'TEKLIF', 'ONAYLANDI', 'REDDEDILDI', 'REVIZE']);
+
+/** Tedavi planı. Onaylı plan değişince yeni sürüm açılır (root_id aynı, version +1). */
+export const treatmentPlans = pgTable(
+  'treatment_plans',
+  {
+    id: id(),
+    rootId: uuid('root_id').notNull(),
+    version: integer('version').notNull().default(1),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    title: text('title').notNull(),
+    status: planStatusEnum('status').notNull().default('TASLAK'),
+    discountType: text('discount_type').notNull().default('YOK'),
+    discountValue: integer('discount_value').notNull().default(0),
+    discountNote: text('discount_note'),
+    chosenOptionId: uuid('chosen_option_id'),
+    rejectReason: text('reject_reason'),
+    rejectNote: text('reject_note'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    decidedById: uuid('decided_by_id').references(() => users.id),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('treatment_plans_patient_idx').on(t.patientId),
+    uniqueIndex('treatment_plans_root_version_uq').on(t.rootId, t.version),
+  ],
+);
+
+/** Seçenek: A köprü, B implant gibi. */
+export const planOptions = pgTable('plan_options', {
+  id: id(),
+  planId: uuid('plan_id').notNull().references(() => treatmentPlans.id, { onDelete: 'cascade' }),
+  label: text('label').notNull(),
+  title: text('title').notNull(),
+  sort: smallint('sort').notNull().default(0),
+});
+
+/** Kalem: fiyat, eklendiği anda listeden kopyalanır (sonraki liste değişikliği planı bozmaz). */
+export const planItems = pgTable(
+  'plan_items',
+  {
+    id: id(),
+    optionId: uuid('option_id').notNull().references(() => planOptions.id, { onDelete: 'cascade' }),
+    tooth: smallint('tooth'),
+    priceItemId: uuid('price_item_id').references(() => priceItems.id),
+    name: text('name').notNull(),
+    unitKurus: integer('unit_kurus').notNull(),
+    qty: smallint('qty').notNull().default(1),
+    stage: smallint('stage').notNull().default(1),
+    sessions: smallint('sessions').notNull().default(1),
+    note: text('note'),
+    sort: smallint('sort').notNull().default(0),
+  },
+  (t) => [index('plan_items_option_idx').on(t.optionId)],
+);
+
+// ── Dijital onam (DENT-10) ─────────────────────────────────────────────
+
+/** Onam şablonları. Metin değişince sürüm artar; imzalı onamlar eski metnin kopyasını tutar. */
+export const consentTemplates = pgTable('consent_templates', {
+  id: id(),
+  kind: text('kind').notNull(), // GENEL | ISLEM
+  title: text('title').notNull().unique(),
+  body: text('body').notNull(),
+  aftercare: text('aftercare'),
+  priceItemIds: uuid('price_item_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  version: integer('version').notNull().default(1),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** İmzalı onam. Süresiz saklanır; güncelleme ve silme yoktur. */
+export const patientConsents = pgTable(
+  'patient_consents',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    templateId: uuid('template_id').notNull().references(() => consentTemplates.id),
+    templateVersion: integer('template_version').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    aftercare: text('aftercare'),
+    signerName: text('signer_name').notNull(),
+    signerRelation: text('signer_relation').notNull(), // HASTA | VELI | VASI
+    signature: text('signature').notNull(),
+    signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
+    takenById: uuid('taken_by_id').notNull().references(() => users.id),
+  },
+  (t) => [index('patient_consents_patient_idx').on(t.patientId)],
+);
+
+/** Onamın bağlı olduğu tedavi kalemleri (plan revize edilse de işlem + diş ile eşleşir). */
+export const consentItems = pgTable(
+  'consent_items',
+  {
+    id: id(),
+    consentId: uuid('consent_id').notNull().references(() => patientConsents.id),
+    planItemId: uuid('plan_item_id'),
+    priceItemId: uuid('price_item_id'),
+    tooth: smallint('tooth'),
+    name: text('name').notNull(),
+  },
+  (t) => [index('consent_items_consent_idx').on(t.consentId)],
+);
+
+// ── Tedavi seansı (DENT-11) ────────────────────────────────────────────
+
+/** Seans: asistan girer (BEKLIYOR), hekim onaylar (ONAYLANDI). Memnuniyet notu yalnız hekimlere görünür. */
+export const treatmentSessions = pgTable(
+  'treatment_sessions',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    appointmentId: uuid('appointment_id').references(() => appointments.id),
+    date: date('date').notNull(),
+    durationMin: smallint('duration_min'),
+    note: text('note'),
+    status: text('status').notNull().default('BEKLIYOR'),
+    satisfactionNote: text('satisfaction_note'),
+    enteredById: uuid('entered_by_id').notNull().references(() => users.id),
+    approvedById: uuid('approved_by_id').references(() => users.id),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('treatment_sessions_patient_idx').on(t.patientId, t.date)],
+);
+
+export const sessionItems = pgTable(
+  'session_items',
+  {
+    id: id(),
+    sessionId: uuid('session_id').notNull().references(() => treatmentSessions.id, { onDelete: 'cascade' }),
+    planItemId: uuid('plan_item_id').notNull().references(() => planItems.id),
+    completed: boolean('completed').notNull().default(false),
+    material: text('material'),
+    lot: text('lot'),
+    note: text('note'),
+  },
+  (t) => [index('session_items_session_idx').on(t.sessionId), index('session_items_plan_item_idx').on(t.planItemId)],
+);
+
+// ── Ayarlar (DENT-12) ──────────────────────────────────────────────────
+
+export const messageChannelEnum = pgEnum('message_channel', ['SMS', 'WHATSAPP', 'EPOSTA']);
+
+/** Hastaya giden mesaj şablonları. {hasta}, {tarih} gibi değişkenler gönderimde doldurulur. */
+export const messageTemplates = pgTable(
+  'message_templates',
+  {
+    id: id(),
+    event: text('event').notNull(),
+    channel: messageChannelEnum('channel').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('message_templates_title_uq').on(t.title)],
+);
+
+/** Klinik ayarları (anahtar → JSON). Ör. 'kanallar'. */
+export const clinicSettings = pgTable('clinic_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** Eski sistemden aktarılan açılış bakiyesi (borç +, alacak −). Ödeme modülü (DENT-14) bunu başlangıç alır. */
+export const openingBalances = pgTable(
+  'opening_balances',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    amountKurus: integer('amount_kurus').notNull(),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('opening_balances_patient_idx').on(t.patientId)],
+);
+
+// ── Hekim mobil: bildirimler ve web push abonelikleri (DENT-13) ─────────────
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    link: text('link'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+});
+// ── Laboratuvar (DENT-15) ──────────────────────────────────────────────
+
+/** Çalışılan laboratuvarlar (klinikte 3 lab; hekim iş başına seçer). */
+export const laboratories = pgTable(
+  'laboratories',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    phone: text('phone'),
+    contact: text('contact'),
+    note: text('note'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('laboratories_name_uq').on(t.name)],
+);
+
+/** Lab iş emri. Durumu asistan günceller (lab portalı yok); maliyet işe bağlıdır. */
+export const labOrders = pgTable(
+  'lab_orders',
+  {
+    id: id(),
+    no: serial('no').notNull(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    labId: uuid('lab_id').notNull().references(() => laboratories.id),
+    planItemId: uuid('plan_item_id').references(() => planItems.id),
+    workType: text('work_type').notNull(),
+    teeth: text('teeth'),
+    shade: text('shade'),
+    note: text('note'),
+    status: text('status').notNull().default('HAZIRLANIYOR'),
+    sentAt: date('sent_at'),
+    dueDate: date('due_date').notNull(),
+    deliveredAt: date('delivered_at'),
+    costKurus: integer('cost_kurus'),
+    /** Gecikme bildirimi bir kez gider (DENT-16). */
+    lateNotifiedAt: timestamp('late_notified_at', { withTimezone: true }),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('lab_orders_patient_idx').on(t.patientId), index('lab_orders_status_due_idx').on(t.status, t.dueDate)],
+);
+
+/** İş emrinin durum geçmişi. */
+export const labOrderEvents = pgTable(
+  'lab_order_events',
+  {
+    id: id(),
+    orderId: uuid('order_id').notNull().references(() => labOrders.id, { onDelete: 'cascade' }),
+    status: text('status').notNull(),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('lab_order_events_order_idx').on(t.orderId)],
+);
+
+// ── Reçete (DENT-14) ─────────────────────────────────────────────────────
+
+/** Hazır reçete şablonları (ör. çekim sonrası). Kalemler: RxItem[] */
+export const rxTemplates = pgTable(
+  'rx_templates',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    diagnosis: text('diagnosis').notNull(),
+    items: jsonb('items').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('rx_templates_name_uq').on(t.name)],
+);
+
+/** Yazılan reçete; protokol no = no. Çakışmalar yazıldığı andaki haliyle saklanır. e-Reçete faz 3. */
+export const prescriptions = pgTable(
+  'prescriptions',
+  {
+    id: id(),
+    no: serial('no').notNull(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    diagnosis: text('diagnosis').notNull(),
+    items: jsonb('items').notNull(),
+    conflicts: jsonb('conflicts').notNull().default(sql`'[]'::jsonb`),
+    overrideReason: text('override_reason'),
+    anamnesisVersion: integer('anamnesis_version'),
+    smsAt: timestamp('sms_at', { withTimezone: true }),
+    smsText: text('sms_text'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('prescriptions_patient_idx').on(t.patientId, t.createdAt)],
+);
+
+// ── Ödeme ve taksit takibi (DENT-16) ───────────────────────────────────────
+
+/** Onaylı tedavi planının ödeme planı (peşin / taksit / senet). Plan başına bir tane. */
+export const paymentPlans = pgTable('payment_plans', {
+  id: id(),
+  planId: uuid('plan_id').notNull().unique().references(() => treatmentPlans.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  downKurus: integer('down_kurus').notNull().default(0),
+  note: text('note'),
+  createdById: uuid('created_by_id').references(() => users.id),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const installments = pgTable(
+  'installments',
+  {
+    id: id(),
+    paymentPlanId: uuid('payment_plan_id').notNull().references(() => paymentPlans.id, { onDelete: 'cascade' }),
+    no: smallint('no').notNull(),
+    dueDate: date('due_date').notNull(),
+    amountKurus: integer('amount_kurus').notNull(),
+    note: text('note'),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    /** Gecikme bildirimi (hekim + asistan) bir kez gider. */
+    lateNotifiedAt: timestamp('late_notified_at', { withTimezone: true }),
+  },
+  (t) => [index('installments_plan_idx').on(t.paymentPlanId), index('installments_due_idx').on(t.dueDate)],
+);
+
+/** Klinikte alınan ödemenin kaydı. Silinmez; hatalı kayıt gerekçeyle iptal edilir. */
+export const payments = pgTable(
+  'payments',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    planId: uuid('plan_id').references(() => treatmentPlans.id),
+    amountKurus: integer('amount_kurus').notNull(),
+    method: text('method').notNull(),
+    cardInstallments: smallint('card_installments'),
+    refund: boolean('refund').notNull().default(false),
+    paidAt: date('paid_at').notNull(),
+    note: text('note'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledById: uuid('cancelled_by_id').references(() => users.id),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
+);
+
+// ── Hatırlatmalar (DENT-17) ────────────────────────────────────────────
+
+/** Hastaya giden her hatırlatmanın kaydı (gönderilen, atlanan, hatalı). Randevu hatırlatmasında onay/erteleme bağlantısı token'ı. */
+export const outboundMessages = pgTable(
+  'outbound_messages',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id, { onDelete: 'cascade' }),
+    appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
+    kind: text('kind').notNull(),
+    channel: messageChannelEnum('channel'),
+    body: text('body'),
+    status: text('status').notNull(),
+    error: text('error'),
+    token: text('token').unique(),
+    reply: text('reply'),
+    repliedAt: timestamp('replied_at', { withTimezone: true }),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('outbound_patient_kind_idx').on(t.patientId, t.kind, t.createdAt), index('outbound_appointment_idx').on(t.appointmentId)],
 );

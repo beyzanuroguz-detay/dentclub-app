@@ -33,9 +33,10 @@ export const PERMISSIONS = [
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
+// İndirim ve kalem fiyatı (plan:indirim) yalnız yönetici hekimde (klinik kararı, DENT-9)
 const HEKIM_YETKILERI: Permission[] = [
   'randevu:oku', 'randevu:yaz', 'hasta:oku', 'hasta:yaz', 'anamnez:yaz',
-  'plan:oku', 'plan:yaz', 'plan:indirim', 'fiyat:oku', 'onam:yaz',
+  'plan:oku', 'plan:yaz', 'fiyat:oku', 'onam:yaz',
   'seans:yaz', 'seans:onayla', 'memnuniyet:oku', 'recete:yaz', 'lab:yaz',
   'odeme:oku', 'hakedis:oku', 'stok:yaz', 'rapor:oku',
 ];
@@ -45,7 +46,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // 14.3: hekimler diğer hekimlerin rakamlarını görebilir
   HEKIM: [...HEKIM_YETKILERI, 'rapor:tum-hekimler'],
   // Gece hekimi yalnız kendi vardiyası ve rakamları
-  GECE_HEKIMI: HEKIM_YETKILERI.filter((p) => p !== 'plan:indirim'),
+  GECE_HEKIMI: HEKIM_YETKILERI,
   // Asistan: hakediş, memnuniyet notu ve kurum anlaşmaları hariç
   ASISTAN: [
     'randevu:oku', 'randevu:yaz', 'hasta:oku', 'hasta:yaz', 'anamnez:yaz',
@@ -54,6 +55,16 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
   // Hasta yalnız kendi kaydına, kendi uygulamasından erişir; fiyat görmez
   HASTA: ['randevu:oku', 'plan:oku'],
+};
+
+/** Ayarlar > Yetki matrisi için okunur adlar. */
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  'randevu:oku': 'Randevuları görme', 'randevu:yaz': 'Randevu verme / değiştirme', 'hasta:oku': 'Hasta kartını görme', 'hasta:yaz': 'Hasta kaydı / düzenleme',
+  'anamnez:yaz': 'Anamnez doldurma', 'plan:oku': 'Tedavi planını görme', 'plan:yaz': 'Tedavi planı hazırlama', 'plan:indirim': 'İndirim ve kalem fiyatı',
+  'fiyat:oku': 'Fiyat listesini görme', 'onam:yaz': 'Onam imzalatma', 'seans:yaz': 'Seans girme', 'seans:onayla': 'Seans onaylama',
+  'memnuniyet:oku': 'Memnuniyet notu', 'recete:yaz': 'Reçete', 'lab:yaz': 'Laboratuvar işleri', 'odeme:oku': 'Ödemeleri görme', 'odeme:yaz': 'Tahsilat girme',
+  'hakedis:oku': 'Hakediş', 'kurum:oku': 'Kurum anlaşmaları', 'stok:yaz': 'Stok', 'rapor:oku': 'Raporlar', 'rapor:tum-hekimler': 'Tüm hekimlerin rakamları',
+  'ayar:yonet': 'Ayarlar ve kullanıcılar', 'log:oku': 'Erişim logu (KVKK)',
 };
 
 export function hasPermission(role: Role, permission: Permission): boolean {

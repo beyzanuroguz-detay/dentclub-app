@@ -5,12 +5,13 @@ import {
   type AppointmentView,
   type DashboardToday,
 } from '@dentclub/shared';
-import { and, asc, eq, gt, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, ne, notInArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { AccessLogService } from '../common/access-log.service';
 import { clinicDayRange, clinicToday, toClinicLocal } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
+import { NotificationsService } from '../mobile/notifications.service';
 import { appointments, patients, procedureTypes, shifts, units, users } from '../db/schema';
 
 export const createAppointmentSchema = z.object({
@@ -37,11 +38,27 @@ const INACTIVE = ['IPTAL', 'GELMEDI'] as const;
 
 const doctor = alias(users, 'doctor');
 
+/**
+ * Alt sorgularda dış tablodaki hasta kimliği. Tek tablodan seçimde Drizzle sütunu
+ * tablo adı olmadan yazar ("id"); alt sorguda bu iç tabloya bağlanır. Bu yüzden açık yazılır.
+ */
+export const PATIENT_ID = sql.raw('"patients"."id"');
+
+/** Hastanın son anamnezindeki kritik uyarılar. */
+export const latestCritical = sql<string[]>`coalesce((select ar.critical from anamnesis_records ar where ar.patient_id = ${PATIENT_ID} order by ar.version desc limit 1), '{}')`;
+
+/** Bildirim metni için klinik saatiyle "12.12 14:30". */
+function when(iso: string): string {
+  const { date, time } = toClinicLocal(new Date(iso));
+  return `${date.slice(8, 10)}.${date.slice(5, 7)} ${time.slice(0, 5)}`;
+}
+
 @Injectable()
 export class AppointmentsService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private baseQuery() {
@@ -58,6 +75,7 @@ export class AppointmentsService {
         patientLast: patients.lastName,
         patientPhone: patients.phone,
         noShowCount: sql<number>`(select count(*)::int from ${appointments} a2 where a2.patient_id = ${patients.id} and a2.status = 'GELMEDI')`,
+        alerts: latestCritical,
         doctorId: doctor.id,
         doctorName: doctor.fullName,
         unitId: units.id,
@@ -80,11 +98,20 @@ export class AppointmentsService {
       status: r.status,
       isEmergency: r.isEmergency,
       note: r.note,
-      patient: { id: r.patientId, name: `${r.patientFirst} ${r.patientLast}`, phone: r.patientPhone, noShowCount: r.noShowCount },
+      patient: { id: r.patientId, name: `${r.patientFirst} ${r.patientLast}`, phone: r.patientPhone, noShowCount: r.noShowCount, alerts: r.alerts },
       doctor: { id: r.doctorId, name: r.doctorName },
       unit: r.unitId ? { id: r.unitId, name: r.unitName! } : null,
       procedure: r.procedureId ? { id: r.procedureId, name: r.procedureName! } : null,
     };
+  }
+
+  /** Hasta kartı için randevu geçmişi, yeniden eskiye. */
+  async listForPatient(patientId: string, limit = 50): Promise<AppointmentView[]> {
+    const rows = await this.baseQuery()
+      .where(eq(appointments.patientId, patientId))
+      .orderBy(desc(appointments.startsAt))
+      .limit(limit);
+    return rows.map((r) => this.toView(r));
   }
 
   async listDay(date: string, userId: string): Promise<AppointmentView[]> {
@@ -132,7 +159,16 @@ export class AppointmentsService {
       })
       .returning({ id: appointments.id });
     await this.accessLog.log({ userId, patientId: input.patientId, action: 'randevu:olustur' });
-    return this.getById(a.id);
+    const view = await this.getById(a.id);
+    if (input.doctorId !== userId) {
+      await this.notifications.notify(input.doctorId, {
+        kind: 'YENI_RANDEVU',
+        title: input.isEmergency ? 'Acil randevu eklendi' : 'Yeni randevu',
+        body: `${view.patient.name} · ${when(view.startsAt)}${view.procedure ? ` · ${view.procedure.name}` : ''}`,
+        link: `hastalar/${view.patient.id}`,
+      });
+    }
+    return view;
   }
 
   async changeStatus(id: string, input: StatusChangeInput, userId: string): Promise<AppointmentView> {
@@ -148,6 +184,12 @@ export class AppointmentsService {
       .set({ status: input.status, cancelReason: input.status === 'IPTAL' ? input.cancelReason : null })
       .where(eq(appointments.id, id));
     await this.accessLog.log({ userId, patientId: current.patient.id, action: `randevu:${input.status.toLowerCase()}` });
+    // 2.6: hasta geldiğinde hekim telefonundan öğrenir
+    if (current.doctor.id !== userId && (input.status === 'GELDI' || input.status === 'IPTAL')) {
+      await this.notifications.notify(current.doctor.id, input.status === 'GELDI'
+        ? { kind: 'HASTA_GELDI', title: 'Hastanız geldi', body: `${current.patient.name} · ${when(current.startsAt)} randevusu${current.unit ? ` · ${current.unit.name}` : ''}`, link: `hastalar/${current.patient.id}` }
+        : { kind: 'RANDEVU_IPTAL', title: 'Randevu iptal edildi', body: `${current.patient.name} · ${when(current.startsAt)} · ${input.cancelReason}`, link: 'takvim' });
+    }
     return this.getById(id);
   }
 

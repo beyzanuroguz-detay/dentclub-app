@@ -1,12 +1,77 @@
 import type {
+  PublicReminderView,
+  RecallKind,
+  RecallOverview,
+  RecallSendResult,
+  ReminderReply,
+  PatientAccount,
+  PaymentInput,
+  PaymentOverview,
+  PaymentPlanInput,
+  PaymentPlanView,
+  PaymentView,
+  AccessLogPage,
+  AccessLogQuery,
+  BackupStatus,
+  ChannelSettings,
+  ImportKind,
+  ImportResult,
+  MessageTemplate,
+  MessageTemplateInput,
+  DelayedTreatment,
+  PatientProgress,
+  SessionInput,
+  SessionView,
+  ConsentInput,
+  ConsentStatus,
+  ConsentTemplate,
+  ConsentTemplateInput,
+  PatientConsentView,
+  PlanInput,
+  PlanStatus,
+  PlanSummary,
+  PlanView,
+  PriceItem,
+  PriceItemInput,
+  RejectReason,
+  DentalChartView,
+  ExaminationInput,
+  ExaminationView,
+  ImageUploadMeta,
+  PatientImageView,
+  ToothRecordInput,
+  ToothRecordView,
+  AnamnesisData,
+  AnamnesisVersion,
+  AnamnesisView,
   AppointmentStatus,
   AppointmentView,
   DashboardToday,
+  InstitutionView,
+  KvkkConsentInput,
+  PatientDetail,
+  PatientInput,
+  PatientPage,
   MetaView,
   PatientSource,
   PatientSummary,
   Permission,
+  ReportPeriod,
+  ReportSummary,
   Role,
+  StaffUser,
+  StaffUserInput,
+  LabInput,
+  LabOrderInput,
+  LabOrderQuery,
+  LabOrderUpdate,
+  LabOrderView,
+  LabStatusInput,
+  LabView,
+  PrescriptionInput,
+  PrescriptionView,
+  RxTemplate,
+  RxTemplateInput,
 } from '@dentclub/shared';
 
 export interface SessionUser {
@@ -60,4 +125,95 @@ export interface Api {
   changeStatus(id: string, status: AppointmentStatus, cancelReason?: string): Promise<AppointmentView>;
   searchPatients(q: string): Promise<PatientSummary[]>;
   quickPatient(input: QuickPatient): Promise<PatientSummary>;
+  reports(period: ReportPeriod): Promise<ReportSummary>;
+  listPatients(q: PatientListQuery): Promise<PatientPage>;
+  getPatient(id: string): Promise<PatientDetail>;
+  createPatient(input: PatientInput): Promise<PatientDetail>;
+  updatePatient(id: string, input: PatientInput): Promise<PatientDetail>;
+  kvkkConsent(id: string, input: KvkkConsentInput): Promise<PatientDetail>;
+  kvkkSignature(id: string): Promise<{ signature: string | null }>;
+  institutions(): Promise<InstitutionView[]>;
+  saveInstitution(input: { name: string; note?: string | null; active: boolean }, id?: string): Promise<InstitutionView>;
+  users(): Promise<StaffUser[]>;
+  createUser(input: StaffUserInput): Promise<StaffUser>;
+  updateUser(id: string, input: StaffUserInput): Promise<StaffUser>;
+  resetPassword(id: string, password: string): Promise<void>;
+  anamnesis(patientId: string): Promise<AnamnesisView>;
+  anamnesisVersion(patientId: string, version: number): Promise<AnamnesisVersion>;
+  saveAnamnesis(patientId: string, data: AnamnesisData): Promise<AnamnesisView>;
+  overrideAlert(patientId: string, reason: string): Promise<AnamnesisView>;
+  chart(patientId: string): Promise<DentalChartView>;
+  toothHistory(patientId: string, tooth: number): Promise<ToothRecordView[]>;
+  createExamination(patientId: string, input: ExaminationInput): Promise<ExaminationView>;
+  examination(id: string): Promise<ExaminationView>;
+  addToothRecord(patientId: string, input: ToothRecordInput): Promise<ToothRecordView>;
+  closeToothRecord(id: string): Promise<ToothRecordView>;
+  images(patientId: string, tooth?: number): Promise<PatientImageView[]>;
+  uploadImage(patientId: string, file: File, meta: ImageUploadMeta): Promise<PatientImageView>;
+  /** Görüntü dosyası (yetkili istekle alınır; <img> için object URL'e çevrilir). */
+  imageBlob(id: string): Promise<Blob>;
+  priceList(all?: boolean): Promise<PriceItem[]>;
+  savePriceItem(input: PriceItemInput, id?: string): Promise<PriceItem>;
+  patientPlans(patientId: string): Promise<PlanSummary[]>;
+  plans(status?: PlanStatus): Promise<PlanSummary[]>;
+  campaignPlans(): Promise<PlanSummary[]>;
+  plan(id: string): Promise<PlanView>;
+  createPlan(patientId: string, input: PlanInput): Promise<PlanView>;
+  updatePlan(id: string, input: PlanInput): Promise<PlanView>;
+  offerPlan(id: string): Promise<PlanView>;
+  approvePlan(id: string, optionId: string): Promise<PlanView>;
+  rejectPlan(id: string, reason: RejectReason, note?: string): Promise<PlanView>;
+  consentTemplates(all?: boolean): Promise<ConsentTemplate[]>;
+  saveConsentTemplate(input: ConsentTemplateInput, id?: string): Promise<ConsentTemplate>;
+  consents(patientId: string): Promise<PatientConsentView[]>;
+  consentStatus(patientId: string): Promise<ConsentStatus>;
+  signConsent(patientId: string, input: ConsentInput): Promise<PatientConsentView>;
+  consentSignature(id: string): Promise<{ signature: string }>;
+  sessions(patientId: string): Promise<SessionView[]>;
+  createSession(patientId: string, input: SessionInput): Promise<SessionView>;
+  approveSession(id: string, satisfactionNote?: string | null): Promise<SessionView>;
+  progress(patientId: string): Promise<PatientProgress>;
+  delayedTreatments(): Promise<DelayedTreatment[]>;
+  notifications(): Promise<import('@dentclub/shared').NotificationPage>;
+  readNotifications(ids?: string[]): Promise<import('@dentclub/shared').NotificationPage>;
+  pushKey(): Promise<{ publicKey: string | null }>;
+  pushSubscribe(sub: PushSubscriptionJSON): Promise<void>;
+  accessLogs(q: AccessLogQuery): Promise<AccessLogPage>;
+  messageTemplates(): Promise<MessageTemplate[]>;
+  saveMessageTemplate(input: MessageTemplateInput, id?: string): Promise<MessageTemplate>;
+  channels(): Promise<ChannelSettings>;
+  saveChannels(input: ChannelSettings): Promise<ChannelSettings>;
+  importRows(kind: ImportKind, rows: { row: number; values: Record<string, string> }[], dryRun: boolean): Promise<ImportResult>;
+  backupStatus(): Promise<BackupStatus>;
+  backupNow(): Promise<BackupStatus>;
+  labs(all?: boolean): Promise<LabView[]>;
+  saveLab(input: LabInput, id?: string): Promise<LabView>;
+  labOrders(q: LabOrderQuery): Promise<LabOrderView[]>;
+  labOrder(id: string): Promise<LabOrderView>;
+  labAlerts(): Promise<LabOrderView[]>;
+  createLabOrder(input: LabOrderInput): Promise<LabOrderView>;
+  updateLabOrder(id: string, input: LabOrderUpdate): Promise<LabOrderView>;
+  setLabStatus(id: string, input: LabStatusInput): Promise<LabOrderView>;
+  rxTemplates(all?: boolean): Promise<RxTemplate[]>;
+  saveRxTemplate(input: RxTemplateInput, id?: string): Promise<RxTemplate>;
+  prescriptions(patientId: string): Promise<PrescriptionView[]>;
+  createPrescription(patientId: string, input: PrescriptionInput): Promise<PrescriptionView>;
+  sendPrescriptionSms(id: string): Promise<PrescriptionView>;
+  account(patientId: string): Promise<PatientAccount>;
+  addPayment(patientId: string, input: PaymentInput): Promise<PaymentView>;
+  cancelPayment(id: string, reason: string): Promise<PaymentView>;
+  savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
+  paymentOverview(day?: string): Promise<PaymentOverview>;
+  remindInstallment(id: string): Promise<{ remindedAt: string }>;
+  recall(): Promise<RecallOverview>;
+  sendRecall(kind: RecallKind, patientIds: string[]): Promise<RecallSendResult>;
+  publicReminder(token: string): Promise<PublicReminderView>;
+  answerReminder(token: string, reply: ReminderReply): Promise<PublicReminderView>;
+}
+
+export interface PatientListQuery {
+  q: string;
+  page: number;
+  pageSize?: number;
+  filter: 'hepsi' | 'bugun' | 'kvkk-eksik';
 }

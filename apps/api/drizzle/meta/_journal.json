@@ -8,6 +8,90 @@
       "when": 1796481886450,
       "tag": "0000_veri_modeli_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796504770346,
+      "tag": "0001_hasta_kayit",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796626452379,
+      "tag": "0002_anamnez",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796629107942,
+      "tag": "0003_muayene_sema",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796635940496,
+      "tag": "0004_tedavi_plani",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796642671656,
+      "tag": "0005_onam",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796644225111,
+      "tag": "0006_seans",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796645162800,
+      "tag": "0007_ayarlar",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796645948717,
+      "tag": "0008_hekim_mobil",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796650583648,
+      "tag": "0009_laboratuvar",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796650596874,
+      "tag": "0010_recete",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796650795890,
+      "tag": "0011_odeme",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796652423816,
+      "tag": "0012_hatirlatma",
+      "breakpoints": true
     }
   ]
 }

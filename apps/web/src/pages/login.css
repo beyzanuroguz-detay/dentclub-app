@@ -1,19 +1,20 @@
-.login { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-.login-art { background: var(--brand); color: var(--brand-ink); display: grid; align-content: center; justify-items: center; gap: 24px; padding: 48px 32px; text-align: center; }
-.login-art svg { width: min(320px, 70%); height: auto; }
-.login-art h1 { font-size: 44px; }
-.login-art p { max-width: 32ch; margin: 8px auto 0; opacity: 0.85; font-size: 18px; }
-.login-form { display: grid; align-content: center; gap: 28px; padding: 48px clamp(20px, 6vw, 80px); }
-.login-form form { display: grid; gap: 16px; max-width: 380px; width: 100%; }
-.demo-users { display: grid; gap: 8px; max-width: 380px; padding-top: 20px; border-top: 1px solid var(--line); }
-.demo-users p { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.login { position: relative; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); align-items: center; gap: clamp(24px, 5vw, 80px); padding: 72px clamp(20px, 6vw, 96px) 48px; }
+.login-top { position: absolute; top: 20px; right: 20px; }
+.login-brand { display: grid; justify-items: center; gap: 28px; text-align: center; animation: rise 600ms ease backwards; }
+.login-brand p { margin: 0; max-width: 30ch; font-family: var(--serif); font-size: 26px; line-height: 1.35; color: var(--ink-2); }
+.login-panel { padding: 36px; display: grid; gap: 24px; animation: rise 600ms 120ms ease backwards; }
+.login-panel form { display: grid; gap: 16px; }
+.login-panel h1 { font-size: 40px; }
+.login-panel .muted { margin: -8px 0 4px; font-size: 14px; }
+.login-panel .btn.primary { min-height: 50px; margin-top: 4px; }
+.demo-users { display: grid; gap: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.demo-users p { margin: 0 0 4px; font-size: 13px; color: var(--ink-2); }
 .demo-users .btn { justify-content: space-between; }
-.demo-users small { font-weight: 500; }
-@media (max-width: 760px) {
-  .login { grid-template-columns: minmax(0, 1fr); }
-  .login-art { padding: 28px 20px; gap: 12px; grid-template-columns: 96px minmax(0, 1fr); text-align: start; justify-items: start; align-items: center; }
-  .login-art svg { width: 96px; }
-  .login-art h1 { font-size: 28px; }
-  .login-art p { margin: 4px 0 0; font-size: 15px; }
-  .login-form { padding: 28px 20px; align-content: start; }
+.demo-users small { font-weight: 400; color: var(--ink-2); }
+@media (max-width: 860px) {
+  .login { grid-template-columns: minmax(0, 1fr); padding: 72px 16px 32px; align-content: start; }
+  .login-brand { gap: 16px; }
+  .login-brand .logo { width: 140px !important; height: 140px !important; font-size: 20px !important; }
+  .login-brand p { font-size: 20px; }
+  .login-panel { padding: 24px; }
 }

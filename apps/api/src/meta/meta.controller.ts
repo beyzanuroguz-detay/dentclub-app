@@ -1,6 +1,6 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import type { MetaView } from '@dentclub/shared';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { RequirePermission } from '../auth/decorators';
 import { Database, DB } from '../db/db.module';
 import { procedureTypes, shifts, units, users } from '../db/schema';
@@ -18,8 +18,15 @@ export class MetaController {
       this.db
         .select({ id: users.id, name: users.fullName, role: users.role })
         .from(users)
-        .where(and(eq(users.active, true), inArray(users.role, ['HEKIM', 'GECE_HEKIMI'])))
-        .orderBy(asc(users.fullName)),
+        // Vardiyası olan hekimler; yönetici hekim de dahil. Sıra: yönetici, hekim, gece hekimi
+        .where(
+          and(
+            eq(users.active, true),
+            inArray(users.role, ['YONETICI', 'HEKIM', 'GECE_HEKIMI']),
+            sql`exists (select 1 from ${shifts} where ${shifts.userId} = ${users.id})`,
+          ),
+        )
+        .orderBy(asc(users.role), asc(users.fullName)),
       this.db
         .select({ id: procedureTypes.id, name: procedureTypes.name, defaultDurationMin: procedureTypes.defaultDurationMin })
         .from(procedureTypes)

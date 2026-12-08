@@ -1,0 +1,30 @@
+.lab-filters { justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.lab-page tr.clickable { cursor: pointer; }
+.lab-page td .badge { margin-left: 6px; }
+.lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.lab-grid .full, .lab-grid legend { grid-column: 1 / -1; }
+.dialog.wide { width: min(760px, 100%); }
+.lab-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.lab-facts dt { color: var(--muted); }
+.lab-facts dd { margin: 0; }
+.lab-fitting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+.lab-events { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.lab-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.lab-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.lab-alert { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.lab-alert span { flex: 1; }
+.lab-slip { display: none; }
+@media print {
+  body > *:not(.lab-slip) { display: none !important; }
+  .lab-slip { display: block; color: #000; background: #fff; font: 12pt/1.4 system-ui, sans-serif; padding: 12mm; }
+  .lab-slip h1 { font-size: 15pt; margin: 0 0 8mm; display: flex; gap: 6px; align-items: center; }
+  .lab-slip table { width: 100%; border-collapse: collapse; }
+  .lab-slip th, .lab-slip td { text-align: left; border-bottom: 1px solid #999; padding: 3mm 2mm; vertical-align: top; }
+  .lab-slip th { width: 35%; font-weight: 600; }
+  .lab-slip .sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; margin-top: 20mm; }
+  .lab-slip .sign div { border-top: 1px solid #000; padding-top: 2mm; font-size: 10pt; }
+}
+.badge.info { --c: var(--accent); }
+.badge.muted { --c: var(--muted); }
+.lab-page .row.end, .lab-sheet .row.end, .dialog .row.end { justify-content: flex-end; }
+.lab-page tr.late td:first-child { box-shadow: inset 3px 0 0 var(--bad); }

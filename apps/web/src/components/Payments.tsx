@@ -94,7 +94,7 @@ function Stat({ label, v, strong, tone }: { label: string; v: string; strong?: b
   return <div className={`pay-stat ${tone ?? ''}`}><small className="muted">{label}</small>{strong ? <b>{v}</b> : <span>{v}</span>}</div>;
 }
 
-function Sheet({ title, onClose, onSubmit, error, children }: { title: string; onClose(): void; onSubmit(e: FormEvent): void; error: string | null; children: ReactNode }) {
+export function Sheet({ title, onClose, onSubmit, error, children }: { title: string; onClose(): void; onSubmit(e: FormEvent): void; error: string | null; children: ReactNode }) {
   return (
     <Portal>
       <div className="dialog-back sheet" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

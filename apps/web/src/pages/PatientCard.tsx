@@ -20,6 +20,8 @@ import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
 import { PrescriptionsTab } from '../components/Rx';
 import { AccountTab } from '../components/Payments';
+import { PerioTab } from '../components/Perio';
+import { LoyaltyTab } from '../components/Loyalty';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
 import { AppointmentPanel } from '../components/AppointmentPanel';
@@ -33,11 +35,13 @@ const TABS = [
   { id: 'genel', label: 'Genel' },
   { id: 'sema', label: 'Muayene ve şema' },
   { id: 'goruntu', label: 'Görüntüler' },
+  { id: 'perio', label: 'Periodontal' },
   { id: 'plan', label: 'Tedavi planı' },
   { id: 'onam', label: 'Onamlar' },
   { id: 'seans', label: 'Seanslar' },
   { id: 'recete', label: 'Reçeteler' },
   { id: 'odeme', label: 'Ödemeler', perm: 'odeme:oku' },
+  { id: 'sadakat', label: 'Sadakat', perm: 'odeme:oku' },
 ] as const;
 
 interface Props {
@@ -59,7 +63,7 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
-  const tabs = TABS.filter((t) => (t.id !== 'recete' || can('recete:yaz')) && (t.id !== 'odeme' || can('odeme:oku')));
+  const tabs = TABS.filter((t) => (t.id !== 'recete' || can('recete:yaz')) && (t.id !== 'odeme' || can('odeme:oku')) && (t.id !== 'sadakat' || can('odeme:oku')));
   const tab = tabs.find((t) => t.id === wanted)?.id ?? 'genel';
 
   useEffect(() => {
@@ -116,6 +120,8 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
 
       {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
+      {tab === 'perio' && <PerioTab patientId={p.id} onToast={onToast} />}
+      {tab === 'sadakat' && can('odeme:oku') && <LoyaltyTab patientId={p.id} onToast={onToast} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
       {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
       {tab === 'odeme' && can('odeme:oku') && <AccountTab patientId={p.id} onToast={onToast} />}

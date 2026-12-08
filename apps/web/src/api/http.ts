@@ -241,4 +241,10 @@ export const httpApi: Api = {
   portalAftercare: () => pcall('/portal/aftercare'),
   appointmentRequests: (status) => call(`/appointment-requests${status ? `?status=${status}` : ''}`),
   closeAppointmentRequest: (id, status) => call(`/appointment-requests/${id}/close`, json('POST', { status })),
+  perioExams: (id) => call(`/patients/${id}/perio`),
+  createPerioExam: (id, input) => call(`/patients/${id}/perio`, json('POST', input)),
+  loyalty: (id) => call(`/patients/${id}/loyalty`),
+  addLoyaltyMove: (id, input) => call(`/patients/${id}/loyalty/moves`, json('POST', input)),
+  addLoyaltyOffer: (id, input) => call(`/patients/${id}/loyalty/offers`, json('POST', input)),
+  closeLoyaltyOffer: (id, status) => call(`/loyalty-offers/${id}/close`, json('POST', { status })),
 };

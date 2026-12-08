@@ -123,6 +123,8 @@ import {
   type RxItem,
   type RxTemplate,
   computeEarning, monthRange, type CashClosing, type EarningRole, type EarningRow,
+  loyaltyTier, offerSuggestions, perioSummary, pointsFromKurus, validatePerio,
+  type LoyaltyOfferView, type LoyaltyView, type PerioExamView, type PerioTeeth,
 } from '@dentclub/shared';
 import { addDays, at, clinicDate, minutesOfDay, toMin, weekday } from '../format';
 
@@ -1804,7 +1806,102 @@ export const demoPortalApi: Pick<Api, 'portalRequestCode' | 'portalVerify' | 'po
   },
 };
 
+// ── Periodontal ve sadakat (DENT-24) — API kurallarının aynası ──
+const perioDb: (PerioExamView & { patientId: string })[] = [];
+{
+  const sites = (a: number[], bop: number[] = []) => Object.fromEntries((['DB', 'B', 'MB', 'DL', 'L', 'ML'] as const).map((k, i) => [k, { pd: a[i], rec: i % 3 === 1 ? 1 : 0, bop: bop.includes(i), plaque: i === 0, sup: false }]));
+  const teeth: PerioTeeth = {
+    '16': { missing: false, mobility: 1, furcation: 1, sites: sites([5, 3, 6, 4, 3, 5], [0, 2]) },
+    '11': { missing: false, mobility: null, furcation: null, sites: sites([2, 2, 3, 2, 2, 2]) },
+    '26': { missing: false, mobility: null, furcation: null, sites: sites([4, 2, 3, 3, 2, 4], [5]) },
+    '36': { missing: false, mobility: null, furcation: 2, sites: sites([3, 3, 4, 4, 3, 3], [3]) },
+    '46': { missing: false, mobility: null, furcation: null, sites: sites([3, 2, 3, 3, 2, 3]) },
+    '18': { missing: true, mobility: null, furcation: null, sites: {} },
+  };
+  perioDb.push({ id: uid(), patientId: 'h0', at: daysAgo(40), doctor: { id: 'd1', name: doctors[0].name }, note: 'Başlangıç ölçümü', teeth, summary: perioSummary(teeth) });
+}
+const loyaltyMovesDb: { id: string; patientId: string; points: number; reason: string; by: string; at: string; offerId: string | null }[] = [];
+const loyaltyOffersDb: (LoyaltyOfferView & { patientId: string })[] = [];
+loyaltyMovesDb.push({ id: uid(), patientId: 'h0', points: 50, reason: 'Tavsiye bonusu (yeni hasta getirdi)', by: 'Selin Koç', at: daysAgo(10), offerId: null });
+function loyaltyOf(pid: string): LoyaltyView {
+  const p = findPatient(pid);
+  const net = payDb.filter((x) => x.patientId === pid && !x.cancelledAt).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+  const moves = loyaltyMovesDb.filter((m) => m.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
+  const earned = pointsFromKurus(net);
+  const manual = moves.reduce((n, m) => n + m.points, 0);
+  const balance = earned + manual;
+  const { tier, next } = loyaltyTier(earned + moves.reduce((n, m) => n + Math.max(0, m.points), 0));
+  const d = clinicDate();
+  const last = rows.filter((r) => r.patientId === pid && r.status === 'GELDI' && new Date(r.startsAt) < new Date()).map((r) => new Date(r.startsAt).getTime()).sort((a, b) => b - a)[0];
+  return {
+    patientId: pid, earnedFromPayments: earned, manual, balance, tier, next,
+    moves: moves.map(({ patientId: _p, offerId: _o, ...m }) => m),
+    offers: loyaltyOffersDb.filter((o) => o.patientId === pid).sort((a, b) => b.at.localeCompare(a.at)).map(({ patientId: _p, ...o }) => ({ ...o, expired: o.status === 'ACIK' && o.validUntil < d })),
+    suggestions: offerSuggestions({ tier, balance, birthdayMonth: !!p.birthDate && p.birthDate.slice(5, 7) === d.slice(5, 7), monthsSinceVisit: last ? Math.floor((Date.now() - last) / (30.44 * 86400_000)) : null }),
+  };
+}
+const by = () => session?.fullName ?? '';
+
+export const demoDent24Api: Pick<Api, 'perioExams' | 'createPerioExam' | 'loyalty' | 'addLoyaltyMove' | 'addLoyaltyOffer' | 'closeLoyaltyOffer'> = {
+  async perioExams(pid) {
+    await sleep(); findPatient(pid);
+    return perioDb.filter((e) => e.patientId === pid).sort((a, b) => b.at.localeCompare(a.at)).map(({ patientId: _p, ...e }) => e);
+  },
+  async createPerioExam(pid, input) {
+    await sleep(); requireDoctor(); findPatient(pid);
+    const f = validatePerio(input.teeth);
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const e = { id: uid(), patientId: pid, at: new Date().toISOString(), doctor: { id: session!.id, name: by() }, note: input.note?.trim() || null, teeth: input.teeth, summary: perioSummary(input.teeth) };
+    perioDb.push(e);
+    const { patientId: _p, ...v } = e;
+    return v;
+  },
+  async loyalty(pid) {
+    await sleep(); needPerm('odeme:oku');
+    return loyaltyOf(pid);
+  },
+  async addLoyaltyMove(pid, input) {
+    await sleep(); needPerm('odeme:yaz');
+    const f: { field: string; message: string }[] = [];
+    if (!Number.isInteger(input.points) || input.points === 0) f.push({ field: 'points', message: 'Puan sıfır olamaz' });
+    if ((input.reason ?? '').trim().length < 2) f.push({ field: 'reason', message: 'Açıklama yazılmalı' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const b = loyaltyOf(pid).balance;
+    if (b + input.points < 0) throw new ApiError(400, 'Puan bakiyesi yetersiz.', [{ field: 'points', message: `Bakiye ${b} puan` }]);
+    loyaltyMovesDb.push({ id: uid(), patientId: pid, points: input.points, reason: input.reason.trim(), by: by(), at: new Date().toISOString(), offerId: null });
+    return loyaltyOf(pid);
+  },
+  async addLoyaltyOffer(pid, input) {
+    await sleep(); needPerm('odeme:yaz');
+    const f: { field: string; message: string }[] = [];
+    if ((input.title ?? '').trim().length < 2) f.push({ field: 'title', message: 'Teklif başlığı yazılmalı' });
+    if (input.discountPct != null && (!Number.isInteger(input.discountPct) || input.discountPct < 1 || input.discountPct > 100)) f.push({ field: 'discountPct', message: 'İndirim %1–100 olmalı' });
+    if (input.discountPct && input.discountKurus) f.push({ field: 'discountKurus', message: 'Yüzde ya da tutar indiriminden yalnız biri girilir' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil ?? '')) f.push({ field: 'validUntil', message: 'Geçerlilik tarihi gerekli' });
+    else if (input.validUntil < clinicDate()) f.push({ field: 'validUntil', message: 'Geçerlilik tarihi geçmiş olamaz' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const b = loyaltyOf(pid).balance;
+    if (input.points && b < input.points) throw new ApiError(400, 'Puan bakiyesi yetersiz.', [{ field: 'points', message: `Bakiye ${b} puan` }]);
+    loyaltyOffersDb.push({ id: uid(), patientId: pid, title: input.title.trim(), discountPct: input.discountPct ?? null, discountKurus: input.discountKurus ?? null, points: input.points ?? null, validUntil: input.validUntil, status: 'ACIK', expired: false, note: input.note?.trim() || null, by: by(), at: new Date().toISOString(), closedAt: null });
+    return loyaltyOf(pid);
+  },
+  async closeLoyaltyOffer(id, status) {
+    await sleep(); needPerm('odeme:yaz');
+    const o = loyaltyOffersDb.find((x) => x.id === id);
+    if (!o) throw new ApiError(404, 'Teklif bulunamadı.');
+    if (o.status !== 'ACIK') throw new ApiError(409, 'Teklif zaten kapatılmış.');
+    if (status === 'KULLANILDI' && o.validUntil < clinicDate()) throw new ApiError(409, 'Teklifin süresi dolmuş.');
+    if (status === 'KULLANILDI' && o.points) {
+      if (loyaltyOf(o.patientId).balance < o.points) throw new ApiError(400, 'Puan bakiyesi yetersiz.');
+      loyaltyMovesDb.push({ id: uid(), patientId: o.patientId, points: -o.points, reason: `Teklif kullanıldı: ${o.title}`, by: by(), at: new Date().toISOString(), offerId: o.id });
+    }
+    Object.assign(o, { status, closedAt: new Date().toISOString() });
+    return loyaltyOf(o.patientId);
+  },
+};
+
 export const demoApi: Api = {
+  ...demoDent24Api,
   ...demoPortalApi,
   ...demoStockApi,
   ...demoRecallApi,

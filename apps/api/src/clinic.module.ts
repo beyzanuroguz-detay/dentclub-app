@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module';
 import { DentalController } from './dental/dental.controller';
+import { PerioController, PerioService } from './dental/perio';
+import { LoyaltyController, LoyaltyService } from './loyalty/loyalty';
 import { DentalService } from './dental/dental.service';
 import { ImagesService } from './dental/images.service';
 import { AnamnesisController } from './anamnesis/anamnesis.controller';
@@ -47,7 +49,7 @@ import { UsersService } from './users/users.service';
 /** Klinik iş modülleri: meta listeler, hasta, randevu, pano, raporlar, tedavi planı, onam, seans, ayarlar, bildirimler, laboratuvar, reçete, ödeme, hatırlatmalar, stok/cihaz/sterilizasyon, hasta portalı. */
 @Module({
   imports: [AuthModule],
-  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController, PaymentsController, RecallController, StockController, PortalAuthController, PortalController, AppointmentRequestsController],
-  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, EarningsService, MessageSender, RecallService, StockService, PortalService, PortalGuard],
+  controllers: [MetaController, PatientsController, AppointmentsController, ReportsController, UsersController, AnamnesisController, DentalController, PlansController, ConsentsController, SessionsController, SettingsController, NotificationsController, LabController, RxController, PaymentsController, RecallController, StockController, PortalAuthController, PortalController, AppointmentRequestsController, PerioController, LoyaltyController],
+  providers: [AccessLogService, PatientsService, AppointmentsService, ReportsService, UsersService, AnamnesisService, DentalService, ImagesService, PlansService, ConsentsService, SessionsService, AccessLogsService, MessagesService, ImportService, BackupService, NotificationsService, LabService, RxService, PaymentsService, EarningsService, MessageSender, RecallService, StockService, PortalService, PortalGuard, PerioService, LoyaltyService],
 })
 export class ClinicModule {}

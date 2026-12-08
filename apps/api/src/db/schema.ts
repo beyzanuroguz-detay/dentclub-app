@@ -880,3 +880,54 @@ export const appointmentRequests = pgTable(
   },
   (t) => [index('appointment_requests_status_idx').on(t.status, t.createdAt), index('appointment_requests_phone_idx').on(t.phone, t.createdAt)],
 );
+
+// ── Periodontal ölçüm ve sadakat programı (DENT-24) ────────────────────
+
+export const perioExams = pgTable(
+  'perio_exams',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    /** FDI → { missing, mobility, furcation, sites: { MB: { pd, rec, bop, plaque, sup } } } */
+    teeth: jsonb('teeth').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('perio_exams_patient_idx').on(t.patientId)],
+);
+
+export const loyaltyMoves = pgTable(
+  'loyalty_moves',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    points: integer('points').notNull(),
+    reason: text('reason').notNull(),
+    offerId: uuid('offer_id'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('loyalty_moves_patient_idx').on(t.patientId), check('loyalty_moves_nonzero', sql`${t.points} <> 0`)],
+);
+
+export const loyaltyOffers = pgTable(
+  'loyalty_offers',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    title: text('title').notNull(),
+    discountPct: smallint('discount_pct'),
+    discountKurus: integer('discount_kurus'),
+    /** Puanla verilen teklif: kullanılınca bu kadar puan düşülür */
+    points: integer('points'),
+    validUntil: date('valid_until').notNull(),
+    status: text('status').notNull().default('ACIK'),
+    note: text('note'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedById: uuid('closed_by_id').references(() => users.id),
+  },
+  (t) => [index('loyalty_offers_patient_idx').on(t.patientId)],
+);

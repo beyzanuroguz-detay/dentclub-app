@@ -262,6 +262,13 @@ export interface Api {
   portalAftercare(): Promise<import('@dentclub/shared').PortalAftercare[]>;
   appointmentRequests(status?: import('@dentclub/shared').RequestStatus): Promise<import('@dentclub/shared').AppointmentRequestView[]>;
   closeAppointmentRequest(id: string, status: 'RANDEVU' | 'RED'): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  // ── Periodontal ve sadakat (DENT-24) ──
+  perioExams(patientId: string): Promise<import('@dentclub/shared').PerioExamView[]>;
+  createPerioExam(patientId: string, input: import('@dentclub/shared').PerioExamInput): Promise<import('@dentclub/shared').PerioExamView>;
+  loyalty(patientId: string): Promise<import('@dentclub/shared').LoyaltyView>;
+  addLoyaltyMove(patientId: string, input: import('@dentclub/shared').LoyaltyMoveInput): Promise<import('@dentclub/shared').LoyaltyView>;
+  addLoyaltyOffer(patientId: string, input: import('@dentclub/shared').LoyaltyOfferInput): Promise<import('@dentclub/shared').LoyaltyView>;
+  closeLoyaltyOffer(id: string, status: 'KULLANILDI' | 'IPTAL'): Promise<import('@dentclub/shared').LoyaltyView>;
 }
 
 export interface PatientListQuery {

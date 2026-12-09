@@ -254,3 +254,10 @@ table { border-collapse: separate; border-spacing: 0; }
 /* hasta adı: normal metin rengi, üstüne gelince hafif zemin */
 .pname { display: inline; padding: 2px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: inherit; text-decoration: none; cursor: pointer; transition: background-color var(--ease); }
 .pname:hover { background: color-mix(in srgb, var(--pudra) 26%, transparent); }
+
+/* Yeni randevu: boş saat seçimi */
+.slot-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow: auto; padding: 2px; }
+.seg-chip { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--ease); }
+.seg-chip:hover { background: var(--soft-2); }
+.seg-chip[aria-pressed='true'] { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; }
+.seg-chip:focus-visible { box-shadow: var(--ring); outline: 0; }

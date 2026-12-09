@@ -29,13 +29,13 @@ export function paymentBadge(a: PatientAccount): [string, string] | null {
 }
 
 /** Ö-01 Hasta hesabı (hasta kartı > Ödemeler). */
-export function AccountTab({ patientId, onToast }: { patientId: string; onToast(t: string): void }) {
+export function AccountTab({ patientId, onToast, onAccount }: { patientId: string; onToast(t: string): void; onAccount?(a: PatientAccount): void }) {
   const { can } = useSession();
   const [acc, setAcc] = useState<PatientAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null | undefined>(undefined);
   const [planning, setPlanning] = useState<PlanAccount | null>(null);
-  const load = () => api.account(patientId).then(setAcc, (e) => setError(e.message));
+  const load = () => api.account(patientId).then((a) => { setAcc(a); onAccount?.(a); }, (e) => setError(e.message));
   useEffect(() => { load(); }, [patientId]);
   async function cancel(id: string) {
     const reason = prompt('İptal gerekçesi (en az 5 karakter):');
@@ -58,7 +58,8 @@ export function AccountTab({ patientId, onToast }: { patientId: string; onToast(
           : <Stat label="Kalan borç" v={tl(acc.remainingKurus)} strong />}
         <Stat label="Gecikmiş taksit" v={tl(acc.lateKurus)} tone={acc.lateKurus ? 'danger' : undefined} />
       </div>
-      {acc.openingKurus !== 0 && <p className="muted">Eski sistemden devreden borç: {tl(acc.openingKurus)} · plana bağlı olmayan ödeme: {tl(acc.generalPaidKurus)}</p>}
+      {acc.openingKurus !== 0 && <p className="muted">Eski sistemden devreden borç: {tl(acc.openingKurus)}</p>}
+      {acc.generalPaidKurus > 0 && acc.plans.length > 0 && <p className="note-line small">{tl(acc.generalPaidKurus)} ödeme bir tedavi planına bağlı değil: plan satırındaki "kalan"da görünmez, yukarıdaki toplam hesaba dahildir. Ödemeyi plana bağlamak için plandaki "Ödeme al" ile girin.</p>}
       {acc.plans.length === 0 && <p className="muted">Onaylanmış tedavi planı yok; ödeme yine de alınabilir.</p>}
       {acc.plans.map((p) => (
         <section key={p.planId} className="pay-plan">

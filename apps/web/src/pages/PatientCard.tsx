@@ -71,10 +71,10 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
     api.getPatient(id).then(setP, (e) => setError(e.message));
     api.anamnesis(id).then(setAnam, () => {});
   }, [id, version]);
-  // Ödeme rozeti; Ödemeler sekmesinden çıkınca da tazelenir
+  // Ödeme rozeti; Ödemeler sekmesi her yüklemede de günceller
   useEffect(() => {
     if (can('odeme:oku')) api.account(id).then((a) => setPay(paymentBadge(a)), () => setPay(null));
-  }, [id, version, tab === 'odeme']);
+  }, [id, version]);
 
   /** Anamnez kaydedilince uyarı bandı da güncellenir. */
   const onAnam = (v: AnamnesisView) => {
@@ -130,7 +130,7 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
       {tab === 'sadakat' && can('odeme:oku') && <LoyaltyTab patientId={p.id} onToast={onToast} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
       {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
-      {tab === 'odeme' && can('odeme:oku') && <AccountTab patientId={p.id} onToast={onToast} />}
+      {tab === 'odeme' && can('odeme:oku') && <AccountTab patientId={p.id} onToast={onToast} onAccount={(a) => setPay(paymentBadge(a))} />}
       {tab === 'recete' && <PrescriptionsTab patientId={p.id} onToast={onToast} />}
       {tab === 'seans' && <SessionsTab patientId={p.id} onToast={onToast} onNextAppointment={() => onAppointment(summary)} />}
 

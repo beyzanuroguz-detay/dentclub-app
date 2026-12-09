@@ -11,8 +11,11 @@ export default function FineTooth({ dark = false, className }: { dark?: boolean;
   }, []);
 
   useEffect(() => {
-    if (dark) handle.current?.setColors('#f5e6d8', '#b88f9f');
-    else handle.current?.setColors('#b88f9f', '#5e3f68');
+    if (dark) {
+      // Koyu tema vurgu tonları (styles.css --g1 açık / --g2 koyu; buton ve sayaç degradesi)
+      const css = getComputedStyle(document.documentElement);
+      handle.current?.setColors(css.getPropertyValue('--g1').trim(), css.getPropertyValue('--g2').trim());
+    } else handle.current?.setColors('#b88f9f', '#5e3f68');
   }, [dark]);
 
   return (

@@ -1,5 +1,5 @@
 import { Moon, Sun } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
 import { LOGIN_LOGO } from './config';
 
 const FineTooth = lazy(() => import('./components/FineTooth'));
@@ -19,7 +19,8 @@ function read(): Theme {
 /** Aydınlık tema varsayılan; seçim tarayıcıda hatırlanır. */
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(read);
-  useEffect(() => {
+  // Layout effect: data-theme, alt bileşenlerin effect'leri (ör. FineTooth renkleri) okumadan önce güncellenir.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1A1919' : '#F5F4F3');
     try {

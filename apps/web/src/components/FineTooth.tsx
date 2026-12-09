@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { mountFineTooth } from './fineTooth';
+import { mountFineTooth } from './toothMesh';
 
 export default function FineTooth({ dark = false, className }: { dark?: boolean; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);

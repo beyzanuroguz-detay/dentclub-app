@@ -413,8 +413,7 @@ function validatePatient(input: PatientInput): { value: Omit<DemoPatient, 'id' |
   if (!v.lastName) f.push({ field: 'lastName', message: 'Soyad gerekli' });
   if (v.phone.length !== 10) f.push({ field: 'phone', message: 'Telefon 10 haneli olmalı (5XX XXX XX XX)' });
   if (v.nationalId && !isValidTc(v.nationalId)) f.push({ field: 'nationalId', message: 'TC kimlik no geçersiz' });
-  if (!v.nationalId && !v.passportNo) f.push({ field: 'nationalId', message: 'TC kimlik no ya da (yabancı hastada) pasaport no gerekli' });
-  if (v.passportNo && !v.nationality) f.push({ field: 'nationality', message: 'Yabancı hastada uyruk gerekli' });
+  if (!input.foreign && !v.nationalId) f.push({ field: 'nationalId', message: 'TC kimlik no gerekli' });
   if (!(v.preferredLanguage in PATIENT_LANGUAGES)) f.push({ field: 'preferredLanguage', message: 'Dil seçimi geçersiz' });
   if (v.birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(v.birthDate) || new Date(v.birthDate) > new Date())) f.push({ field: 'birthDate', message: 'Doğum tarihi geçersiz' });
   if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) f.push({ field: 'email', message: 'E-posta geçersiz' });

@@ -124,7 +124,7 @@ export function Patients({ onNew, version }: Props) {
                         <span className="avatar patient-av" aria-hidden="true">{pInitials(p)}</span>
                         <span>
                           <PatientName id={p.id} name={pName(p)} />
-                          <small className="muted block">{maskTc(p.nationalId) ?? 'Yabancı uyruklu'}</small>
+                          {p.nationalId && <small className="muted block">{maskTc(p.nationalId)}</small>}
                         </span>
                       </span>
                       <AlertChip alerts={p.alerts} />

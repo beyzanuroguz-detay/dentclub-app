@@ -22,6 +22,8 @@
   --green: #7FA99B;
   --lav: #B9A0C6;
   --bad: #A83A48;
+  --st-done: #6F86A3;
+  --st-plan: #9C8F98;
   --g1: #DDB3BC;
   --g2: #5E3F6B;
   --on-grad: #FFFFFF;
@@ -52,6 +54,8 @@
   --green: #8FC2AF;
   --lav: #C6B0D3;
   --bad: #E57F86;
+  --st-done: #9DB2CC;
+  --st-plan: #A8A09C;
   --g1: #E6BFC7;
   --g2: #8E6577;
   /* gül ve pudra yakın tonlar: ikinci hekim lavanta */
@@ -171,11 +175,13 @@ a { color: inherit; }
 .badge.accent, .badge.info { --c: var(--erik); }
 .badge.wait { --c: var(--lav); }
 .badge.muted { --c: var(--ink-2); }
-.st-PLANLANDI { --c: var(--ink-2); }
+.st-PLANLANDI { --c: var(--st-plan); }
 .st-ONAYLANDI { --c: var(--green); }
 .st-GELDI { --c: var(--lav); }
 .st-ODADA { --c: var(--erik); }
-.st-TAMAMLANDI { --c: var(--pudra-ink); }
+.st-TAMAMLANDI { --c: var(--st-done); }
+/* Durum rozetleri daha belirgin */
+.status[class*='st-'], .badge[class*='st-'] { background: color-mix(in srgb, var(--c) 20%, transparent); }
 .st-GELMEDI, .st-IPTAL { --c: var(--bad); }
 .dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c, var(--ink-2)); }
 

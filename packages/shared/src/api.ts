@@ -246,6 +246,8 @@ export interface PatientInput {
   nationalId?: string | null;
   passportNo?: string | null;
   nationality?: string | null;
+  /** Yabancı uyruklu: TC zorunlu değil, TC / pasaport no ve uyruk isteğe bağlı. */
+  foreign?: boolean;
   preferredLanguage?: string;
   birthDate?: string | null;
   phone: string;

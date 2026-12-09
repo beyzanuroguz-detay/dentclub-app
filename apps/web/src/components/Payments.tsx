@@ -19,6 +19,15 @@ const tl = formatKurus;
 const dt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('tr-TR');
 const ST = { ODENDI: ['ok', 'Ödendi'], KISMI: ['warn', 'Kısmi'], BEKLIYOR: ['muted', 'Bekliyor'], GECIKTI: ['danger', 'Gecikti'] } as const;
 
+/** Hasta başlığındaki ödeme durumu rozeti. */
+export function paymentBadge(a: PatientAccount): [string, string] | null {
+  if (a.lateKurus > 0) return ['danger', `Gecikmiş ödeme ${tl(a.lateKurus)}`];
+  if (a.remainingKurus > 0) return ['warn', `Borç ${tl(a.remainingKurus)}`];
+  if (a.remainingKurus < 0) return ['info', `Avans ${tl(-a.remainingKurus)}`];
+  if (a.totalKurus > 0) return ['ok', 'Ödemeler tamam'];
+  return null;
+}
+
 /** Ö-01 Hasta hesabı (hasta kartı > Ödemeler). */
 export function AccountTab({ patientId, onToast }: { patientId: string; onToast(t: string): void }) {
   const { can } = useSession();
@@ -37,25 +46,27 @@ export function AccountTab({ patientId, onToast }: { patientId: string; onToast(
   return (
     <div className="glass card pay">
       <div className="card-head">
-        <div><h2>Ödemeler</h2><span className="muted">Uygulama ödeme almaz; klinikte alınan ödeme burada kaydedilir.</span></div>
-        {can('odeme:yaz') && <button className="btn primary small" onClick={() => setPaying(null)}><Plus size={14} strokeWidth={1.5} />Tahsilat gir</button>}
+        <div><h2>Ödemeler</h2><span className="muted">Hastanın tedavi tutarı, yaptığı ödemeler ve kalan borcu. Klinikte alınan ödemeyi "Ödeme al" ile kaydedin.</span></div>
+        {can('odeme:yaz') && <button className="btn primary small" onClick={() => setPaying(null)}><Plus size={14} strokeWidth={1.5} />Ödeme al</button>}
       </div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="pay-sum">
-        <Stat label="Toplam" v={tl(acc.totalKurus)} />
+        <Stat label="Tedavi tutarı" v={tl(acc.totalKurus)} />
         <Stat label="Ödenen" v={tl(acc.paidKurus)} />
-        <Stat label="Kalan" v={tl(acc.remainingKurus)} strong />
-        <Stat label="Geciken" v={tl(acc.lateKurus)} tone={acc.lateKurus ? 'danger' : undefined} />
+        {acc.remainingKurus < 0
+          ? <Stat label="Fazla ödeme (avans)" v={tl(-acc.remainingKurus)} strong />
+          : <Stat label="Kalan borç" v={tl(acc.remainingKurus)} strong />}
+        <Stat label="Gecikmiş taksit" v={tl(acc.lateKurus)} tone={acc.lateKurus ? 'danger' : undefined} />
       </div>
-      {acc.openingKurus !== 0 && <p className="muted">Açılış bakiyesi (eski sistem): {tl(acc.openingKurus)} · plana bağlı olmayan ödeme: {tl(acc.generalPaidKurus)}</p>}
-      {acc.plans.length === 0 && <p className="muted">Onaylı tedavi planı yok.</p>}
+      {acc.openingKurus !== 0 && <p className="muted">Eski sistemden devreden borç: {tl(acc.openingKurus)} · plana bağlı olmayan ödeme: {tl(acc.generalPaidKurus)}</p>}
+      {acc.plans.length === 0 && <p className="muted">Onaylanmış tedavi planı yok; ödeme yine de alınabilir.</p>}
       {acc.plans.map((p) => (
         <section key={p.planId} className="pay-plan">
           <header>
             <div><strong>{p.title}</strong> <small className="muted">{p.doctor.name}</small></div>
             <span>{tl(p.paidKurus)} / {tl(p.totalKurus)} · kalan <b>{tl(p.remainingKurus)}</b></span>
             {can('odeme:yaz') && <button className="btn small" onClick={() => setPlanning(p)}>{p.paymentPlan ? 'Ödeme planını değiştir' : 'Ödeme planı'}</button>}
-            {can('odeme:yaz') && <button className="btn small" onClick={() => setPaying(p.planId)}>Tahsilat</button>}
+            {can('odeme:yaz') && <button className="btn small" onClick={() => setPaying(p.planId)}>Ödeme al</button>}
           </header>
           {p.paymentPlan && (
             <table className="pay-table">
@@ -71,20 +82,20 @@ export function AccountTab({ patientId, onToast }: { patientId: string; onToast(
           )}
         </section>
       ))}
-      <h3>Tahsilat geçmişi</h3>
+      <h3>Yapılan ödemeler</h3>
       {acc.payments.length === 0 && <p className="muted">Kayıt yok.</p>}
       <ul className="tpl-list">
         {acc.payments.map((x) => (
           <li key={x.id} className={x.cancelledAt ? 'pay-cancelled' : ''}>
             <div>
-              <strong>{x.refund ? 'İade −' : ''}{tl(x.amountKurus)}</strong> <small className="muted">{dt(x.paidAt)} · {PAYMENT_METHODS[x.method]}{x.cardInstallments && x.cardInstallments > 1 ? ` (${x.cardInstallments} taksit)` : ''} · {x.planTitle ?? 'Genel / açılış bakiyesi'}</small>
+              <strong>{x.refund ? 'İade −' : ''}{tl(x.amountKurus)}</strong> <small className="muted">{dt(x.paidAt)} · {PAYMENT_METHODS[x.method]}{x.cardInstallments && x.cardInstallments > 1 ? ` (${x.cardInstallments} taksit)` : ''} · {x.planTitle ?? 'Plana bağlı değil'}</small>
               <small className="muted block">{x.by}{x.note ? ` · ${x.note}` : ''}{x.cancelledAt ? ` · İPTAL: ${x.cancelReason}` : ''}</small>
             </div>
-            {can('odeme:yaz') && !x.cancelledAt && <button className="icon-btn small plain" onClick={() => cancel(x.id)} aria-label="Kaydı iptal et" title="Kaydı iptal et"><Ban size={14} strokeWidth={1.5} /></button>}
+            {can('odeme:yaz') && !x.cancelledAt && <button className="icon-btn small plain" onClick={() => cancel(x.id)} aria-label="Ödeme kaydını iptal et" title="Ödeme kaydını iptal et"><Ban size={14} strokeWidth={1.5} /></button>}
           </li>
         ))}
       </ul>
-      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Tahsilat kaydedildi.'); load(); }} />}
+      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Ödeme kaydedildi.'); load(); }} />}
       {planning && <PlanDialog plan={planning} onClose={() => setPlanning(null)} onSaved={() => { setPlanning(null); onToast('Ödeme planı kaydedildi.'); load(); }} />}
     </div>
   );
@@ -125,7 +136,7 @@ function PaymentDialog({ acc, planId, onClose, onSaved }: { acc: PatientAccount;
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Kaydedilemedi.'); setBusy(false); }
   }
   return (
-    <Sheet title="Tahsilat gir" onClose={onClose} onSubmit={save} error={error}>
+    <Sheet title="Ödeme al" onClose={onClose} onSubmit={save} error={error}>
       <div className="field"><label htmlFor="py-plan">Plan</label>
         <Select id="py-plan" value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>
           {acc.plans.map((p) => <option key={p.planId} value={p.planId}>{p.title} · kalan {tl(p.remainingKurus)}</option>)}

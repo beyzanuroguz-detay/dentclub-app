@@ -1,5 +1,8 @@
 import { Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
+import { LOGIN_LOGO } from './config';
+
+const FineTooth = lazy(() => import('./components/FineTooth'));
 
 export type Theme = 'dark' | 'light';
 /** v2: ferah tasarımla varsayılan aydınlık oldu; eski koyu seçim taşınmaz. */
@@ -16,7 +19,8 @@ function read(): Theme {
 /** Aydınlık tema varsayılan; seçim tarayıcıda hatırlanır. */
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(read);
-  useEffect(() => {
+  // Layout effect: data-theme, alt bileşenlerin effect'leri (ör. FineTooth renkleri) okumadan önce güncellenir.
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1A1919' : '#F5F4F3');
     try {
@@ -63,10 +67,16 @@ function Mark({ size }: { size: number }) {
 }
 
 /** Giriş ekranındaki büyük amblem. */
-export function Logo({ size = 120 }: { size?: number }) {
+export function Logo({ size = 120, theme = 'light' }: { size?: number; theme?: Theme }) {
   return (
     <div className="logo" role="img" aria-label="Dentclub">
-      <Mark size={size} />
+      {LOGIN_LOGO === 'tooth' ? (
+        <Suspense fallback={<span className="tooth-mark" />}>
+          <FineTooth className="tooth-mark" dark={theme === 'dark'} />
+        </Suspense>
+      ) : (
+        <Mark size={size} />
+      )}
       <span className="brand-name" aria-hidden="true">DENTCLUB</span>
     </div>
   );

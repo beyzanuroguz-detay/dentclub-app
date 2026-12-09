@@ -29,7 +29,7 @@ export function Login({ theme, onTheme }: { theme: Theme; onTheme(t: Theme): voi
     <main className="login">
       <div className="login-top"><ThemeToggle theme={theme} onChange={onTheme} /></div>
       <section className="login-brand">
-        <Logo size={160} />
+        <Logo size={160} theme={theme} />
         <p>Randevudan tedavi kapanışına, kliniğin tüm günü tek ekranda.</p>
       </section>
 

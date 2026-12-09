@@ -28,12 +28,13 @@ Son güncelleme: 8 Aralık 2026
 | Zemin | `#1A1919` |
 | Kart / ara yüzey / kenarlık | `#252323` / `#2E2B2B` / `#332F2F` |
 | Metin / ikincil | `#F2EDEA` / `#A8A09C` |
-| Vurgular | pudra `#E6C1C8`, gül `#C9A3B3`, yeşil `#8FC2AF` |
+| Vurgular | krem `#E6DED9`, nötr `#8F8784`, yeşil `#5CC08A` |
 | Degrade | `#E6BFC7` → `#8E6577` |
 | Mesai dışı alan | `#1C1B1B` |
 
 ### Genel renk kuralları
-- Ana buton, aktif menü, seçili sekme ve seçili gün degrade.
+- Ana buton, aktif menü, seçili sekme ve seçili gün düz dolgu (aydınlıkta erik, koyuda krem). Pembe ve ışıltılı degrade kullanılmaz (DENT-56).
+- Randevu durumları: Planlandı gri, Onaylandı mor, Geldi amber, Odada mavi, Tamamlandı yeşil, Gelmedi/İptal kırmızı (`--st-*`). Rozette renkli nokta + %18 zemin.
 - Turuncu ve sarı hiçbir yerde yok. Saf siyah yok.
 - "Gelmedi/İptal" daha koyu bir gül kırmızısı. Koyu temada ikinci hekim rengi lavanta.
 
@@ -42,8 +43,8 @@ Son güncelleme: 8 Aralık 2026
 ## 2. Bileşenler
 
 ### Sol menü (açılır-kapanır)
-- **Açık:** Logo, "DENTCLUB" yazısı, ikon ve yazı. Aktif menü degrade hap, altta kullanıcı kartı.
-- **Kapalı:** 40px yuvarlak ikon butonları, aktif olan degrade. Üstte logo, altta avatar. Üzerine gelince tooltip çıkar.
+- **Açık:** Logo, "DENTCLUB" yazısı, ikon ve yazı. Aktif menü düz hap, altta kullanıcı kartı.
+- **Kapalı:** 40px yuvarlak ikon butonları, aktif olan düz dolgu. Üstte logo, altta avatar. Üzerine gelince tooltip çıkar.
 - Aç/kapa için buton ya da ⌘B (Windows'ta Ctrl+B). Seçim hatırlanır.
 - Tablette kapalı açılır. Mobilde (700px altı) alt çubuk ve "Menü" düğmesi var.
 
@@ -66,11 +67,11 @@ Son güncelleme: 8 Aralık 2026
 ### Genel Bakış
 - Hızlı işlem butonları: Randevu ekle, Hasta kaydı, Ödeme al, Reçete yaz, Takvim.
 - Uyarılar büyük kutu yerine ince şerit. Doluluk halkası degrade.
-- Dolu ünit degrade kartta gösterilir.
+- Dolu ünit mavi (Odada) tonlu kartta gösterilir.
 
 ### Grafikler
 - Ana seri erik, altında hafif dolgu. Karşılaştırma serisi kesik çizgi.
-- Seçili sütun degrade. Halkalar ve çubuklar yuvarlak uçlu.
+- Grafik: ızgaralı eksen, sütun = toplam, koyu iç kısım = tamamlanan; renkler `--ch-1..5`. Halkalar ve çubuklar yuvarlak uçlu.
 
 ---
 

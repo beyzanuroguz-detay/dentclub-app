@@ -1335,6 +1335,8 @@ export interface PrescriptionView {
   conflicts: RxConflict[];
   overrideReason: string | null;
   smsAt: string | null;
+  /** Yalnız SMS yanıtında: mesaj sağlayıcısı test modunda (MESSAGE_DRIVER=kayit), gerçek SMS gitmedi. */
+  smsTest?: boolean;
   smsText: string | null;
   createdAt: string;
 }

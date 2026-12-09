@@ -8,6 +8,11 @@ import type { ChannelSettings } from '@dentclub/shared';
  */
 @Injectable()
 export class MessageSender {
+  /** Gerçek gönderim açık mı (MESSAGE_DRIVER=canli)? kayit modunda mesaj gitmez. */
+  get live(): boolean {
+    return process.env.MESSAGE_DRIVER === 'canli';
+  }
+
   async send(channel: 'SMS' | 'WHATSAPP', phone: string, body: string, settings: ChannelSettings): Promise<void> {
     const driver = process.env.MESSAGE_DRIVER ?? '';
     if (driver === 'kayit') return;

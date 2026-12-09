@@ -50,8 +50,8 @@ button.month-day:focus-visible { box-shadow: var(--ring); }
 }
 
 /* blok: durum renginde zemin ve sol çizgi */
-.blk { position: absolute; z-index: 1; overflow: hidden; display: grid; align-content: start; padding: 4px 8px; border: 0; border-left: 3px solid var(--c); border-radius: 8px; background: color-mix(in srgb, var(--c) 18%, var(--card)); color: var(--ink); text-align: start; cursor: pointer; font-size: 12px; line-height: 1.4; transition: background-color var(--ease); }
-.blk:hover { background: color-mix(in srgb, var(--c) 28%, var(--card)); z-index: 2; }
+.blk { position: absolute; z-index: 1; overflow: hidden; display: grid; align-content: start; padding: 4px 8px; border: 0; border-left: 3px solid var(--c); border-radius: 8px; background: color-mix(in srgb, var(--doc, var(--c)) 22%, var(--card)); color: var(--ink); text-align: start; cursor: pointer; font-size: 12px; line-height: 1.4; transition: background-color var(--ease); }
+.blk:hover { background: color-mix(in srgb, var(--doc, var(--c)) 32%, var(--card)); z-index: 2; }
 .blk:focus-visible { box-shadow: var(--ring); }
 .blk.short { display: flex; align-items: center; gap: 8px; padding: 0 8px; white-space: nowrap; }
 .blk.short .blk-meta, .blk.compact .blk-meta { display: none; }

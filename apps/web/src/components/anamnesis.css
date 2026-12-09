@@ -6,6 +6,7 @@
 .alert-tag:hover { background: color-mix(in srgb, var(--bad) 20%, transparent); }
 .alert-tag.passed { background: var(--soft-2); color: var(--ink-2); }
 .alert-pop { position: absolute; top: calc(100% + 12px); left: 0; z-index: 30; width: 360px; max-width: calc(100vw - 48px); padding: 28px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow-pop); display: grid; gap: 16px; animation: rise 200ms ease both; }
+.pop-close { position: absolute; top: 12px; right: 12px; }
 .alert-pop ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; font-size: 15px; }
 .alert-pop li { display: flex; align-items: center; gap: 12px; }
 .alert-pop li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dot-curuk); flex: none; }

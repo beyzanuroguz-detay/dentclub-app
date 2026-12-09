@@ -13,7 +13,8 @@ import {
   type AnamnesisView,
 } from '@dentclub/shared';
 import { AlertTriangle, BellRing, Check, History, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { api, ApiError } from '../api';
 import { hm, shortDay } from '../format';
 import { useSession } from '../session';
@@ -40,12 +41,9 @@ export function AlertTag({ patientId, alerts, view, onView }: { patientId: strin
   const [writing, setWriting] = useState(false);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [open]);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(wrap, open, close);
   if (!alerts.length) return null;
   const ov = view?.overriddenToday;
 
@@ -60,13 +58,14 @@ export function AlertTag({ patientId, alerts, view, onView }: { patientId: strin
   }
 
   return (
-    <span className="alert-tag-wrap">
+    <span className="alert-tag-wrap" ref={wrap}>
       <button type="button" className={`alert-tag ${ov ? 'passed' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {ov ? <Check size={14} strokeWidth={1.75} aria-hidden="true" /> : <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />}
         {alerts.length} uyarı{ov ? ' · geçildi' : ''}
       </button>
       {open && (
         <div className="alert-pop" role="dialog" aria-label="Kritik uyarılar">
+          <button type="button" className="icon-btn small plain pop-close" onClick={close} aria-label="Kapat"><X size={16} strokeWidth={1.25} /></button>
           <span className="label-caps">Anamnezden{view?.current ? ` · ${shortDay(view.current.at)}` : ''}</span>
           <ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul>
           {ov && <p className="muted">Bugün geçildi: “{ov.reason}” · {ov.by}, {hm(ov.at)}</p>}

@@ -6,9 +6,9 @@ import {
   formatTRY, LAB_STATUS_LABELS, LAB_TRANSITIONS, LAB_FITTING_BUFFER_DAYS, parseTlToKurus,
   type LabOrderView, type LabStatus, type LabView, type MetaView, type PatientSummary, type PlanProgressItem,
 } from '@dentclub/shared';
-import { AlertTriangle, CalendarPlus, FlaskConical, Plus, Printer, Settings2, X } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, Plus, Printer, Settings2, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { CLINIC_NAME, esc, printDoc } from '../components/printDoc';
 import { api } from '../api';
 import { ApiError } from '../api/types';
 import { Portal } from '../components/Portal';
@@ -264,17 +264,9 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
   const [note, setNote] = useState('');
   const [due, setDue] = useState('');
   const [edit, setEdit] = useState<{ labId: string; dueDate: string; cost: string } | null>(null);
-  const [printing, setPrinting] = useState(false);
   const doctor = !!user && ['YONETICI', 'HEKIM', 'GECE_HEKIMI'].includes(user.role);
 
   useEffect(() => { api.labOrder(id).then(setO, (e) => setError(e.message)); }, [id]);
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(false);
-    window.addEventListener('afterprint', done);
-    requestAnimationFrame(() => window.print());
-    return () => window.removeEventListener('afterprint', done);
-  }, [printing]);
 
   async function run(p: Promise<LabOrderView>) {
     setError(null);
@@ -377,9 +369,8 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
                 </ol>
               </section>
               <footer className="row end">
-                <button className="btn" onClick={() => setPrinting(true)}><Printer size={16} strokeWidth={1.5} />Kurye çıktısı</button>
+                <button className="btn" onClick={() => printCourierSlip(o, labs.find((l) => l.id === o.lab.id))}><Printer size={16} strokeWidth={1.5} />Kurye çıktısı</button>
               </footer>
-              {printing && <CourierSlip o={o} lab={labs.find((l) => l.id === o.lab.id)} />}
             </>
           )}
         </aside>
@@ -388,29 +379,22 @@ function LabOrderSheet({ id, labs, onClose, onChanged, onAppointment }: { id: st
   );
 }
 
-/** L-04: kurye fişi. KVKK gereği hasta yalnız baş harfleriyle yazılır; maliyet basılmaz. */
-function CourierSlip({ o, lab }: { o: LabOrderView; lab?: LabView }) {
-  const initials = o.patient.name.split(/\s+/).map((w) => `${w[0]}.`).join(' ');
-  return createPortal(
-    <div className="lab-slip">
-      <h1><FlaskConical size={18} strokeWidth={1.5} /> Dentclub · Laboratuvar iş emri #{o.no}</h1>
-      <table>
-        <tbody>
-          <tr><th>Laboratuvar</th><td>{o.lab.name}{lab?.phone && ` · ${phone(lab.phone)}`}</td></tr>
-          <tr><th>Hekim</th><td>{o.doctor.name}</td></tr>
-          <tr><th>Hasta</th><td>{initials} (iş no #{o.no})</td></tr>
-          <tr><th>İş</th><td>{o.workType}</td></tr>
-          <tr><th>Diş(ler)</th><td>{o.teeth ?? '–'}</td></tr>
-          <tr><th>Renk</th><td>{o.shade ?? '–'}</td></tr>
-          <tr><th>Gönderim</th><td>{day(o.sentAt ?? clinicDate())}</td></tr>
-          <tr><th>İstenen teslim</th><td>{day(o.dueDate)}</td></tr>
-          {o.note && <tr><th>Not</th><td>{o.note}</td></tr>}
-        </tbody>
-      </table>
-      <div className="sign"><div>Teslim eden (klinik)</div><div>Kurye</div><div>Teslim alan (lab)</div></div>
-    </div>,
-    document.body,
-  );
+/** L-04: kurye fişi (A4). Klinik, laboratuvar, hekim, hasta ve işlem yazar; fiyat/maliyet basılmaz. */
+function printCourierSlip(o: LabOrderView, lab?: LabView) {
+  const row = (k: string, v: string) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`;
+  printDoc(`Kurye fişi #${o.no}`, 'LABORATUVAR İŞ EMRİ', `<p><small>İş no</small> #${o.no} · <small>Gönderim</small> ${day(o.sentAt ?? clinicDate())}</p>
+<table><tbody>
+${row('Klinik', CLINIC_NAME)}
+${row('Laboratuvar', `${o.lab.name}${lab?.phone ? ` · ${phone(lab.phone)}` : ''}`)}
+${row('Hekim', o.doctor.name)}
+${row('Hasta', o.patient.name)}
+${row('İşlem', o.workType)}
+${row('Diş(ler)', o.teeth ?? '–')}
+${row('Renk', o.shade ?? '–')}
+${row('İstenen teslim', day(o.dueDate))}
+${o.note ? row('Not', o.note) : ''}
+</tbody></table>
+<div class="sign"><div>Teslim eden (klinik)</div><div>Kurye</div><div>Teslim alan (laboratuvar)</div></div>`);
 }
 
 /** Ayarlar: laboratuvar listesi (yalnız yönetici). */

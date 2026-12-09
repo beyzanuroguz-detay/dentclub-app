@@ -1,6 +1,6 @@
 import {
   formatKurus, PATIENT_SOURCE_LABELS, REJECT_REASONS, reportRangeError,
-  type ReportDetail, type ReportDoctorRow,
+  type ReportDetail, type ReportDoctorRow, type ReportPeriod,
 } from '@dentclub/shared';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -61,6 +61,9 @@ export function ReportsPage({ toneOf }: { toneOf(doctorId: string): number | nul
     return () => { live = false; };
   }, [range.from, range.to]);
 
+  // Üstteki tek tarih seçimi özet kartlarının dönemini de belirler
+  const days = (Date.parse(range.to) - Date.parse(range.from)) / 864e5 + 1;
+  const period: ReportPeriod = days <= 7 ? 'week' : days <= 31 ? 'month' : 'quarter';
   const d = data;
   const sum = (k: 'appointments' | 'completed' | 'noShow' | 'newPatients') => d?.daily.reduce((n, x) => n + x[k], 0) ?? 0;
   const day = d?.daily.length === 1 ? d.daily[0] : null;
@@ -72,7 +75,6 @@ export function ReportsPage({ toneOf }: { toneOf(doctorId: string): number | nul
   return (
     <div className="page reports-page">
       <div className="page-head"><h1>Raporlar</h1>{d && <button className="btn" onClick={() => exportCsv(d)}><Download size={15} strokeWidth={1.5} /> Dışa aktar</button>}</div>
-      <Reports toneOf={toneOf} />
       <div className="glass card rp-filter">
         <div className="seg">{presets.map(([l, f]) => { const r = f(); return <button key={l} aria-pressed={r.from === range.from && r.to === range.to} onClick={() => setRange(r)}>{l}</button>; })}</div>
         <div className="rp-dates">
@@ -80,6 +82,7 @@ export function ReportsPage({ toneOf }: { toneOf(doctorId: string): number | nul
           <div className="field"><label htmlFor="rp-t">Bitiş</label><DateInput id="rp-t" max={today} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>
         </div>
       </div>
+      <Reports toneOf={toneOf} period={period} />
       {error && <div className="alert" role="alert">{error}</div>}
       {!d ? !error && <p className="muted">Yükleniyor…</p> : (
         <div className="rp-grid">

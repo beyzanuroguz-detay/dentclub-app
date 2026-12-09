@@ -12,8 +12,7 @@ const PERIODS: { key: ReportPeriod; label: string; unit: string }[] = [
 ];
 
 /** Bugün ekranındaki rapor kartları (yalnız rapor:oku yetkisi olanlar). */
-export function Reports({ toneOf }: { toneOf(doctorId: string): number | null }) {
-  const [period, setPeriod] = useState<ReportPeriod>('week');
+export function Reports({ toneOf, period }: { toneOf(doctorId: string): number | null; period: ReportPeriod }) {
   const [data, setData] = useState<ReportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Grafikte seçili sütun; seçim yoksa içinde bulunulan gün/hafta. */
@@ -39,17 +38,7 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
   const isOn = (b: ReportSummary['buckets'][number]) => b.start === selected;
 
   return (
-    <section className="reports" aria-labelledby="rap-h">
-      <div className="reports-head">
-        <h2 id="rap-h">Raporlar</h2>
-        <div className="seg" role="group" aria-label="Dönem">
-          {PERIODS.map((x) => (
-            <button key={x.key} type="button" aria-pressed={period === x.key} onClick={() => setPeriod(x.key)}>
-              {x.label}
-            </button>
-          ))}
-        </div>
-      </div>
+    <section className="reports" aria-label="Dönem özeti">
       {error && <div className="alert" role="alert">{error}</div>}
 
       <div className="rcards stagger">

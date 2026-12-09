@@ -10,7 +10,7 @@ import {
   type PatientImageView,
 } from '@dentclub/shared';
 import { Columns2, Contrast, Sun, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type PointerEvent as RPointerEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { clinicDate, shortDay } from '../format';
 import { useSession } from '../session';
@@ -65,15 +65,31 @@ export function ImageThumb({ image, onOpen, selected, onSelect }: { image: Patie
 /** Tek görüntü ya da iki tarihin yan yana karşılaştırması; parlaklık/kontrast röntgen okumayı kolaylaştırır. */
 export function ImageViewer({ images, onClose }: { images: PatientImageView[]; onClose(): void }) {
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const panes = useRef<HTMLDivElement>(null);
   const [bright, setBright] = useState(100);
   const [contrast, setContrast] = useState(100);
   const sorted = [...images].sort((a, b) => a.takenAt.localeCompare(b.takenAt));
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
+    // Esc yalnız görüntüleyiciyi kapatır, arkadaki drawer açık kalır
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } };
+    addEventListener('keydown', k, true);
+    return () => removeEventListener('keydown', k, true);
   }, [onClose]);
+  useEffect(() => {
+    // Fare tekerleği ile yakınlaştırma (pasif olmayan dinleyici: sayfa kaymasın)
+    const el = panes.current;
+    if (!el) return;
+    const w = (e: WheelEvent) => { e.preventDefault(); setZoom((z) => Math.min(4, Math.max(0.5, +(z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)).toFixed(2)))); };
+    el.addEventListener('wheel', w, { passive: false });
+    return () => el.removeEventListener('wheel', w);
+  }, []);
+  const down = (e: RPointerEvent) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }; };
+  const move = (e: RPointerEvent) => { const d = drag.current; if (d) setPan({ x: d.px + e.clientX - d.x, y: d.py + e.clientY - d.y }); };
+  const reset = () => { setZoom(1); setPan({ x: 0, y: 0 }); };
   return (
+    <Portal>
     <div className="viewer" role="dialog" aria-modal="true" aria-label={sorted.length > 1 ? 'Görüntü karşılaştırma' : 'Görüntü'}>
       <div className="viewer-bar">
         <strong>{sorted.length > 1 ? `Karşılaştırma: ${day(sorted[0].takenAt)} → ${day(sorted[1].takenAt)}` : IMAGE_KINDS[sorted[0].kind]}</strong>
@@ -83,14 +99,15 @@ export function ImageViewer({ images, onClose }: { images: PatientImageView[]; o
           <button className="icon-btn small" onClick={() => setZoom((z) => Math.min(4, z + 0.25))} aria-label="Yakınlaştır"><ZoomIn size={16} strokeWidth={1.5} /></button>
           <label className="slider"><Sun size={14} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only">Parlaklık</span><input type="range" min={50} max={200} value={bright} onChange={(e) => setBright(Number(e.target.value))} /></label>
           <label className="slider"><Contrast size={14} strokeWidth={1.5} aria-hidden="true" /><span className="sr-only">Kontrast</span><input type="range" min={50} max={250} value={contrast} onChange={(e) => setContrast(Number(e.target.value))} /></label>
-          <button className="btn small" onClick={() => { setZoom(1); setBright(100); setContrast(100); }}>Sıfırla</button>
+          <button className="btn small" onClick={() => { reset(); setBright(100); setContrast(100); }}>Sıfırla</button>
           <button className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
         </div>
       </div>
-      <div className={`viewer-panes n${sorted.length}`}>
-        {sorted.map((i) => <Pane key={i.id} image={i} style={{ transform: `scale(${zoom})`, filter: `brightness(${bright}%) contrast(${contrast}%)` }} />)}
+      <div ref={panes} className={`viewer-panes n${sorted.length}`} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} onDoubleClick={reset} title="Tekerlek: yakınlaştır · Sürükle: kaydır · Çift tık: sıfırla">
+        {sorted.map((i) => <Pane key={i.id} image={i} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, filter: `brightness(${bright}%) contrast(${contrast}%)` }} />)}
       </div>
     </div>
+    </Portal>
   );
 }
 

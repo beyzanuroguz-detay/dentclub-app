@@ -1061,9 +1061,8 @@ export const demoRxApi: Pick<Api, 'rxTemplates' | 'saveRxTemplate' | 'prescripti
     needPerm('recete:yaz');
     const v = rxDb.find((r) => r.id === id);
     if (!v) throw new ApiError(404, 'Reçete bulunamadı.');
-    v.smsText = rxSmsText(v, channelDb.clinicName);
-    v.smsAt = new Date().toISOString();
-    return structuredClone(v);
+    // Önizleme test modudur: gerçek SMS gitmez
+    return { ...structuredClone(v), smsText: rxSmsText(v, channelDb.clinicName), smsTest: true };
   },
 };
 

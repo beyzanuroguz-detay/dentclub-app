@@ -1,5 +1,8 @@
 import { Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { LOGIN_LOGO } from './config';
+
+const FineTooth = lazy(() => import('./components/FineTooth'));
 
 export type Theme = 'dark' | 'light';
 /** v2: ferah tasarımla varsayılan aydınlık oldu; eski koyu seçim taşınmaz. */
@@ -63,10 +66,16 @@ function Mark({ size }: { size: number }) {
 }
 
 /** Giriş ekranındaki büyük amblem. */
-export function Logo({ size = 120 }: { size?: number }) {
+export function Logo({ size = 120, theme = 'light' }: { size?: number; theme?: Theme }) {
   return (
     <div className="logo" role="img" aria-label="Dentclub">
-      <Mark size={size} />
+      {LOGIN_LOGO === 'tooth' ? (
+        <Suspense fallback={<span className="tooth-mark" />}>
+          <FineTooth className="tooth-mark" dark={theme === 'dark'} />
+        </Suspense>
+      ) : (
+        <Mark size={size} />
+      )}
       <span className="brand-name" aria-hidden="true">DENTCLUB</span>
     </div>
   );

@@ -52,7 +52,7 @@ export class ConsentsService {
     const rows = await this.db
       .select({ c: patientConsents, by: users.fullName })
       .from(patientConsents)
-      .innerJoin(users, eq(users.id, patientConsents.takenById))
+      .leftJoin(users, eq(users.id, patientConsents.takenById))
       .where(eq(patientConsents.patientId, patientId))
       .orderBy(desc(patientConsents.signedAt));
     const items = rows.length ? await this.db.select().from(consentItems).where(inArray(consentItems.consentId, rows.map((r) => r.c.id))) : [];
@@ -60,7 +60,7 @@ export class ConsentsService {
     return rows.map(({ c, by }) => ({
       id: c.id, templateId: c.templateId, kind: c.kind as ConsentKind, title: c.title, templateVersion: c.templateVersion, body: c.body, aftercare: c.aftercare,
       items: items.filter((i) => i.consentId === c.id).map((i) => ({ planItemId: i.planItemId ?? '', tooth: i.tooth, name: i.name })),
-      signerName: c.signerName, signerRelation: c.signerRelation as SignerRelation, signedAt: c.signedAt.toISOString(), takenBy: by,
+      signerName: c.signerName, signerRelation: c.signerRelation as SignerRelation, signedAt: c.signedAt.toISOString(), takenBy: by ?? 'Hasta (online)',
     }));
   }
 
@@ -72,6 +72,13 @@ export class ConsentsService {
   }
 
   async create(patientId: string, input: ConsentParsed, user: AuthUser): Promise<PatientConsentView> {
+    const id = await this.insert(patientId, input, user.id);
+    await this.accessLog.log({ userId: user.id, patientId, action: 'onam:imzala', detail: id.detail });
+    return (await this.list(patientId, user)).find((c) => c.id === id.id)!;
+  }
+
+  /** İmzalı onamı yazar. takenById boşsa hasta portaldan imzalamıştır (DENT-20). */
+  async insert(patientId: string, input: ConsentParsed, takenById: string | null): Promise<{ id: string; detail: string }> {
     const p = await this.patient(patientId);
     const [t] = await this.db.select().from(consentTemplates).where(eq(consentTemplates.id, input.templateId));
     if (!t || !t.active) throw new BadRequestException('Onam şablonu bulunamadı ya da pasif.');
@@ -91,13 +98,12 @@ export class ConsentsService {
     const id = await this.db.transaction(async (tx) => {
       const [c] = await tx
         .insert(patientConsents)
-        .values({ patientId, templateId: t.id, templateVersion: t.version, kind: t.kind, title: t.title, body: t.body, aftercare: t.aftercare, signerName: input.signerName, signerRelation: input.signerRelation, signature: input.signature, takenById: user.id })
+        .values({ patientId, templateId: t.id, templateVersion: t.version, kind: t.kind, title: t.title, body: t.body, aftercare: t.aftercare, signerName: input.signerName, signerRelation: input.signerRelation, signature: input.signature, takenById, signedVia: takenById ? 'KLINIK' : 'PORTAL' })
         .returning({ id: patientConsents.id });
       if (items.length) await tx.insert(consentItems).values(items.map((i) => ({ consentId: c.id, planItemId: i.id, priceItemId: i.priceItemId, tooth: i.tooth, name: i.name })));
       return c.id;
     });
-    await this.accessLog.log({ userId: user.id, patientId, action: 'onam:imzala', detail: `${t.title} v${t.version}` });
-    return (await this.list(patientId, user)).find((c) => c.id === id)!;
+    return { id, detail: `${t.title} v${t.version}` };
   }
 
   /**

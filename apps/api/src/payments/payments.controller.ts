@@ -1,13 +1,14 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { AuthUser, CurrentUser, RequirePermission } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
-import { cancelSchema, overviewSchema, paymentPlanSchema, paymentSchema, type PaymentParsed, type PaymentPlanParsed } from './payments.schema';
+import { EarningsService } from './earnings.service';
+import { cancelSchema, cashCloseSchema, earningsQuerySchema, monthSchema, overviewSchema, paymentPlanSchema, paymentSchema, type PaymentParsed, type PaymentPlanParsed } from './payments.schema';
 import { PaymentsService } from './payments.service';
 
 /** Ödemeler: görmek odeme:oku (hekim, asistan, yönetici), girmek odeme:yaz (asistan, yönetici). */
 @Controller()
 export class PaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  constructor(private readonly payments: PaymentsService, private readonly earningsSvc: EarningsService) {}
 
   @RequirePermission('odeme:oku')
   @Get('patients/:id/account')
@@ -43,5 +44,24 @@ export class PaymentsController {
   @Post('installments/:id/remind')
   remind(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.payments.remind(id, user);
+  }
+
+  // ── DENT-22: gün sonu kasa kapanışı (asistan, yönetici) ve hakediş (yalnız hekimler) ──
+  @RequirePermission('odeme:yaz')
+  @Post('cash/close')
+  closeDay(@Body(new ZodPipe(cashCloseSchema)) body: { day: string; countedKurus: number; note: string | null }, @CurrentUser() user: AuthUser) {
+    return this.earningsSvc.closeDay(body, user);
+  }
+
+  @RequirePermission('hakedis:oku')
+  @Get('earnings')
+  earnings(@Query(new ZodPipe(earningsQuerySchema)) q: { month: string }, @CurrentUser() user: AuthUser) {
+    return this.earningsSvc.earnings(q.month, user);
+  }
+
+  @RequirePermission('hakedis:oku')
+  @Post('earnings/:month/lock')
+  lock(@Param('month', new ZodPipe(monthSchema)) month: string, @CurrentUser() user: AuthUser) {
+    return this.earningsSvc.lock(month, user);
   }
 }

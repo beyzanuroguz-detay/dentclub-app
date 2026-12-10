@@ -3,15 +3,21 @@ import {
   hasPermission,
   PATIENT_SOURCES,
   type PatientSource,
+  percent,
+  type RejectReason,
+  type ReportDetail,
   type ReportPeriod,
   type ReportSummary,
+  type StaffRole,
 } from '@dentclub/shared';
-import { and, eq, gte, inArray, lt, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { clinicDayRange, clinicToday, toClinicLocal } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
-import { appointments, patients, shifts, users } from '../db/schema';
+import { appointments, labOrders, openingBalances, patients, payments, shifts, treatmentPlans, users } from '../db/schema';
+import { PlansService } from '../plans/plans.service';
+import { RecallService } from '../recall/recall.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEEKDAY_LABELS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -48,7 +54,141 @@ export class ReportsService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
+    private readonly plans: PlansService,
+    private readonly recall: RecallService,
   ) {}
+
+  /** Raporlar sayfası (Y-01…Y-06). Hekimler birbirinin rakamını görür; gece hekimi yalnız kendini. */
+  async detail(fromDay: string, toDay: string, user: AuthUser, now = new Date()): Promise<ReportDetail> {
+    const selfId = hasPermission(user.role, 'rapor:tum-hekimler') ? null : user.id;
+    const from = clinicDayRange(fromDay).from;
+    const to = clinicDayRange(addDays(toDay, 1)).from;
+    const dayOf = (d: Date) => toClinicLocal(d).date;
+    const net = (x: { amountKurus: number; refund: boolean }) => (x.refund ? -x.amountKurus : x.amountKurus);
+
+    const appts = await this.db
+      .select({ startsAt: appointments.startsAt, status: appointments.status, doctorId: appointments.doctorId })
+      .from(appointments)
+      .where(and(ne(appointments.status, 'IPTAL'), selfId ? eq(appointments.doctorId, selfId) : undefined, gte(appointments.startsAt, from), lt(appointments.startsAt, to)));
+    const newPts = await this.db
+      .select({ createdAt: patients.createdAt, source: patients.source })
+      .from(patients)
+      .where(and(gte(patients.createdAt, from), lt(patients.createdAt, to)));
+
+    const daily: ReportDetail['daily'] = [];
+    for (let d = fromDay; d <= toDay; d = addDays(d, 1)) {
+      const a = appts.filter((r) => dayOf(r.startsAt) === d);
+      daily.push({
+        date: d,
+        appointments: a.length,
+        completed: a.filter((r) => r.status === 'TAMAMLANDI').length,
+        noShow: a.filter((r) => r.status === 'GELMEDI').length,
+        newPatients: newPts.filter((p) => dayOf(p.createdAt) === d).length,
+      });
+    }
+
+    const srcMap = new Map<PatientSource, number>();
+    for (const p of newPts) if (PATIENT_SOURCES.includes(p.source as PatientSource)) srcMap.set(p.source as PatientSource, (srcMap.get(p.source as PatientSource) ?? 0) + 1);
+    const sources = [...srcMap].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count);
+
+    // Y-04: dönemde karara bağlanan teklifler + şu an bekleyenler.
+    const scopePlan = selfId ? eq(treatmentPlans.doctorId, selfId) : undefined;
+    const decided = await this.plans.summaries(
+      and(scopePlan, inArray(treatmentPlans.status, ['ONAYLANDI', 'REDDEDILDI']), gte(treatmentPlans.decidedAt, from), lt(treatmentPlans.decidedAt, to)),
+      10_000,
+    );
+    const [{ pending }] = await this.db
+      .select({ pending: sql<number>`count(*)::int` })
+      .from(treatmentPlans)
+      .where(and(scopePlan, eq(treatmentPlans.status, 'TEKLIF')));
+    const acc = decided.filter((p) => p.status === 'ONAYLANDI');
+    const rej = decided.filter((p) => p.status === 'REDDEDILDI');
+    const reasonMap = new Map<RejectReason, number>();
+    for (const p of rej) { const r = p.rejectReason ?? 'DIGER'; reasonMap.set(r, (reasonMap.get(r) ?? 0) + 1); }
+
+    // Y-02
+    const docs = await this.db
+      .select({ id: users.id, name: users.fullName, role: users.role })
+      .from(users)
+      .where(and(inArray(users.role, ['YONETICI', 'HEKIM', 'GECE_HEKIMI']), selfId ? eq(users.id, selfId) : undefined))
+      .orderBy(users.role, users.fullName);
+    const doctors = docs
+      .map((d) => {
+        const a = appts.filter((r) => r.doctorId === d.id);
+        const done = a.filter((r) => r.startsAt < now);
+        const missed = a.filter((r) => r.status === 'GELMEDI').length;
+        return {
+          id: d.id, name: d.name, role: d.role as StaffRole,
+          appointments: a.length,
+          completed: a.filter((r) => r.status === 'TAMAMLANDI').length,
+          noShow: missed,
+          noShowRate: percent(missed, done.length),
+          accepted: acc.filter((p) => p.doctor.id === d.id).length,
+          rejected: rej.filter((p) => p.doctor.id === d.id).length,
+        };
+      })
+      .filter((d) => d.appointments || d.accepted || d.rejected || docs.length <= 4);
+
+    // Y-05 açık bakiye: onaylı plan + açılış bakiyesi − net ödeme.
+    const approved = await this.plans.summaries(and(scopePlan, eq(treatmentPlans.status, 'ONAYLANDI')), 100_000);
+    const allPays = await this.db
+      .select({ patientId: payments.patientId, planId: payments.planId, amountKurus: payments.amountKurus, refund: payments.refund })
+      .from(payments)
+      .where(isNull(payments.cancelledAt));
+    const planIds = new Set(approved.map((p) => p.id));
+    const bal = new Map<string, { id: string; name: string; doctor: string | null; remainingKurus: number }>();
+    const row = (id: string, name = '', doctor: string | null = null) => {
+      let b = bal.get(id);
+      if (!b) bal.set(id, (b = { id, name, doctor, remainingKurus: 0 }));
+      if (!b.name && name) b.name = name;
+      return b;
+    };
+    for (const p of approved) { const b = row(p.patient.id, p.patient.name, p.doctor.name); b.remainingKurus += p.totalKurus; }
+    for (const x of allPays) {
+      if (x.planId ? !planIds.has(x.planId) : !!selfId) continue;
+      row(x.patientId).remainingKurus -= net(x);
+    }
+    if (!selfId) {
+      const obs = await this.db.select({ patientId: openingBalances.patientId, k: openingBalances.amountKurus }).from(openingBalances);
+      for (const o of obs) row(o.patientId).remainingKurus += o.k;
+    }
+    const open = [...bal.values()].filter((b) => b.remainingKurus > 0);
+    const unnamed = open.filter((b) => !b.name).map((b) => b.id);
+    if (unnamed.length) {
+      const ns = await this.db.select({ id: patients.id, f: patients.firstName, l: patients.lastName }).from(patients).where(inArray(patients.id, unnamed));
+      for (const n of ns) bal.get(n.id)!.name = `${n.f} ${n.l}`;
+    }
+    open.sort((a, b) => b.remainingKurus - a.remainingKurus);
+
+    const due = appts.filter((r) => r.startsAt < now);
+    const missed = due.filter((r) => r.status === 'GELMEDI').length;
+
+    await this.accessLog.log({ userId: user.id, action: 'rapor:detay', detail: `${fromDay}..${toDay}` });
+    return {
+      from: fromDay,
+      to: toDay,
+      daily,
+      doctors,
+      sources,
+      offers: {
+        accepted: acc.length, rejected: rej.length, pending, rate: percent(acc.length, decided.length),
+        reasons: [...reasonMap].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
+      },
+      balance: { totalKurus: open.reduce((n, b) => n + b.remainingKurus, 0), patientCount: open.length, patients: open.slice(0, 50) },
+      noShow: { due: due.length, missed, rate: percent(missed, due.length) },
+      ops: selfId ? null : await this.ops(),
+    };
+  }
+
+  /** Yarım kalan tedavi (hatırlatma listesindeki) ve teslimi geçen laboratuvar işi sayısı. */
+  private async ops(): Promise<ReportDetail['ops']> {
+    const c = await this.recall.candidates();
+    const [{ n }] = await this.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(labOrders)
+      .where(and(eq(labOrders.status, 'LABDA'), lt(labOrders.dueDate, clinicToday())));
+    return { unfinished: c.YARIM_TEDAVI.length, lateLab: n };
+  }
 
   async summary(period: ReportPeriod, user: AuthUser, now = new Date()): Promise<ReportSummary> {
     const today = clinicToday(now);

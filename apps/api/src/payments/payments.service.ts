@@ -12,6 +12,7 @@ import { Database, DB } from '../db/db.module';
 import { installments, labOrders, openingBalances, patients, paymentPlans, payments, treatmentPlans, users } from '../db/schema';
 import { NotificationsService } from '../mobile/notifications.service';
 import { PlansService } from '../plans/plans.service';
+import { assertPeriodOpen, EarningsService } from './earnings.service';
 import type { PaymentParsed, PaymentPlanParsed } from './payments.schema';
 
 const creator = alias(users, 'creator');
@@ -29,6 +30,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     private readonly accessLog: AccessLogService,
     private readonly plans: PlansService,
     private readonly notifications: NotificationsService,
+    private readonly earnings: EarningsService,
   ) {}
 
   onModuleInit() {
@@ -90,6 +92,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const [p] = await this.db.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId));
     if (!p) throw new NotFoundException('Hasta bulunamadı.');
     if (input.paidAt > clinicToday()) throw new BadRequestException('İleri tarihli ödeme girilemez.');
+    await assertPeriodOpen(this.db, input.paidAt);
     if (input.planId) {
       const [pl] = await this.db.select({ patientId: treatmentPlans.patientId, status: treatmentPlans.status }).from(treatmentPlans).where(eq(treatmentPlans.id, input.planId));
       if (!pl || pl.patientId !== patientId) throw new BadRequestException('Plan bu hastaya ait değil.');
@@ -101,6 +104,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async cancelPayment(id: string, reason: string, user: AuthUser): Promise<PaymentView> {
+    const [cur] = await this.db.select({ paidAt: payments.paidAt }).from(payments).where(eq(payments.id, id));
+    if (cur) await assertPeriodOpen(this.db, cur.paidAt);
     const [row] = await this.db.update(payments).set({ cancelledAt: new Date(), cancelledById: user.id, cancelReason: reason }).where(and(eq(payments.id, id), isNull(payments.cancelledAt))).returning();
     if (!row) throw new NotFoundException('Ödeme bulunamadı ya da zaten iptal.');
     await this.accessLog.log({ userId: user.id, patientId: row.patientId, action: 'odeme:iptal', detail: reason });
@@ -116,7 +121,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const dayTotals: Partial<Record<PaymentMethod, number>> = {};
     for (const x of list) dayTotals[x.method] = (dayTotals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
     await this.accessLog.log({ userId: user.id, patientId: null, action: 'odeme:geciken-liste' });
-    return { late: dues.filter((d) => d.lateDays > 0), upcoming: dues.filter((d) => d.lateDays === 0), day, dayTotals, dayPayments: list as PaymentOverview['dayPayments'] };
+    return { late: dues.filter((d) => d.lateDays > 0), upcoming: dues.filter((d) => d.lateDays === 0), day, dayTotals, dayPayments: list as PaymentOverview['dayPayments'], closing: await this.earnings.closing(day) };
   }
 
   /** Hastaya hatırlatma kaydı; mesaj metninde tutar yer almaz (gönderim kanalı bağlanınca gider). */

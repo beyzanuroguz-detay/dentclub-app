@@ -1,0 +1,22 @@
+.perio-scroll { overflow-x: auto; margin: 8px 0; }
+.perio-table { border-collapse: collapse; font-size: 12px; min-width: 900px; width: 100%; }
+.perio-table caption { text-align: left; padding: 4px 0; }
+.perio-table th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 2px 6px; white-space: nowrap; }
+.perio-table td { padding: 2px; border-left: 1px solid var(--line); text-align: center; }
+.perio-table td.missing { background: var(--soft); }
+.perio-cells { display: flex; gap: 1px; justify-content: center; }
+.perio-cell { display: inline-flex; flex-direction: column; align-items: center; min-width: 16px; border-radius: 4px; }
+.perio-cell input { width: 18px; height: 20px; padding: 0; text-align: center; font-size: 11px; border: 1px solid var(--field-border); border-radius: 4px; background: var(--field); color: var(--ink); }
+.perio-cell.mid { background: color-mix(in srgb, var(--pudra) 35%, transparent); }
+.perio-cell.deep { background: color-mix(in srgb, var(--bad) 30%, transparent); }
+.perio .bop { display: block; width: 8px; height: 8px; margin: 2px auto 0; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; cursor: pointer; }
+.perio .bop.on { background: var(--bad); border-color: var(--bad); }
+.perio-no td { padding: 4px 2px; }
+.perio-tooth { border: 0; background: transparent; color: var(--ink); font: inherit; cursor: pointer; border-radius: 8px; padding: 2px 4px; }
+.perio-tooth:hover { background: var(--soft); }
+.perio-tooth small { color: var(--ink-2); }
+.perio-detail { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.perio-sites { border-collapse: collapse; font-size: 13px; width: 100%; }
+.perio-sites th, .perio-sites td { padding: 4px; text-align: center; font-weight: 400; }
+.perio-sites th:first-child { text-align: left; }
+.perio-sites input:not([type]) , .perio-sites input[inputmode] { width: 40px; text-align: center; }

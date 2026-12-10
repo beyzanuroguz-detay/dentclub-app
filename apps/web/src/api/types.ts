@@ -5,6 +5,9 @@ import type {
   RecallSendResult,
   ReminderReply,
   PatientAccount,
+  CashCloseInput,
+  CashClosing,
+  EarningsView,
   PaymentInput,
   PaymentOverview,
   PaymentPlanInput,
@@ -58,6 +61,7 @@ import type {
   Permission,
   ReportPeriod,
   ReportSummary,
+  ReportDetail,
   Role,
   StaffUser,
   StaffUserInput,
@@ -138,6 +142,7 @@ export interface Api {
   searchPatients(q: string): Promise<PatientSummary[]>;
   quickPatient(input: QuickPatient): Promise<PatientSummary>;
   reports(period: ReportPeriod): Promise<ReportSummary>;
+  reportDetail(from: string, to: string): Promise<ReportDetail>;
   listPatients(q: PatientListQuery): Promise<PatientPage>;
   getPatient(id: string): Promise<PatientDetail>;
   createPatient(input: PatientInput): Promise<PatientDetail>;
@@ -216,11 +221,54 @@ export interface Api {
   cancelPayment(id: string, reason: string): Promise<PaymentView>;
   savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
   paymentOverview(day?: string): Promise<PaymentOverview>;
+  closeCashDay(input: CashCloseInput): Promise<CashClosing>;
+  earnings(month: string): Promise<EarningsView>;
+  lockEarnings(month: string): Promise<EarningsView>;
   remindInstallment(id: string): Promise<{ remindedAt: string }>;
   recall(): Promise<RecallOverview>;
   sendRecall(kind: RecallKind, patientIds: string[]): Promise<RecallSendResult>;
   publicReminder(token: string): Promise<PublicReminderView>;
   answerReminder(token: string, reply: ReminderReply): Promise<PublicReminderView>;
+  stockOverview(): Promise<import('@dentclub/shared').StockOverview>;
+  stockItems(all?: boolean): Promise<import('@dentclub/shared').StockItemView[]>;
+  saveStockItem(input: import('@dentclub/shared').StockItemInput, id?: string): Promise<import('@dentclub/shared').StockItemView>;
+  receiveStock(itemId: string, input: import('@dentclub/shared').StockReceiveInput): Promise<import('@dentclub/shared').StockItemView>;
+  adjustStock(itemId: string, input: import('@dentclub/shared').StockAdjustInput): Promise<import('@dentclub/shared').StockItemView>;
+  toggleOrdered(itemId: string): Promise<import('@dentclub/shared').StockItemView>;
+  stockOrders(): Promise<(import('@dentclub/shared').StockItemView & { suggested: number })[]>;
+  stockMoves(q: import('@dentclub/shared').StockMoveQuery): Promise<import('@dentclub/shared').StockMoveView[]>;
+  stockLots(): Promise<import('@dentclub/shared').StockLotOption[]>;
+  devices(): Promise<import('@dentclub/shared').DeviceView[]>;
+  saveDevice(input: import('@dentclub/shared').DeviceInput, id?: string): Promise<import('@dentclub/shared').DeviceView>;
+  addDeviceEvent(id: string, input: import('@dentclub/shared').DeviceEventInput): Promise<import('@dentclub/shared').DeviceView>;
+  autoclaveCycles(q: { from?: string; to?: string }): Promise<import('@dentclub/shared').AutoclaveCycleView[]>;
+  addAutoclaveCycle(input: import('@dentclub/shared').AutoclaveCycleInput, receipt?: File | null): Promise<import('@dentclub/shared').AutoclaveCycleView>;
+  receiptBlob(id: string): Promise<Blob>;
+  // ── Hasta portalı (DENT-20) ──
+  portalRequestCode(phone: string): Promise<{ sent: true }>;
+  /** Birden çok hasta aynı numaradaysa seçim listesi döner; aksi hâlde oturum açılır. */
+  portalVerify(phone: string, code: string, patientId?: string): Promise<{ choices?: { id: string; name: string }[] }>;
+  portalSignedIn(): boolean;
+  portalLogout(): void;
+  portalHome(): Promise<import('@dentclub/shared').PortalHome>;
+  portalReply(appointmentId: string, reply: ReminderReply): Promise<import('@dentclub/shared').PortalHome>;
+  portalRequest(input: import('@dentclub/shared').AppointmentRequestInput): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  publicRequest(input: import('@dentclub/shared').AppointmentRequestInput): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  portalPlans(): Promise<import('@dentclub/shared').PortalPlan[]>;
+  portalAnamnesis(): Promise<{ data: import('@dentclub/shared').AnamnesisData | null; at: string | null; due: boolean }>;
+  portalSaveAnamnesis(d: import('@dentclub/shared').AnamnesisData): Promise<{ data: import('@dentclub/shared').AnamnesisData | null; at: string | null; due: boolean }>;
+  portalConsents(): Promise<import('@dentclub/shared').PortalConsents>;
+  portalSignConsent(input: import('@dentclub/shared').PortalConsentInput): Promise<import('@dentclub/shared').PortalConsents>;
+  portalAftercare(): Promise<import('@dentclub/shared').PortalAftercare[]>;
+  appointmentRequests(status?: import('@dentclub/shared').RequestStatus): Promise<import('@dentclub/shared').AppointmentRequestView[]>;
+  closeAppointmentRequest(id: string, status: 'RANDEVU' | 'RED'): Promise<import('@dentclub/shared').AppointmentRequestView>;
+  // ── Periodontal ve sadakat (DENT-24) ──
+  perioExams(patientId: string): Promise<import('@dentclub/shared').PerioExamView[]>;
+  createPerioExam(patientId: string, input: import('@dentclub/shared').PerioExamInput): Promise<import('@dentclub/shared').PerioExamView>;
+  loyalty(patientId: string): Promise<import('@dentclub/shared').LoyaltyView>;
+  addLoyaltyMove(patientId: string, input: import('@dentclub/shared').LoyaltyMoveInput): Promise<import('@dentclub/shared').LoyaltyView>;
+  addLoyaltyOffer(patientId: string, input: import('@dentclub/shared').LoyaltyOfferInput): Promise<import('@dentclub/shared').LoyaltyView>;
+  closeLoyaltyOffer(id: string, status: 'KULLANILDI' | 'IPTAL'): Promise<import('@dentclub/shared').LoyaltyView>;
 }
 
 export interface PatientListQuery {

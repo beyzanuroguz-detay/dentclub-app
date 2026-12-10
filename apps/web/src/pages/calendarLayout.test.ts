@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, inShift, lanes, monthGrid, offShift, weekDays } from './calendarLayout';
+import { addMonths, freeSlots, inShift, lanes, monthGrid, offShift, weekDays } from './calendarLayout';
+import { at, weekday } from '../format';
 
 describe('takvim yerleşimi', () => {
   it('hafta pazartesiden başlar', () => {
@@ -29,5 +30,13 @@ describe('takvim yerleşimi', () => {
     expect(inShift(shifts, '2026-12-07', '23:00', 60)).toBe(true);
     expect(inShift(shifts, '2026-12-07', '17:45', 30)).toBe(false);
     expect(inShift(shifts, '2026-12-08', '19:00', 30)).toBe(false);
+  });
+});
+
+describe('freeSlots', () => {
+  it('vardiya içinde dolu randevuyla çakışmayan saatleri verir', () => {
+    const shifts = [{ weekday: weekday('2030-01-07'), startsAt: '09:00', endsAt: '11:00' }];
+    const busy = [{ startsAt: at('2030-01-07', '09:30'), endsAt: at('2030-01-07', '10:00') }];
+    expect(freeSlots(shifts, '2030-01-07', 30, busy, 0)).toEqual(['09:00', '10:00', '10:15', '10:30']);
   });
 });

@@ -4,7 +4,7 @@ import {
 } from '@dentclub/shared';
 import { MessageSquare, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { CLINIC_NAME, esc, printDoc } from './printDoc';
 import { api, ApiError } from '../api';
 import { useSession } from '../session';
 import { Portal } from './Portal';
@@ -20,20 +20,12 @@ export function PrescriptionsTab({ patientId, onToast }: { patientId: string; on
   const [list, setList] = useState<PrescriptionView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
-  const [printing, setPrinting] = useState<PrescriptionView | null>(null);
   const load = () => api.prescriptions(patientId).then(setList, (e) => setError(e.message));
   useEffect(() => { load(); }, [patientId]);
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(null);
-    window.addEventListener('afterprint', done);
-    requestAnimationFrame(() => window.print());
-    return () => window.removeEventListener('afterprint', done);
-  }, [printing]);
   async function sms(r: PrescriptionView) {
     try {
-      await api.sendPrescriptionSms(r.id);
-      onToast('Reçete SMS kuyruğuna alındı.');
+      const v = await api.sendPrescriptionSms(r.id);
+      onToast(v.smsTest ? 'SMS gönderilmedi: mesaj sağlayıcısı test modunda (MESSAGE_DRIVER=kayit).' : 'Reçete hastaya SMS ile gönderildi.');
       load();
     } catch (e) { setError((e as Error).message); }
   }
@@ -55,7 +47,7 @@ export function PrescriptionsTab({ patientId, onToast }: { patientId: string; on
             </div>
             <span className={`badge tiny ${r.smsAt ? 'ok' : 'muted'}`}>{r.smsAt ? 'SMS gönderildi' : 'SMS yok'}</span>
             <button className="icon-btn small plain" onClick={() => sms(r)} aria-label="SMS gönder" title="Hastaya SMS"><MessageSquare size={14} strokeWidth={1.5} /></button>
-            <button className="icon-btn small plain" onClick={() => setPrinting(r)} aria-label="Yazdır" title="Yazdır"><Printer size={14} strokeWidth={1.5} /></button>
+            <button className="icon-btn small plain" onClick={() => printRx(r)} aria-label="Yazdır" title="Yazdır"><Printer size={14} strokeWidth={1.5} /></button>
           </li>
         ))}
       </ul>
@@ -63,10 +55,9 @@ export function PrescriptionsTab({ patientId, onToast }: { patientId: string; on
         setWriting(false);
         load();
         onToast(`Reçete #${r.no} kaydedildi.`);
-        if (then === 'print') setPrinting(r);
+        if (then === 'print') printRx(r);
         if (then === 'sms') sms(r);
       }} />}
-      {printing && <RxPrint r={printing} />}
     </div>
   );
 }
@@ -151,28 +142,17 @@ function WriteRx({ patientId, onClose, onSaved }: { patientId: string; onClose()
 }
 
 /** Kâğıt reçete düzeni (klinik örneği). */
-function RxPrint({ r }: { r: PrescriptionView }) {
-  return createPortal(
-    <div className="rx-print">
-      <h1>REÇETE</h1>
-      <table>
-        <tbody>
-          <tr><td><small>Hastanın Adı Soyadı</small><br />{r.patient.name}</td><td><small>Tarih</small><br />{dt(r.createdAt)}<br /><small>Protokol No</small> {r.no}</td></tr>
-          <tr><td><small>T.C. Kimlik No</small><br />{r.patient.nationalId ?? ''}</td><td><small>Dr. Adı Soyadı / Kaşe</small><br />{r.doctor.name}</td></tr>
-          <tr><td colSpan={2}><small>TANI</small><br />{r.diagnosis}</td></tr>
-          <tr><th colSpan={2}>İLAÇLAR</th></tr>
-          <tr><td colSpan={2} className="rx-lines">
-            <p>Rp:</p>
-            {r.items.map((it, i) => (
-              <div key={i}><p>{rxRoman(i + 1)}- {it.name}</p><p className="ind">D: {rxBoxes(it.boxes)} <span>S: {it.usage}{it.note ? ` (${it.note})` : ''}</span></p></div>
-            ))}
-          </td></tr>
-        </tbody>
-      </table>
-      <p className="foot">Dentclub Ağız ve Diş Sağlığı</p>
-    </div>,
-    document.body,
-  );
+function printRx(r: PrescriptionView) {
+  const lines = r.items
+    .map((it, i) => `<p>${rxRoman(i + 1)}- ${esc(it.name)}</p><p class="ind">D: ${esc(rxBoxes(it.boxes))} <span>S: ${esc(it.usage)}${it.note ? ` (${esc(it.note)})` : ''}</span></p>`)
+    .join('');
+  printDoc(`Reçete #${r.no} — ${r.patient.name}`, 'REÇETE', `<table><tbody>
+<tr><td><small>Hastanın Adı Soyadı</small><br>${esc(r.patient.name)}</td><td><small>Tarih</small><br>${dt(r.createdAt)}<br><small>Protokol No</small> ${r.no}</td></tr>
+<tr><td><small>T.C. Kimlik No</small><br>${esc(r.patient.nationalId ?? '')}</td><td><small>Dr. Adı Soyadı / Kaşe</small><br>${esc(r.doctor.name)}</td></tr>
+<tr><td colspan="2"><small>TANI</small><br>${esc(r.diagnosis)}</td></tr>
+<tr><th colspan="2" style="width:auto">İLAÇLAR</th></tr>
+<tr><td colspan="2" class="rx-lines"><p>Rp:</p>${lines}</td></tr>
+</tbody></table><p class="foot">${CLINIC_NAME}</p>`, '.rx-lines{height:120mm}.rx-lines p{margin:1mm 0}.ind{padding-left:8mm}.ind span{margin-left:20mm}');
 }
 
 /** Ayarlar > Reçete şablonları (E-01). */

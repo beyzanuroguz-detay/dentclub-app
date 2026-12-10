@@ -1,5 +1,5 @@
 import type { MetaView } from '@dentclub/shared';
-import { addDays, toMin, weekday } from '../format';
+import { addDays, at, toMin, weekday } from '../format';
 
 type Shift = MetaView['doctors'][number]['shifts'][number];
 
@@ -68,4 +68,19 @@ export function inShift(shifts: Shift[], date: string, time: string, durationMin
   const [h, m] = time.split(':').map(Number);
   const start = h * 60 + m;
   return shifts.some((s) => s.weekday === weekday(date) && (toMin(s.startsAt) % 1440) <= start && toMin(s.endsAt) >= start + durationMin);
+}
+
+/** Hekimin o gün vardiyası içindeki boş başlangıç saatleri ('HH:MM'); dolu randevularla çakışan ve geçmiş saatler çıkar. */
+export function freeSlots(shifts: Shift[], date: string, durationMin: number, busy: { startsAt: string; endsAt: string }[], now = Date.now(), step = 15): string[] {
+  const taken = busy.map((b) => [Date.parse(b.startsAt), Date.parse(b.endsAt)] as const);
+  const out: string[] = [];
+  for (const s of shifts.filter((x) => x.weekday === weekday(date))) {
+    for (let m = toMin(s.startsAt) % 1440; m + durationMin <= toMin(s.endsAt); m += step) {
+      const hhmm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      const a = Date.parse(at(date, hhmm));
+      const b = a + durationMin * 60_000;
+      if (a >= now && !taken.some(([x, y]) => x < b && y > a) && !out.includes(hhmm)) out.push(hhmm);
+    }
+  }
+  return out.sort();
 }

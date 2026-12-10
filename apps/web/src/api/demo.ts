@@ -20,6 +20,20 @@ import {
   type LabOrderView,
   type LabStatus,
   type LabView,
+  addMonths,
+  DEVICE_WARN_DAYS,
+  dueState,
+  EXPIRY_WARN_DAYS,
+  isLowStock,
+  normCode,
+  suggestedOrder,
+  type AutoclaveCycleView,
+  type DeviceView,
+  type DueState,
+  type StockItemView,
+  type StockLotView,
+  type StockMoveType,
+  type StockMoveView,
   DEFAULT_CHANNELS,
   IMPORT_FIELDS,
   parseTime,
@@ -75,11 +89,15 @@ import {
   type PatientSource,
   type PatientSummary,
   type ReportSummary,
+  type ReportDetail,
+  percent,
   type Role,
   type StaffUser,
   type StaffUserInput,
   isDoctorRole,
   anamnesisDue,
+  normPhone,
+  REQUEST_PARTS,
   criticalAlerts,
   EMPTY_ANAMNESIS,
   type AnamnesisData,
@@ -104,6 +122,9 @@ import {
   type PrescriptionView,
   type RxItem,
   type RxTemplate,
+  computeEarning, monthRange, type CashClosing, type EarningRole, type EarningRow,
+  loyaltyTier, offerSuggestions, perioSummary, pointsFromKurus, validatePerio,
+  type LoyaltyOfferView, type LoyaltyView, type PerioExamView, type PerioTeeth,
 } from '@dentclub/shared';
 import { addDays, at, clinicDate, minutesOfDay, toMin, weekday } from '../format';
 
@@ -392,8 +413,7 @@ function validatePatient(input: PatientInput): { value: Omit<DemoPatient, 'id' |
   if (!v.lastName) f.push({ field: 'lastName', message: 'Soyad gerekli' });
   if (v.phone.length !== 10) f.push({ field: 'phone', message: 'Telefon 10 haneli olmalı (5XX XXX XX XX)' });
   if (v.nationalId && !isValidTc(v.nationalId)) f.push({ field: 'nationalId', message: 'TC kimlik no geçersiz' });
-  if (!v.nationalId && !v.passportNo) f.push({ field: 'nationalId', message: 'TC kimlik no ya da (yabancı hastada) pasaport no gerekli' });
-  if (v.passportNo && !v.nationality) f.push({ field: 'nationality', message: 'Yabancı hastada uyruk gerekli' });
+  if (!input.foreign && !v.nationalId) f.push({ field: 'nationalId', message: 'TC kimlik no gerekli' });
   if (!(v.preferredLanguage in PATIENT_LANGUAGES)) f.push({ field: 'preferredLanguage', message: 'Dil seçimi geçersiz' });
   if (v.birthDate && (!/^\d{4}-\d{2}-\d{2}$/.test(v.birthDate) || new Date(v.birthDate) > new Date())) f.push({ field: 'birthDate', message: 'Doğum tarihi geçersiz' });
   if (v.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email)) f.push({ field: 'email', message: 'E-posta geçersiz' });
@@ -1040,9 +1060,8 @@ export const demoRxApi: Pick<Api, 'rxTemplates' | 'saveRxTemplate' | 'prescripti
     needPerm('recete:yaz');
     const v = rxDb.find((r) => r.id === id);
     if (!v) throw new ApiError(404, 'Reçete bulunamadı.');
-    v.smsText = rxSmsText(v, channelDb.clinicName);
-    v.smsAt = new Date().toISOString();
-    return structuredClone(v);
+    // Önizleme test modudur: gerçek SMS gitmez
+    return { ...structuredClone(v), smsText: rxSmsText(v, channelDb.clinicName), smsTest: true };
   },
 };
 
@@ -1082,7 +1101,68 @@ function seedPayments() {
 }
 const payView = ({ createdByRole: _r, ...x }: DemoPayment): PaymentView => ({ ...x });
 
-export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment'> = {
+// ── DENT-22 kasa kapanışı ve hakediş (API kurallarının aynası) ──
+const closeDb = new Map<string, CashClosing>();
+const lockDb = new Map<string, { at: string; by: string; rows: EarningRow[]; unassignedKurus: number }>();
+function assertOpen(day: string) {
+  if (closeDb.has(day)) throw new ApiError(409, 'Bu günün kasası kapatıldı; ödeme girilemez ya da iptal edilemez.');
+  if (lockDb.has(day.slice(0, 7))) throw new ApiError(409, 'Bu ayın hakedişi kilitlendi; ödeme girilemez ya da iptal edilemez.');
+}
+function computeEarnings(month: string) {
+  const { from, to } = monthRange(month);
+  const plans = new Map(approvedPlans().map((p) => [p.id, p.doctor.id]));
+  const v = new Map<string, { c: number; r: number; l: number }>();
+  const get = (id: string) => v.get(id) ?? v.set(id, { c: 0, r: 0, l: 0 }).get(id)!;
+  let unassignedKurus = 0;
+  for (const x of payDb) {
+    if (x.cancelledAt || x.paidAt < from || x.paidAt > to) continue;
+    const d = x.planId ? plans.get(x.planId) : undefined;
+    if (!d) unassignedKurus += x.refund ? -x.amountKurus : x.amountKurus;
+    else if (x.refund) get(d).r += x.amountKurus;
+    else get(d).c += x.amountKurus;
+  }
+  for (const o of labOrderDb) {
+    const day = o.deliveredAt ?? o.sentAt;
+    if (o.costKurus && day && day >= from && day <= to) get(o.doctorId).l += o.costKurus;
+  }
+  const rows: EarningRow[] = doctors.map((d) => {
+    const x = v.get(d.id) ?? { c: 0, r: 0, l: 0 };
+    const role = d.role as EarningRole;
+    return { doctor: { id: d.id, name: d.name, role }, collectedKurus: x.c, refundKurus: x.r, labKurus: x.l, ...computeEarning(x.c, x.r, x.l, role) };
+  });
+  return { rows, unassignedKurus };
+}
+
+export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment' | 'closeCashDay' | 'earnings' | 'lockEarnings'> = {
+  async closeCashDay(input) {
+    await sleep();
+    needPerm('odeme:yaz');
+    if (input.day > clinicDate()) throw new ApiError(400, 'İleri tarihli gün kapatılamaz.');
+    if (closeDb.has(input.day)) throw new ApiError(409, 'Bu günün kasası zaten kapatıldı.');
+    const totals: CashClosing['totals'] = {};
+    for (const x of payDb) if (x.paidAt === input.day && !x.cancelledAt) totals[x.method] = (totals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
+    const exp = totals.NAKIT ?? 0;
+    const c: CashClosing = { day: input.day, totals, expectedCashKurus: exp, countedKurus: input.countedKurus, diffKurus: input.countedKurus - exp, note: input.note || null, by: session!.fullName, at: new Date().toISOString() };
+    closeDb.set(input.day, c);
+    return c;
+  },
+  async earnings(month) {
+    await sleep(60);
+    needPerm('hakedis:oku');
+    seedPayments();
+    const l = lockDb.get(month);
+    const { rows, unassignedKurus } = l ?? computeEarnings(month);
+    const admin = session!.role === 'YONETICI';
+    return { month, locked: l ? { at: l.at, by: l.by } : null, rows: admin ? rows : rows.filter((r) => r.doctor.id === session!.id), unassignedKurus: admin ? unassignedKurus : null };
+  },
+  async lockEarnings(month) {
+    await sleep();
+    if (session?.role !== 'YONETICI') throw new ApiError(403, 'Hakedişi yalnız yönetici kilitler.');
+    if (month >= clinicDate().slice(0, 7)) throw new ApiError(400, 'Yalnız biten ay kilitlenir.');
+    if (lockDb.has(month)) throw new ApiError(409, 'Bu ay zaten kilitli.');
+    lockDb.set(month, { at: new Date().toISOString(), by: session.fullName, ...computeEarnings(month) });
+    return this.earnings(month);
+  },
   async account(pid) {
     await sleep(60);
     needPerm('odeme:oku');
@@ -1103,6 +1183,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     needPerm('odeme:yaz');
     if (!input.amountKurus || input.amountKurus <= 0) throw new ApiError(400, 'Tutar sıfırdan büyük olmalı', [{ field: 'amountKurus', message: 'Tutar sıfırdan büyük olmalı' }]);
     if (input.paidAt > clinicDate()) throw new ApiError(400, 'İleri tarihli ödeme girilemez.');
+    assertOpen(input.paidAt);
     const plan = input.planId ? approvedPlans(pid).find((p) => p.id === input.planId) : null;
     if (input.planId && !plan) throw new ApiError(409, 'Ödeme yalnız onaylı plana bağlanır.');
     const card = input.method === 'KART' || input.method === 'MAIL_ORDER';
@@ -1117,6 +1198,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     if (reason.trim().length < 5) throw new ApiError(400, 'İptal gerekçesi en az 5 karakter', [{ field: 'reason', message: 'İptal gerekçesi en az 5 karakter' }]);
     const x = payDb.find((p) => p.id === id && !p.cancelledAt);
     if (!x) throw new ApiError(404, 'Ödeme bulunamadı ya da zaten iptal.');
+    assertOpen(x.paidAt);
     Object.assign(x, { cancelledAt: new Date().toISOString(), cancelReason: reason.trim() });
     return payView(x);
   },
@@ -1141,7 +1223,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     const list = payDb.filter((x) => x.paidAt === d && !x.cancelledAt).map((x) => { const pt = findPatient(x.patientId); return { ...payView(x), patientName: `${pt.firstName} ${pt.lastName}` }; });
     const dayTotals: PaymentOverview['dayTotals'] = {};
     for (const x of list) dayTotals[x.method] = (dayTotals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
-    return { late: dues.filter((x) => x.lateDays > 0), upcoming: dues.filter((x) => x.lateDays === 0), day: d, dayTotals, dayPayments: list };
+    return { late: dues.filter((x) => x.lateDays > 0), upcoming: dues.filter((x) => x.lateDays === 0), day: d, dayTotals, dayPayments: list, closing: closeDb.get(d) ?? null };
   },
   async remindInstallment(id) {
     await sleep();
@@ -1302,7 +1384,524 @@ export const demoRecallApi: Pick<Api, 'recall' | 'sendRecall' | 'publicReminder'
   },
 };
 
+// ── Stok, cihaz ve sterilizasyon (DENT-18): API kurallarının aynası ─────────
+type DemoLot = StockLotView;
+type DemoItem = Omit<StockItemView, 'qty' | 'low' | 'expiry' | 'lots'>;
+const stockItemDb: DemoItem[] = [];
+const stockLotDb: DemoLot[] = [];
+const stockMoveDb: (Omit<StockMoveView, 'item' | 'lot'> & { itemId: string; lotId: string | null })[] = [];
+const deviceDb: (Omit<DeviceView, 'calibration' | 'maintenance'>)[] = [];
+const cycleDb: (AutoclaveCycleView & { receipt?: Blob })[] = [];
+const ncode = (s: string | null | undefined) => normCode(s);
+function stockView(i: DemoItem): StockItemView {
+  const today = dayOf(0);
+  const lots = stockLotDb.filter((l) => l.itemId === i.id && l.qty > 0).map((l) => ({ ...l, expiry: dueState(l.expiryDate, today, EXPIRY_WARN_DAYS) }))
+    .sort((a, b) => (a.expiryDate ?? '9').localeCompare(b.expiryDate ?? '9'));
+  const qty = lots.reduce((n, l) => n + l.qty, 0);
+  const usable = lots.filter((l) => l.expiry !== 'GECTI').reduce((n, l) => n + l.qty, 0);
+  const rank = (s: DueState | null) => (s === 'GECTI' ? 3 : s === 'YAKIN' ? 2 : s === 'OK' ? 1 : 0);
+  return { ...i, qty, low: isLowStock(usable, i.minQty), expiry: lots.reduce<DueState | null>((w, l) => (rank(l.expiry) > rank(w) ? l.expiry : w), null), lots };
+}
+const findItem = (id: string) => {
+  const i = stockItemDb.find((x) => x.id === id);
+  if (!i) throw new ApiError(404, 'Malzeme bulunamadı.');
+  return i;
+};
+function deviceView(d: (typeof deviceDb)[number]): DeviceView {
+  const t = dayOf(0);
+  return { ...d, calibration: dueState(d.nextCalibration, t, DEVICE_WARN_DAYS), maintenance: dueState(d.nextMaintenance, t, DEVICE_WARN_DAYS), events: d.events.slice(0, 20) };
+}
+function moveView(m: (typeof stockMoveDb)[number]): StockMoveView {
+  const i = findItem(m.itemId);
+  const l = stockLotDb.find((x) => x.id === m.lotId);
+  const { itemId: _i, lotId: _l, ...rest } = m;
+  return { ...rest, item: { id: i.id, name: i.name, unit: i.unit }, lot: l ? { id: l.id, lotNo: l.lotNo, serialNo: l.serialNo, barcode: l.barcode } : null };
+}
+function addMove(itemId: string, lotId: string | null, type: StockMoveType, qty: number, note: string | null, patient: { id: string; name: string } | null = null) {
+  stockMoveDb.unshift({ id: uid(), at: new Date().toISOString(), type, qty, itemId, lotId, patient, note, by: session!.fullName });
+}
+/** Seans kaydında: seçilen ya da okutulan lotu bulur (createSession kullanır). */
+function demoResolveLots(items: { stockLotId?: string | null; lot?: string | null }[]) {
+  const today = dayOf(0);
+  const need = new Map<string, number>();
+  return items.map((i) => {
+    let l = i.stockLotId ? stockLotDb.find((x) => x.id === i.stockLotId) : undefined;
+    if (i.stockLotId && !l) throw new ApiError(400, 'Seçilen stok lotu bulunamadı.');
+    if (!l && ncode(i.lot)) {
+      const hits = stockLotDb.filter((x) => x.qty > 0 && findItem(x.itemId).trackLots && [x.serialNo, x.barcode, x.lotNo].some((v) => v && ncode(v) === ncode(i.lot)));
+      if (hits.length === 1) l = hits[0];
+    }
+    if (!l) return null;
+    const it = findItem(l.itemId);
+    if (l.expiryDate && l.expiryDate < today) throw new ApiError(400, `${it.name} (${l.serialNo ?? l.lotNo}) son kullanma tarihi geçmiş.`);
+    need.set(l.id, (need.get(l.id) ?? 0) + 1);
+    if (need.get(l.id)! > l.qty) throw new ApiError(409, `${it.name} stokta yok.`);
+    return { lot: l, material: [it.name, it.brand].filter(Boolean).join(' · '), code: l.serialNo ?? l.lotNo ?? l.barcode ?? '' };
+  });
+}
+function demoUseLots(uses: ReturnType<typeof demoResolveLots>, patientId: string) {
+  const p = findPatient(patientId);
+  for (const u of uses) if (u) {
+    u.lot.qty -= 1;
+    addMove(u.lot.itemId, u.lot.id, 'KULLANIM', -1, null, { id: p.id, name: `${p.firstName} ${p.lastName}` });
+  }
+}
+{
+  const today = dayOf(0);
+  const add = (i: Omit<DemoItem, 'id' | 'active' | 'note' | 'orderedAt'>, lots: Omit<DemoLot, 'id' | 'itemId' | 'expiry' | 'receivedAt'>[]) => {
+    const id = uid();
+    stockItemDb.push({ id, active: true, note: null, orderedAt: null, ...i });
+    for (const l of lots) stockLotDb.push({ id: uid(), itemId: id, receivedAt: dayOf(-20), expiry: null, ...l });
+    return id;
+  };
+  add({ name: 'İmplant 4.1×10 mm', kind: 'IMPLANT', brand: 'Örnek Marka', unit: 'adet', minQty: 2, utsCode: '08680000000017', trackLots: true }, [
+    { lotNo: 'L24A', serialNo: 'SN-1001', barcode: '0108680000000017SN1001', expiryDate: dayOf(400), qty: 1 },
+    { lotNo: 'L24A', serialNo: 'SN-1002', barcode: '0108680000000017SN1002', expiryDate: dayOf(400), qty: 1 },
+    { lotNo: 'L23C', serialNo: 'SN-0987', barcode: '0108680000000017SN0987', expiryDate: dayOf(40), qty: 1 },
+  ]);
+  add({ name: 'İmplant 3.5×11.5 mm', kind: 'IMPLANT', brand: 'Örnek Marka', unit: 'adet', minQty: 2, utsCode: '08680000000024', trackLots: true }, [
+    { lotNo: 'L24B', serialNo: 'SN-2001', barcode: '0108680000000024SN2001', expiryDate: dayOf(380), qty: 1 },
+  ]);
+  add({ name: 'Kemik grefti 0.5 g', kind: 'GREFT', brand: 'Örnek Greft', unit: 'adet', minQty: 3, utsCode: null, trackLots: true }, [
+    { lotNo: 'G-5521', serialNo: null, barcode: 'G5521', expiryDate: dayOf(-5), qty: 1 },
+    { lotNo: 'G-5530', serialNo: null, barcode: 'G5530', expiryDate: dayOf(200), qty: 4 },
+  ]);
+  add({ name: 'Nitril eldiven (M)', kind: 'SARF', brand: null, unit: 'kutu', minQty: 10, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 6 }]);
+  add({ name: 'Kompozit A2', kind: 'SARF', brand: 'Örnek', unit: 'şırınga', minQty: 4, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 12 }]);
+  add({ name: 'Anestezik kartuş', kind: 'SARF', brand: null, unit: 'kutu', minQty: 5, utsCode: null, trackLots: false }, [{ lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 9 }]);
+  for (const l of stockLotDb) stockMoveDb.push({ id: uid(), at: `${l.receivedAt}T09:00:00.000Z`, type: 'GIRIS', qty: l.qty, itemId: l.itemId, lotId: l.id, patient: null, note: null, by: 'Selin Koç' });
+  const dev = (d: Partial<(typeof deviceDb)[number]> & { name: string }) => {
+    const v = { id: uid(), kind: null, serialNo: null, isAutoclave: false, calibrationMonths: null, lastCalibration: null, nextCalibration: null, maintenanceMonths: null, lastMaintenance: null, nextMaintenance: null, note: null, active: true, events: [], ...d };
+    deviceDb.push(v);
+    return v.id;
+  };
+  const oto = dev({ name: 'Otoklav 1', kind: 'B sınıfı otoklav', serialNo: 'OT-2291', isAutoclave: true, maintenanceMonths: 6, lastMaintenance: addMonths(today, -5), nextMaintenance: addMonths(today, 1), calibrationMonths: 12, lastCalibration: addMonths(today, -11), nextCalibration: dayOf(10) });
+  dev({ name: 'Panoramik röntgen', kind: 'Görüntüleme', serialNo: 'PX-778', calibrationMonths: 12, lastCalibration: addMonths(today, -6), nextCalibration: addMonths(today, 6) });
+  dev({ name: 'Kompresör', kind: 'Altyapı', maintenanceMonths: 3, lastMaintenance: addMonths(today, -4), nextMaintenance: addMonths(today, -1) });
+  for (let n = 0; n < 6; n++) cycleDb.push({ id: uid(), device: { id: oto, name: 'Otoklav 1' }, date: dayOf(-Math.floor(n / 2)), cycleNo: String(1240 - n), program: '134 °C sargılı', temperatureC: 134, minutes: 18, result: n === 3 ? 'BASARISIZ' : 'BASARILI', sets: `Set ${n + 1}`, note: n === 3 ? 'Basınç düşük; tekrarlandı' : null, hasReceipt: false, by: 'Selin Koç', createdAt: `${dayOf(-Math.floor(n / 2))}T${10 + n}:00:00.000Z` });
+}
+
+export const demoStockApi: Pick<Api, 'stockOverview' | 'stockItems' | 'saveStockItem' | 'receiveStock' | 'adjustStock' | 'toggleOrdered' | 'stockOrders' | 'stockMoves' | 'stockLots' | 'devices' | 'saveDevice' | 'addDeviceEvent' | 'autoclaveCycles' | 'addAutoclaveCycle' | 'receiptBlob'> = {
+  async stockOverview() {
+    await sleep(50);
+    needPerm('stok:yaz');
+    const items = stockItemDb.filter((i) => i.active).map(stockView);
+    const lots = items.flatMap((i) => i.lots);
+    const devs = deviceDb.map(deviceView);
+    return {
+      low: items.filter((i) => i.low).length, expiring: lots.filter((l) => l.expiry === 'YAKIN').length, expired: lots.filter((l) => l.expiry === 'GECTI').length,
+      devicesDue: devs.filter((d) => d.active && ((d.calibration && d.calibration !== 'OK') || (d.maintenance && d.maintenance !== 'OK'))).length,
+      failedCycles: cycleDb.filter((c) => c.result === 'BASARISIZ' && c.date >= addMonths(dayOf(0), -1)).length,
+    };
+  },
+  async stockItems(all) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return stockItemDb.filter((i) => all || i.active).map(stockView).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveStockItem(input, id) {
+    await sleep();
+    needPerm('stok:yaz');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Malzeme adı gerekli' }]);
+    if (stockItemDb.some((i) => i.name === name && i.id !== id)) throw new ApiError(409, 'Bu adla bir malzeme var.');
+    const old = id ? findItem(id) : null;
+    if (old && old.trackLots !== input.trackLots && stockView(old).qty > 0) throw new ApiError(409, 'Stokta ürün varken lot takibi değiştirilemez.');
+    const v: DemoItem = { id: id ?? uid(), name, kind: input.kind, brand: input.brand?.trim() || null, unit: input.unit.trim() || 'adet', minQty: input.minQty, utsCode: input.utsCode?.trim() || null, trackLots: input.trackLots, active: input.active ?? true, note: input.note?.trim() || null, orderedAt: old?.orderedAt ?? null };
+    if (old) Object.assign(old, v);
+    else stockItemDb.push(v);
+    return stockView(old ?? v);
+  },
+  async receiveStock(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    const today = dayOf(0);
+    const lotNo = input.lotNo?.trim() || null, serialNo = input.serialNo?.trim() || null, expiryDate = input.expiryDate || null;
+    if (!(input.qty >= 1)) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'qty', message: 'Adet en az 1' }]);
+    if (it.trackLots) {
+      if (!lotNo && !serialNo) throw new ApiError(400, 'Lot ya da seri numarası gerekli.');
+      if (!expiryDate) throw new ApiError(400, 'Son kullanma tarihi gerekli.');
+      if (serialNo && input.qty !== 1) throw new ApiError(400, 'Seri numaralı üründe adet 1 olmalı.');
+    }
+    if (expiryDate && expiryDate < today) throw new ApiError(400, 'Son kullanma tarihi geçmiş ürün stoğa alınamaz.');
+    if (serialNo && stockLotDb.some((l) => l.itemId === id && l.serialNo === serialNo)) throw new ApiError(409, 'Bu seri numarası zaten kayıtlı.');
+    let l = serialNo ? undefined : stockLotDb.find((x) => x.itemId === id && x.lotNo === lotNo && !x.serialNo && x.expiryDate === expiryDate);
+    if (l) {
+      l.qty += input.qty;
+      if (input.barcode) l.barcode = input.barcode.trim();
+    } else {
+      l = { id: uid(), itemId: id, lotNo, serialNo, barcode: input.barcode?.trim() || null, expiryDate, qty: input.qty, receivedAt: today, expiry: null };
+      stockLotDb.push(l);
+    }
+    addMove(id, l.id, 'GIRIS', input.qty, input.note?.trim() || null);
+    it.orderedAt = null;
+    return stockView(it);
+  },
+  async adjustStock(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    if (!input.delta) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'delta', message: 'Adet 0 olamaz' }]);
+    if (input.note.trim().length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'note', message: 'Gerekçe gerekli' }]);
+    if (input.type === 'IMHA' && input.delta > 0) throw new ApiError(400, 'İmhada adet düşülür.');
+    let l = input.lotId ? stockLotDb.find((x) => x.id === input.lotId && x.itemId === id) : undefined;
+    if (!input.lotId) {
+      if (it.trackLots) throw new ApiError(400, 'Lot seçilmeli.');
+      l = stockLotDb.filter((x) => x.itemId === id && !x.lotNo && !x.serialNo).sort((a, b) => b.qty - a.qty)[0];
+      if (!l) stockLotDb.push((l = { id: uid(), itemId: id, lotNo: null, serialNo: null, barcode: null, expiryDate: null, qty: 0, receivedAt: dayOf(0), expiry: null }));
+    }
+    if (!l || l.qty + input.delta < 0) throw new ApiError(409, 'Stok eksiye düşemez ya da lot bu malzemeye ait değil.');
+    l.qty += input.delta;
+    addMove(id, l.id, input.type, input.delta, input.note.trim());
+    return stockView(it);
+  },
+  async toggleOrdered(id) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    const it = findItem(id);
+    it.orderedAt = it.orderedAt ? null : new Date().toISOString();
+    return stockView(it);
+  },
+  async stockOrders() {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return stockItemDb.filter((i) => i.active).map(stockView).filter((i) => i.low).map((i) => ({ ...i, suggested: suggestedOrder(i.qty, i.minQty) }));
+  },
+  async stockMoves(q) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    const c = ncode(q.code);
+    return stockMoveDb
+      .filter((m) => !q.itemId || m.itemId === q.itemId)
+      .filter((m) => {
+        if (!c) return true;
+        const l = stockLotDb.find((x) => x.id === m.lotId);
+        return [l?.lotNo, l?.serialNo, l?.barcode].some((v) => v && ncode(v) === c) || ncode(findItem(m.itemId).utsCode) === c;
+      })
+      .slice(0, 300).map(moveView);
+  },
+  async stockLots() {
+    await sleep(40);
+    needPerm('stok:yaz');
+    const today = dayOf(0);
+    return stockLotDb
+      .filter((l) => l.qty > 0 && (!l.expiryDate || l.expiryDate >= today))
+      .map((l) => ({ l, i: findItem(l.itemId) }))
+      .filter(({ i }) => i.active && i.trackLots)
+      .map(({ l, i }) => ({ ...l, expiry: dueState(l.expiryDate, today, EXPIRY_WARN_DAYS), itemName: i.name, brand: i.brand, kind: i.kind }))
+      .sort((a, b) => a.itemName.localeCompare(b.itemName, 'tr') || (a.expiryDate ?? '').localeCompare(b.expiryDate ?? ''));
+  },
+  async devices() {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return deviceDb.map(deviceView).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, 'tr'));
+  },
+  async saveDevice(input, id) {
+    await sleep();
+    needPerm('stok:yaz');
+    const name = input.name.trim();
+    if (name.length < 2) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'name', message: 'Cihaz adı gerekli' }]);
+    if (deviceDb.some((d) => d.name === name && d.id !== id)) throw new ApiError(409, 'Bu adla bir cihaz var.');
+    const old = id ? deviceDb.find((d) => d.id === id) : undefined;
+    if (id && !old) throw new ApiError(404, 'Cihaz bulunamadı.');
+    const v = {
+      id: id ?? uid(), name, kind: input.kind?.trim() || null, serialNo: input.serialNo?.trim() || null, isAutoclave: input.isAutoclave,
+      calibrationMonths: input.calibrationMonths ?? null, nextCalibration: input.nextCalibration || null, lastCalibration: old?.lastCalibration ?? null,
+      maintenanceMonths: input.maintenanceMonths ?? null, nextMaintenance: input.nextMaintenance || null, lastMaintenance: old?.lastMaintenance ?? null,
+      note: input.note?.trim() || null, active: input.active ?? true, events: old?.events ?? [],
+    };
+    if (old) Object.assign(old, v);
+    else deviceDb.push(v);
+    return deviceView(old ?? v);
+  },
+  async addDeviceEvent(id, input) {
+    await sleep();
+    needPerm('stok:yaz');
+    const d = deviceDb.find((x) => x.id === id);
+    if (!d) throw new ApiError(404, 'Cihaz bulunamadı.');
+    if (input.date > dayOf(0)) throw new ApiError(400, 'İleri tarihli kayıt girilemez.');
+    const cal = input.type === 'KALIBRASYON';
+    const last = cal ? d.lastCalibration : d.lastMaintenance;
+    if (!last || input.date >= last) {
+      if (cal) Object.assign(d, { lastCalibration: input.date, nextCalibration: d.calibrationMonths ? addMonths(input.date, d.calibrationMonths) : d.nextCalibration });
+      else Object.assign(d, { lastMaintenance: input.date, nextMaintenance: d.maintenanceMonths ? addMonths(input.date, d.maintenanceMonths) : d.nextMaintenance });
+    }
+    d.events = [{ id: uid(), type: input.type, date: input.date, note: input.note?.trim() || null, by: session!.fullName }, ...d.events].sort((a, b) => b.date.localeCompare(a.date));
+    return deviceView(d);
+  },
+  async autoclaveCycles(q) {
+    await sleep(60);
+    needPerm('stok:yaz');
+    return cycleDb.filter((c) => (!q.from || c.date >= q.from) && (!q.to || c.date <= q.to)).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).map(({ receipt: _r, ...c }) => c);
+  },
+  async addAutoclaveCycle(input, receipt) {
+    await sleep();
+    needPerm('stok:yaz');
+    const d = deviceDb.find((x) => x.id === input.deviceId && x.active);
+    if (!d || !d.isAutoclave) throw new ApiError(400, 'Otoklav geçerli değil.');
+    if (!input.cycleNo.trim()) throw new ApiError(400, 'Girilen bilgiler geçersiz.', [{ field: 'cycleNo', message: 'Çevrim no gerekli' }]);
+    if (input.date > dayOf(0)) throw new ApiError(400, 'İleri tarihli çevrim girilemez.');
+    if (cycleDb.some((c) => c.device.id === d.id && c.cycleNo === input.cycleNo.trim())) throw new ApiError(409, 'Bu çevrim numarası zaten kayıtlı.');
+    if (receipt && !['image/jpeg', 'image/png', 'image/webp'].includes(receipt.type)) throw new ApiError(400, 'Fiş fotoğrafı JPEG, PNG ya da WebP olmalı.');
+    const c = {
+      id: uid(), device: { id: d.id, name: d.name }, date: input.date, cycleNo: input.cycleNo.trim(), program: input.program?.trim() || null, temperatureC: input.temperatureC ?? null, minutes: input.minutes ?? null,
+      result: input.result, sets: input.sets?.trim() || null, note: input.note?.trim() || null, hasReceipt: !!receipt, by: session!.fullName, createdAt: new Date().toISOString(), receipt: receipt ?? undefined,
+    };
+    cycleDb.push(c);
+    const { receipt: _r, ...v } = c;
+    return v;
+  },
+  async receiptBlob(id) {
+    await sleep(40);
+    const c = cycleDb.find((x) => x.id === id);
+    if (!c?.receipt) throw new ApiError(404, 'Fiş fotoğrafı yok.');
+    return c.receipt;
+  },
+};
+
+
+// ── Hasta portalı ve online randevu (DENT-20): API kurallarının aynası ──
+/** Önizlemede her numara için kod 123456; oturum örnek hasta h0 ile açılır (ölçüm planı ve onamı olan hasta). */
+const PORTAL_PID = 'h0';
+let portalIn = false;
+const requestDb: import('@dentclub/shared').AppointmentRequestView[] = [];
+const needPortal = () => {
+  if (!portalIn) throw new ApiError(401, 'Giriş yapmanız gerekiyor.');
+  return findPatient(PORTAL_PID);
+};
+function portalPending(pid: string): import('@dentclub/shared').PortalConsentTodo[] {
+  const st = consentStatusOf(pid);
+  const out: import('@dentclub/shared').PortalConsentTodo[] = [];
+  const g = tplDb.find((t) => t.kind === 'GENEL' && t.active);
+  if (!st.general && g) out.push({ templateId: g.id, kind: 'GENEL', title: g.title, body: g.body, items: [] });
+  for (const id of new Set(st.missing.map((m) => m.templateId!))) {
+    const t = tplDb.find((x) => x.id === id)!;
+    out.push({ templateId: t.id, kind: 'ISLEM', title: t.title, body: t.body, items: st.missing.filter((m) => m.templateId === id).map((m) => ({ planItemId: m.planItemId, tooth: m.tooth, name: m.name })) });
+  }
+  return out;
+}
+function portalHomeOf(): import('@dentclub/shared').PortalHome {
+  const p = needPortal();
+  const now = Date.now();
+  if (!rows.some((r) => r.patientId === p.id && Date.parse(r.startsAt) > now)) {
+    const d = addDays(clinicDate(), 2);
+    rows.push({ id: uid(), patientId: p.id, doctorId: doctors[0].id, unitId: units[0].id, procedureId: procs[0].id, startsAt: `${d}T10:00:00+03:00`, endsAt: `${d}T10:30:00+03:00`, status: 'PLANLANDI', isEmergency: false, note: null });
+  }
+  const appts = rows.filter((r) => r.patientId === p.id && Date.parse(r.startsAt) > now - 90 * 86400_000).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 30);
+  return {
+    patient: { id: p.id, firstName: p.firstName, lastName: p.lastName, minor: false },
+    clinicName: channelDb.clinicName,
+    appointments: appts.map((r) => ({ id: r.id, startsAt: r.startsAt, doctor: doctors.find((d) => d.id === r.doctorId)!.name, procedure: procs.find((x) => x.id === r.procedureId)?.name ?? null, status: r.status, canAnswer: Date.parse(r.startsAt) > now && ['PLANLANDI', 'ONAYLANDI'].includes(r.status) })),
+    requests: requestDb.filter((r) => r.patientId === p.id).slice(0, 10),
+    procedures: procs.map((x) => ({ id: x.id, name: x.name })),
+    todo: { anamnesis: anamnesisDue(anamnesisDb.get(p.id)?.at(-1)?.at ?? null), consents: portalPending(p.id).length },
+  };
+}
+function demoRequest(input: import('@dentclub/shared').AppointmentRequestInput, pid: string | null) {
+  const today = clinicDate();
+  if (!input.preferredDate || input.preferredDate < today || input.preferredDate > addDays(today, 90)) throw new ApiError(400, 'Tarih bugünden itibaren 90 gün içinde olmalı.');
+  let who: { patientId: string | null; name: string; phone: string };
+  if (pid) {
+    const p = findPatient(pid);
+    who = { patientId: pid, name: `${p.firstName} ${p.lastName}`, phone: p.phone };
+  } else {
+    const phone = normPhone(input.phone ?? '');
+    if (!input.firstName?.trim() || !input.lastName?.trim() || !phone) throw new ApiError(400, 'Ad, soyad ve telefon gerekli.');
+    const m = patients.filter((x) => x.phone === phone);
+    who = { patientId: m.length === 1 ? m[0].id : null, name: `${input.firstName.trim()} ${input.lastName.trim()}`, phone };
+  }
+  if (requestDb.filter((r) => r.phone === who.phone && r.status === 'BEKLIYOR').length >= 3) throw new ApiError(429, 'Bekleyen talepleriniz var. Klinik sizi arayacak.');
+  const r = { id: uid(), ...who, procedure: procs.find((x) => x.id === input.procedureTypeId)?.name ?? null, preferredDate: input.preferredDate, part: input.part, note: input.note.trim(), status: 'BEKLIYOR' as const, createdAt: new Date().toISOString() };
+  requestDb.unshift(r);
+  notifDb.unshift({ id: uid(), kind: 'RANDEVU_TALEBI', title: 'Online randevu talebi', body: `${who.name} · ${input.preferredDate.split('-').reverse().join('.')} ${REQUEST_PARTS[input.part]}`, link: 'hatirlatma', readAt: null, createdAt: r.createdAt });
+  return r;
+}
+const portalAnamnesisOf = (pid: string) => {
+  const last = anamnesisDb.get(pid)?.at(-1);
+  return { data: last?.data ?? null, at: last?.at ?? null, due: anamnesisDue(last?.at ?? null) };
+};
+export const demoPortalApi: Pick<Api, 'portalRequestCode' | 'portalVerify' | 'portalSignedIn' | 'portalLogout' | 'portalHome' | 'portalReply' | 'portalRequest' | 'publicRequest' | 'portalPlans' | 'portalAnamnesis' | 'portalSaveAnamnesis' | 'portalConsents' | 'portalSignConsent' | 'portalAftercare' | 'appointmentRequests' | 'closeAppointmentRequest'> = {
+  async portalRequestCode(phone) {
+    await sleep();
+    if (!normPhone(phone)) throw new ApiError(400, 'Telefon 5XX XXX XX XX biçiminde olmalı');
+    return { sent: true };
+  },
+  async portalVerify(_phone, code) {
+    await sleep();
+    if (code !== '123456') throw new ApiError(400, 'Kod hatalı.');
+    portalIn = true;
+    return {};
+  },
+  portalSignedIn: () => portalIn,
+  portalLogout() { portalIn = false; },
+  async portalHome() { await sleep(); return portalHomeOf(); },
+  async portalReply(id, reply) {
+    await sleep();
+    const p = needPortal();
+    const r = rows.find((x) => x.id === id && x.patientId === p.id);
+    if (!r) throw new ApiError(404, 'Randevu bulunamadı.');
+    if (Date.parse(r.startsAt) <= Date.now() || !['PLANLANDI', 'ONAYLANDI'].includes(r.status)) throw new ApiError(409, 'Bu randevu için yanıt verilemiyor. Lütfen kliniği arayın.');
+    r.status = reply === 'ONAY' ? 'ONAYLANDI' : 'IPTAL';
+    return portalHomeOf();
+  },
+  async portalRequest(input) { await sleep(); return demoRequest(input, needPortal().id); },
+  async publicRequest(input) { await sleep(); return demoRequest(input, null); },
+  async portalPlans() {
+    await sleep();
+    const p = needPortal();
+    return planDb.filter((x) => x.patientId === p.id && (x.status === 'TEKLIF' || x.status === 'ONAYLANDI')).map((x) => ({
+      id: x.id, title: x.title, status: x.status, doctor: doctors.find((d) => d.id === x.doctorId)?.name ?? '',
+      options: x.options.filter((o) => x.status !== 'ONAYLANDI' || o.id === x.chosenOptionId).map((o) => ({
+        id: o.id, label: o.label, title: o.title, chosen: o.id === x.chosenOptionId,
+        items: o.items.map((i) => ({ tooth: i.tooth, name: i.name, qty: i.qty, stage: i.stage, sessions: i.sessions, note: i.note })),
+      })),
+    }));
+  },
+  async portalAnamnesis() { await sleep(); return portalAnamnesisOf(needPortal().id); },
+  async portalSaveAnamnesis(d) {
+    await sleep();
+    const p = needPortal();
+    seedAnamnesis(p.id, d, new Date().toISOString(), 'Hasta (online)');
+    return portalAnamnesisOf(p.id);
+  },
+  async portalConsents() {
+    await sleep();
+    const p = needPortal();
+    return { pending: portalPending(p.id), signed: consentDb.filter((c) => c.patientId === p.id).map((c) => ({ id: c.id, title: c.title, signedAt: c.signedAt })) };
+  },
+  async portalSignConsent(input) {
+    await sleep();
+    const p = needPortal();
+    const todo = portalPending(p.id).find((t) => t.templateId === input.templateId);
+    if (!todo) throw new ApiError(403, 'Bu onam için imza beklenmiyor.');
+    if (input.signerName.trim().length < 3) throw new ApiError(400, 'İmzalayanın adı gerekli');
+    const t = tplDb.find((x) => x.id === input.templateId)!;
+    const items = todo.items.filter((i) => !input.planItemIds.length || input.planItemIds.includes(i.planItemId));
+    const all = planDb.flatMap((x) => x.options.flatMap((o) => o.items));
+    consentDb.push({ id: uid(), patientId: p.id, templateId: t.id, kind: t.kind, title: t.title, templateVersion: t.version, body: t.body, aftercare: t.aftercare, items, keys: items.map((i) => ckey(all.find((a) => a.id === i.planItemId)?.priceItemId ?? null, i.tooth)), signerName: input.signerName.trim(), signerRelation: input.signerRelation, signedAt: new Date().toISOString(), takenBy: 'Hasta (online)', signature: input.signature });
+    return this.portalConsents();
+  },
+  async portalAftercare() {
+    await sleep();
+    const p = needPortal();
+    return consentDb.filter((c) => c.patientId === p.id && c.kind === 'ISLEM' && c.aftercare).sort((a, b) => b.signedAt.localeCompare(a.signedAt))
+      .map((c) => ({ title: c.title, text: c.aftercare!, date: c.signedAt, teeth: c.items.map((i) => i.tooth).filter((x): x is number => x != null) }));
+  },
+  async appointmentRequests(status) {
+    await sleep();
+    needPerm('randevu:oku');
+    return requestDb.filter((r) => !status || r.status === status);
+  },
+  async closeAppointmentRequest(id, status) {
+    await sleep();
+    needPerm('randevu:yaz');
+    const r = requestDb.find((x) => x.id === id);
+    if (!r) throw new ApiError(404, 'Talep bulunamadı.');
+    if (r.status !== 'BEKLIYOR') throw new ApiError(409, 'Talep zaten kapatılmış.');
+    r.status = status;
+    return r;
+  },
+};
+
+// ── Periodontal ve sadakat (DENT-24) — API kurallarının aynası ──
+const perioDb: (PerioExamView & { patientId: string })[] = [];
+{
+  const sites = (a: number[], bop: number[] = []) => Object.fromEntries((['DB', 'B', 'MB', 'DL', 'L', 'ML'] as const).map((k, i) => [k, { pd: a[i], rec: i % 3 === 1 ? 1 : 0, bop: bop.includes(i), plaque: i === 0, sup: false }]));
+  const teeth: PerioTeeth = {
+    '16': { missing: false, mobility: 1, furcation: 1, sites: sites([5, 3, 6, 4, 3, 5], [0, 2]) },
+    '11': { missing: false, mobility: null, furcation: null, sites: sites([2, 2, 3, 2, 2, 2]) },
+    '26': { missing: false, mobility: null, furcation: null, sites: sites([4, 2, 3, 3, 2, 4], [5]) },
+    '36': { missing: false, mobility: null, furcation: 2, sites: sites([3, 3, 4, 4, 3, 3], [3]) },
+    '46': { missing: false, mobility: null, furcation: null, sites: sites([3, 2, 3, 3, 2, 3]) },
+    '18': { missing: true, mobility: null, furcation: null, sites: {} },
+  };
+  perioDb.push({ id: uid(), patientId: 'h0', at: daysAgo(40), doctor: { id: 'd1', name: doctors[0].name }, note: 'Başlangıç ölçümü', teeth, summary: perioSummary(teeth) });
+}
+const loyaltyMovesDb: { id: string; patientId: string; points: number; reason: string; by: string; at: string; offerId: string | null }[] = [];
+const loyaltyOffersDb: (LoyaltyOfferView & { patientId: string })[] = [];
+loyaltyMovesDb.push({ id: uid(), patientId: 'h0', points: 50, reason: 'Tavsiye bonusu (yeni hasta getirdi)', by: 'Selin Koç', at: daysAgo(10), offerId: null });
+function loyaltyOf(pid: string): LoyaltyView {
+  const p = findPatient(pid);
+  const net = payDb.filter((x) => x.patientId === pid && !x.cancelledAt).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+  const moves = loyaltyMovesDb.filter((m) => m.patientId === pid).sort((a, b) => b.at.localeCompare(a.at));
+  const earned = pointsFromKurus(net);
+  const manual = moves.reduce((n, m) => n + m.points, 0);
+  const balance = earned + manual;
+  const { tier, next } = loyaltyTier(earned + moves.reduce((n, m) => n + Math.max(0, m.points), 0));
+  const d = clinicDate();
+  const last = rows.filter((r) => r.patientId === pid && r.status === 'GELDI' && new Date(r.startsAt) < new Date()).map((r) => new Date(r.startsAt).getTime()).sort((a, b) => b - a)[0];
+  return {
+    patientId: pid, earnedFromPayments: earned, manual, balance, tier, next,
+    moves: moves.map(({ patientId: _p, offerId: _o, ...m }) => m),
+    offers: loyaltyOffersDb.filter((o) => o.patientId === pid).sort((a, b) => b.at.localeCompare(a.at)).map(({ patientId: _p, ...o }) => ({ ...o, expired: o.status === 'ACIK' && o.validUntil < d })),
+    suggestions: offerSuggestions({ tier, balance, birthdayMonth: !!p.birthDate && p.birthDate.slice(5, 7) === d.slice(5, 7), monthsSinceVisit: last ? Math.floor((Date.now() - last) / (30.44 * 86400_000)) : null }),
+  };
+}
+const by = () => session?.fullName ?? '';
+
+export const demoDent24Api: Pick<Api, 'perioExams' | 'createPerioExam' | 'loyalty' | 'addLoyaltyMove' | 'addLoyaltyOffer' | 'closeLoyaltyOffer'> = {
+  async perioExams(pid) {
+    await sleep(); findPatient(pid);
+    return perioDb.filter((e) => e.patientId === pid).sort((a, b) => b.at.localeCompare(a.at)).map(({ patientId: _p, ...e }) => e);
+  },
+  async createPerioExam(pid, input) {
+    await sleep(); requireDoctor(); findPatient(pid);
+    const f = validatePerio(input.teeth);
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const e = { id: uid(), patientId: pid, at: new Date().toISOString(), doctor: { id: session!.id, name: by() }, note: input.note?.trim() || null, teeth: input.teeth, summary: perioSummary(input.teeth) };
+    perioDb.push(e);
+    const { patientId: _p, ...v } = e;
+    return v;
+  },
+  async loyalty(pid) {
+    await sleep(); needPerm('odeme:oku');
+    return loyaltyOf(pid);
+  },
+  async addLoyaltyMove(pid, input) {
+    await sleep(); needPerm('odeme:yaz');
+    const f: { field: string; message: string }[] = [];
+    if (!Number.isInteger(input.points) || input.points === 0) f.push({ field: 'points', message: 'Puan sıfır olamaz' });
+    if ((input.reason ?? '').trim().length < 2) f.push({ field: 'reason', message: 'Açıklama yazılmalı' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const b = loyaltyOf(pid).balance;
+    if (b + input.points < 0) throw new ApiError(400, 'Puan bakiyesi yetersiz.', [{ field: 'points', message: `Bakiye ${b} puan` }]);
+    loyaltyMovesDb.push({ id: uid(), patientId: pid, points: input.points, reason: input.reason.trim(), by: by(), at: new Date().toISOString(), offerId: null });
+    return loyaltyOf(pid);
+  },
+  async addLoyaltyOffer(pid, input) {
+    await sleep(); needPerm('odeme:yaz');
+    const f: { field: string; message: string }[] = [];
+    if ((input.title ?? '').trim().length < 2) f.push({ field: 'title', message: 'Teklif başlığı yazılmalı' });
+    if (input.discountPct != null && (!Number.isInteger(input.discountPct) || input.discountPct < 1 || input.discountPct > 100)) f.push({ field: 'discountPct', message: 'İndirim %1–100 olmalı' });
+    if (input.discountPct && input.discountKurus) f.push({ field: 'discountKurus', message: 'Yüzde ya da tutar indiriminden yalnız biri girilir' });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.validUntil ?? '')) f.push({ field: 'validUntil', message: 'Geçerlilik tarihi gerekli' });
+    else if (input.validUntil < clinicDate()) f.push({ field: 'validUntil', message: 'Geçerlilik tarihi geçmiş olamaz' });
+    if (f.length) throw new ApiError(400, 'Girilen bilgiler geçersiz.', f);
+    const b = loyaltyOf(pid).balance;
+    if (input.points && b < input.points) throw new ApiError(400, 'Puan bakiyesi yetersiz.', [{ field: 'points', message: `Bakiye ${b} puan` }]);
+    loyaltyOffersDb.push({ id: uid(), patientId: pid, title: input.title.trim(), discountPct: input.discountPct ?? null, discountKurus: input.discountKurus ?? null, points: input.points ?? null, validUntil: input.validUntil, status: 'ACIK', expired: false, note: input.note?.trim() || null, by: by(), at: new Date().toISOString(), closedAt: null });
+    return loyaltyOf(pid);
+  },
+  async closeLoyaltyOffer(id, status) {
+    await sleep(); needPerm('odeme:yaz');
+    const o = loyaltyOffersDb.find((x) => x.id === id);
+    if (!o) throw new ApiError(404, 'Teklif bulunamadı.');
+    if (o.status !== 'ACIK') throw new ApiError(409, 'Teklif zaten kapatılmış.');
+    if (status === 'KULLANILDI' && o.validUntil < clinicDate()) throw new ApiError(409, 'Teklifin süresi dolmuş.');
+    if (status === 'KULLANILDI' && o.points) {
+      if (loyaltyOf(o.patientId).balance < o.points) throw new ApiError(400, 'Puan bakiyesi yetersiz.');
+      loyaltyMovesDb.push({ id: uid(), patientId: o.patientId, points: -o.points, reason: `Teklif kullanıldı: ${o.title}`, by: by(), at: new Date().toISOString(), offerId: o.id });
+    }
+    Object.assign(o, { status, closedAt: new Date().toISOString() });
+    return loyaltyOf(o.patientId);
+  },
+};
+
 export const demoApi: Api = {
+  ...demoDent24Api,
+  ...demoPortalApi,
+  ...demoStockApi,
   ...demoRecallApi,
   ...demoSettingsApi,
   ...demoLabApi,
@@ -1468,6 +2067,59 @@ export const demoApi: Api = {
         return { id: d.id, name: d.name, appointments: mine.length, occupancy: shiftMin ? Math.min(100, Math.round((booked / shiftMin) * 100)) : null };
       }).sort((a, b) => b.appointments - a.appointments),
     };
+  },
+
+  async reportDetail(from, to) {
+    await sleep(120);
+    needPerm('rapor:oku');
+    seedPayments();
+    const selfId = can('rapor:tum-hekimler') ? null : session!.id;
+    const days: string[] = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) { days.push(d); if (days.length <= 120) ensureDay(d); }
+    const now = Date.now();
+    const appts = rows.filter((r) => r.status !== 'IPTAL' && (!selfId || r.doctorId === selfId) && days.includes(clinicDate(new Date(r.startsAt))));
+    const newPts = patients.filter((p) => { const d = clinicDate(new Date(p.createdAt)); return d >= from && d <= to; });
+    const daily = days.map((date) => {
+      const a = appts.filter((r) => clinicDate(new Date(r.startsAt)) === date);
+      return { date, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: a.filter((r) => r.status === 'GELMEDI').length, newPatients: newPts.filter((p) => clinicDate(new Date(p.createdAt)) === date).length };
+    });
+    const src = new Map<ReportSummary['sources'][number]['source'], number>();
+    for (const p of newPts) src.set(p.source, (src.get(p.source) ?? 0) + 1);
+    const mine = planDb.filter((p) => !selfId || p.doctorId === selfId);
+    const decided = mine.filter((p) => (p.status === 'ONAYLANDI' || p.status === 'REDDEDILDI') && p.decidedAt && clinicDate(new Date(p.decidedAt)) >= from && clinicDate(new Date(p.decidedAt)) <= to).map((p) => ({ ...planSummary(p), doctorId: p.doctorId }));
+    const acc = decided.filter((p) => p.status === 'ONAYLANDI');
+    const rej = decided.filter((p) => p.status === 'REDDEDILDI');
+    const reasons = new Map<RejectReason, number>();
+    for (const p of rej) reasons.set(p.rejectReason ?? 'DIGER', (reasons.get(p.rejectReason ?? 'DIGER') ?? 0) + 1);
+    const docs = doctors.filter((d) => !selfId || d.id === selfId).map((d) => {
+      const a = appts.filter((r) => r.doctorId === d.id);
+      const missed = a.filter((r) => r.status === 'GELMEDI').length;
+      return {
+        id: d.id, name: d.name, role: d.role, appointments: a.length, completed: a.filter((r) => r.status === 'TAMAMLANDI').length, noShow: missed,
+        noShowRate: percent(missed, a.filter((r) => new Date(r.startsAt).getTime() < now).length),
+        accepted: acc.filter((p) => p.doctorId === d.id).length,
+        rejected: rej.filter((p) => p.doctorId === d.id).length,
+      };
+    });
+    const bal = new Map<string, { id: string; name: string; doctor: string | null; remainingKurus: number }>();
+    for (const p of approvedPlans().filter((p) => !selfId || p.doctor.id === selfId)) {
+      const b = bal.get(p.patient.id) ?? { id: p.patient.id, name: p.patient.name, doctor: p.doctor.name, remainingKurus: 0 };
+      b.remainingKurus += p.totalKurus - netPaid(p.id);
+      bal.set(p.patient.id, b);
+    }
+    if (!selfId) for (const b of bal.values()) b.remainingKurus -= netPaid(null, b.id);
+    const open = [...bal.values()].filter((b) => b.remainingKurus > 0).sort((a, b) => b.remainingKurus - a.remainingKurus);
+    const due = appts.filter((r) => new Date(r.startsAt).getTime() < now);
+    const missed = due.filter((r) => r.status === 'GELMEDI').length;
+    const out: ReportDetail = {
+      from, to, daily, doctors: docs,
+      sources: [...src].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
+      offers: { accepted: acc.length, rejected: rej.length, pending: mine.filter((p) => p.status === 'TEKLIF').length, rate: percent(acc.length, decided.length), reasons: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count) },
+      balance: { totalKurus: open.reduce((n, b) => n + b.remainingKurus, 0), patientCount: open.length, patients: open.slice(0, 50) },
+      noShow: { due: due.length, missed, rate: percent(missed, due.length) },
+      ops: selfId ? null : { unfinished: demoCandidates().YARIM_TEDAVI.length, lateLab: labOrderDb.filter((o) => o.status === 'LABDA' && o.dueDate < clinicDate()).length },
+    };
+    return out;
   },
 
   async listPatients({ q, page, pageSize = 20, filter }) {
@@ -1902,16 +2554,19 @@ async chart(pid) {
     }
     const doc = staff.find((u) => u.id === input.doctorId);
     if (!doc) throw new ApiError(400, 'Seansın hekimi geçerli değil.');
+    const uses = demoResolveLots(input.items);
     const now = new Date().toISOString();
     const s: SessionView = {
       id: uid(), patientId: pid, doctor: { id: doc.id, name: doc.fullName }, date: input.date, durationMin: input.durationMin ?? null, note: input.note?.trim() || null,
       status: input.approve ? 'ONAYLANDI' : 'BEKLIYOR', enteredBy: session!.fullName, approvedBy: input.approve ? session!.fullName : null, approvedAt: input.approve ? now : null,
       satisfactionNote: input.satisfactionNote?.trim() || null, createdAt: now,
-      items: input.items.map((i) => {
+      items: input.items.map((i, n) => {
         const pi = allowed.get(i.planItemId)!;
-        return { id: uid(), planItemId: pi.id, tooth: pi.tooth, name: pi.name, completed: i.completed, material: i.material?.trim() || null, lot: i.lot?.trim() || null, note: i.note?.trim() || null };
+        const u = uses[n];
+        return { id: uid(), planItemId: pi.id, tooth: pi.tooth, name: pi.name, completed: i.completed, material: i.material?.trim() || u?.material || null, lot: u?.code || i.lot?.trim() || null, stockLotId: u?.lot.id ?? null, note: i.note?.trim() || null };
       }),
     };
+    demoUseLots(uses, pid);
     sessionDb.push(s);
     return hideNote(s);
   },

@@ -19,7 +19,9 @@ import { ConsentsTab } from '../components/Consents';
 import { PlansTab } from '../components/Plans';
 import { ImagesTab } from '../components/Images';
 import { PrescriptionsTab } from '../components/Rx';
-import { AccountTab } from '../components/Payments';
+import { AccountTab, paymentBadge } from '../components/Payments';
+import { PerioTab } from '../components/Perio';
+import { LoyaltyTab } from '../components/Loyalty';
 import { KvkkDialog } from '../components/KvkkDialog';
 import { PatientForm } from '../components/PatientForm';
 import { AppointmentPanel } from '../components/AppointmentPanel';
@@ -33,11 +35,13 @@ const TABS = [
   { id: 'genel', label: 'Genel' },
   { id: 'sema', label: 'Muayene ve şema' },
   { id: 'goruntu', label: 'Görüntüler' },
+  { id: 'perio', label: 'Periodontal' },
   { id: 'plan', label: 'Tedavi planı' },
   { id: 'onam', label: 'Onamlar' },
   { id: 'seans', label: 'Seanslar' },
   { id: 'recete', label: 'Reçeteler' },
   { id: 'odeme', label: 'Ödemeler', perm: 'odeme:oku' },
+  { id: 'sadakat', label: 'Sadakat', perm: 'odeme:oku' },
 ] as const;
 
 interface Props {
@@ -59,12 +63,17 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
-  const tabs = TABS.filter((t) => (t.id !== 'recete' || can('recete:yaz')) && (t.id !== 'odeme' || can('odeme:oku')));
+  const [pay, setPay] = useState<[string, string] | null>(null);
+  const tabs = TABS.filter((t) => (t.id !== 'recete' || can('recete:yaz')) && (t.id !== 'odeme' || can('odeme:oku')) && (t.id !== 'sadakat' || can('odeme:oku')));
   const tab = tabs.find((t) => t.id === wanted)?.id ?? 'genel';
 
   useEffect(() => {
     api.getPatient(id).then(setP, (e) => setError(e.message));
     api.anamnesis(id).then(setAnam, () => {});
+  }, [id, version]);
+  // Ödeme rozeti; Ödemeler sekmesi her yüklemede de günceller
+  useEffect(() => {
+    if (can('odeme:oku')) api.account(id).then((a) => setPay(paymentBadge(a)), () => setPay(null));
   }, [id, version]);
 
   /** Anamnez kaydedilince uyarı bandı da güncellenir. */
@@ -96,6 +105,7 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
             <span className="badge">{phone(p.phone)}</span>
             {p.visitState !== 'YOK' && <span className={`badge ${VISIT_CLASS[p.visitState]}`}>{PATIENT_VISIT_LABELS[p.visitState]}</span>}
             <span className={`badge ${p.kvkk ? 'ok' : 'warn'}`}>{p.kvkk ? 'KVKK onaylı' : 'KVKK onayı eksik'}</span>
+            {pay && <span className={`badge ${pay[0]}`}>{pay[1]}</span>}
             {p.noShowCount >= 2 && <span className="badge warn">{p.noShowCount} kez gelmedi</span>}
           </div>
         </div>
@@ -116,9 +126,11 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
 
       {tab === 'sema' && <DentalTab patientId={p.id} minor={isMinor(p.birthDate)} />}
       {tab === 'goruntu' && <ImagesTab patientId={p.id} />}
+      {tab === 'perio' && <PerioTab patientId={p.id} onToast={onToast} />}
+      {tab === 'sadakat' && can('odeme:oku') && <LoyaltyTab patientId={p.id} onToast={onToast} />}
       {tab === 'plan' && <PlansTab patientId={p.id} onToast={onToast} />}
       {tab === 'onam' && <ConsentsTab patient={p} onToast={onToast} />}
-      {tab === 'odeme' && can('odeme:oku') && <AccountTab patientId={p.id} onToast={onToast} />}
+      {tab === 'odeme' && can('odeme:oku') && <AccountTab patientId={p.id} onToast={onToast} onAccount={(a) => setPay(paymentBadge(a))} />}
       {tab === 'recete' && <PrescriptionsTab patientId={p.id} onToast={onToast} />}
       {tab === 'seans' && <SessionsTab patientId={p.id} onToast={onToast} onNextAppointment={() => onAppointment(summary)} />}
 

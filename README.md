@@ -2,7 +2,8 @@
 
 Dentclub Diş Polikliniği için randevu, hasta kaydı, anamnez, diş şeması, tedavi planı, onam, seans, laboratuvar, ödeme takibi ve hatırlatmaları tek yerde toplayan web + mobil uygulama.
 
-- İş takibi: Jira projesi **DENT** (enigma-01.atlassian.net)
+- Kod deposu: **detayyazilim/DisPlan** (GitHub)
+- İş takibi: Jira projesi **DENT** (enigma-01.atlassian.net); hangi işin hangi commit'te olduğu: [docs/dent-isleri.md](docs/dent-isleri.md)
 - Kapsam: "Dentclub Diş Polikliniği Uygulaması – Kapsam, Roller, Ekranlar ve Plan" dokümanı
 - Çalışma kuralları: [CONTRIBUTING.md](CONTRIBUTING.md)
 
@@ -12,10 +13,15 @@ Dentclub Diş Polikliniği için randevu, hasta kaydı, anamnez, diş şeması, 
 |---|---|
 | `apps/web` | Klinik web paneli (Vite + React; `pnpm --filter @dentclub/web build:demo` örnek verili önizleme üretir) |
 | `apps/api` | API (NestJS, Drizzle ORM, PostgreSQL) |
-| `apps/mobile` | Hekim ve hasta mobil uygulamaları (React Native, DENT-13) |
+| `apps/mobile` | Mobil notları. Hekim mobil uygulaması web panelinin mobil uyumlu, kurulabilir (PWA) sürümüdür: telefondan `apps/web` adresi açılıp "Ana ekrana ekle" denir; bildirimler web push ile gelir (DENT-13). Hasta tarafı `#hasta` portalıdır (DENT-20). |
 | `packages/shared` | Ortak tipler, roller ve yetki matrisi |
 
 ## Kurulum
+
+```bash
+git clone https://github.com/detayyazilim/DisPlan.git && cd DisPlan
+cp apps/api/.env.example apps/api/.env   # JWT_SECRET (en az 32 karakter) ve DATABASE_URL'i doldurun; .env repoya girmez
+```
 
 Gerekenler: Node.js 22+, pnpm 10, PostgreSQL 16 (bilgisayarda kurulu ya da Docker ile).
 

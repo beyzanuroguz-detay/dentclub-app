@@ -342,7 +342,7 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
   const [opts, setOpts] = useState<Opt[]>(
     initial
       ? initial.options.map((o) => ({ label: o.label, title: o.title, rows: o.items.map((i) => ({ key: rowKey(), tooth: i.tooth ? String(i.tooth) : '', priceItemId: i.priceItemId ?? '', qty: i.qty, stage: i.stage, sessions: i.sessions, note: i.note ?? '', unit: i.unitKurus })) }))
-      : [{ label: 'A', title: 'Önerilen tedavi', rows: [] }],
+      : [{ label: 'A', title: '', rows: [] }],
   );
   const [active, setActive] = useState(0);
   const [dType, setDType] = useState<DiscountType>(initial?.discountType ?? 'YOK');
@@ -411,7 +411,7 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
       title,
       options: opts.map((x) => ({
         label: x.label,
-        title: x.title,
+        title: x.title.trim() || 'Önerilen tedavi',
         items: x.rows.map((r) => ({
           tooth: r.tooth ? Number(r.tooth) : null, priceItemId: r.priceItemId, qty: r.qty, stage: r.stage, sessions: r.sessions, note: r.note || null,
           ...(canPrice && r.unit !== null ? { unitKurus: r.unit } : {}),
@@ -466,7 +466,7 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
         <div className="row">
           <div className="field grow">
             <label htmlFor="pl-otitle">Seçenek {o.label} adı</label>
-            <input id="pl-otitle" value={o.title} onChange={(e) => setOpts((all) => all.map((x, i) => (i === active ? { ...x, title: e.target.value } : x)))} />
+            <input id="pl-otitle" value={o.title} placeholder="Önerilen tedavi" onChange={(e) => setOpts((all) => all.map((x, i) => (i === active ? { ...x, title: e.target.value } : x)))} />
           </div>
           {opts.length > 1 && (
             <button type="button" className="btn small plain" onClick={() => { setOpts((all) => all.filter((_, i) => i !== active).map((x, i) => ({ ...x, label: LABELS[i] }))); setActive(0); }}>
@@ -520,6 +520,13 @@ function PlanEditor({ patientId, initial, onClose, onSaved }: { patientId: strin
           <button type="button" className="btn small plain" onClick={fromChart}><ClipboardList size={14} strokeWidth={1.5} />Şemadaki planlardan ekle</button>
           {info && <span className="muted small">{info}</span>}
         </div>
+        {o.rows.some((r) => r.priceItemId && unitOf(r) === 0) && (
+          <p className="note-line small">
+            {canPrice
+              ? 'Fiyatı 0 ₺ olan kalem var: "Birim" sütununa fiyatı yazın ya da işlemi değiştirin. Kaydettikten sonra da plandaki "Düzenle" ile değiştirebilirsiniz.'
+              : 'Fiyatı 0 ₺ olan kalem var: kalem fiyatını yönetici hekim girer (Ayarlar › Fiyat listesi ya da plandaki "Düzenle").'}
+          </p>
+        )}
       </div>
 
       <div className="discount">

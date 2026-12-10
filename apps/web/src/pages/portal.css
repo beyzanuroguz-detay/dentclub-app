@@ -1,0 +1,27 @@
+/* Hasta portalı (DENT-20): mobil öncelikli, klinik tasarım dili. */
+.portal { min-height: 100vh; padding: 24px 16px; position: relative; display: grid; place-items: start center; }
+.portal-narrow { max-width: 440px; width: 100%; margin-top: 8vh; }
+.portal-app { width: 100%; max-width: 760px; display: grid; gap: 16px; }
+.portal h1 { font-size: 26px; font-weight: 300; margin: 0 0 12px; }
+.portal h2 { font-size: 17px; font-weight: 400; margin: 16px 0 8px; }
+.portal h2:first-child { margin-top: 0; }
+.portal h3 { font-size: 14px; font-weight: 400; margin: 12px 0 4px; }
+.portal-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.portal-head h1 { margin: 0; }
+.portal-form { display: grid; gap: 12px; }
+.portal-form label { display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.portal-form .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.portal-form .check { display: flex; align-items: center; gap: 8px; }
+.portal-form .row, .portal-narrow .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.portal-list { display: grid; gap: 8px; }
+.portal-todo { display: flex; flex-wrap: wrap; gap: 8px; }
+.portal-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.portal-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.portal-items li > div:first-child { flex: 1; min-width: 200px; }
+.portal-items li .reminder-actions { flex-basis: 100%; margin-top: 4px; }
+.portal-after p { margin: 6px 0 0; white-space: pre-line; }
+.portal-plan { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.portal .consent-body { max-height: 260px; overflow: auto; white-space: pre-line; padding: 12px; border-radius: 12px; font-size: 13px; }
+.small-link { font-size: 13px; text-align: center; }
+@media (max-width: 700px) { .portal .tabs { overflow-x: auto; flex-wrap: nowrap; } }
+.portal .block { display: block; }

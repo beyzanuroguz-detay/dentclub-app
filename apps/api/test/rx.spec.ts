@@ -69,6 +69,9 @@ describe('reçete (DENT-14)', () => {
     expect(ok.body.conflicts.map((c: { kind: string }) => c.kind)).toEqual(['ALERJI']);
     expect(ok.body.overrideReason).toBe('Test dozu tolere etti');
     const s = await api().post(`/api/prescriptions/${ok.body.id}/sms`).set(as(tH)).expect(201);
+    // Test modunda gerçek SMS gitmez: gönderildi işaretlenmez
+    expect(s.body.smsTest).toBe(true);
+    expect(s.body.smsAt).toBeNull();
     expect(s.body.smsText).toContain('Amoklavin 1 gr tb. 2x1');
     expect(s.body.smsText).not.toContain(s.body.doctor.name);
     const list = await api().get(`/api/patients/${pid}/prescriptions`).set(as(tH)).expect(200);

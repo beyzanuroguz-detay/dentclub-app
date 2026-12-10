@@ -141,7 +141,7 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
         return (
           <button
             key={a.id}
-            className={`blk st-${a.status} ${h < 56 ? 'short' : h < 84 ? 'compact' : ''} ${movable ? 'movable' : ''} ${target?.appointment.id === a.id ? 'lifted' : ''}`}
+            className={`blk st-${a.status} doc-${toneOf(a.doctor.id) ?? 1} ${h < 56 ? 'short' : h < 84 ? 'compact' : ''} ${movable ? 'movable' : ''} ${target?.appointment.id === a.id ? 'lifted' : ''}`}
             style={{ top: (s - dayStart) * PX, height: h, left: `calc(${(lane / of) * 100}% + 4px)`, width: `calc(${100 / of}% - 8px)` }}
             onClick={() => openPatient(a.patient.id, null, a)}
             onPointerDown={movable ? (e) => onPointerDown(e, a) : undefined}
@@ -156,7 +156,7 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
                   <span>{flag}</span>
                 </span>
               )}
-              {view === 'hafta' && <i className={`doc-dot doc-${toneOf(a.doctor.id) ?? 1}`} aria-hidden="true" />}
+              <i className="st-dot" title={APPOINTMENT_STATUS_LABELS[a.status]} aria-hidden="true" />
             </span>
             <strong>{a.patient.name}</strong>
             <span className="blk-meta">{[a.procedure?.name, a.unit?.name].filter(Boolean).join(' · ')}</span>

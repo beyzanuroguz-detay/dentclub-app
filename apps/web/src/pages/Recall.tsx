@@ -1,5 +1,8 @@
 import { PatientName } from '../components/PatientName';
 import {
+  REQUEST_PARTS,
+  REQUEST_STATUS_LABELS,
+  type AppointmentRequestView,
   OUTBOUND_STATUS, RECALL_KINDS, RECALL_RULES, MESSAGE_EVENTS,
   type OutboundKind, type PublicReminderView, type RecallKind, type RecallOverview, type ReminderReply,
 } from '@dentclub/shared';
@@ -25,7 +28,7 @@ const HINT: Record<RecallKind, string> = {
 export function RecallPage() {
   const { can } = useSession();
   const [o, setO] = useState<RecallOverview | null>(null);
-  const [tab, setTab] = useState<RecallKind | 'RANDEVU' | 'GECMIS'>('RANDEVU');
+  const [tab, setTab] = useState<RecallKind | 'RANDEVU' | 'GECMIS' | 'TALEP'>('RANDEVU');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -49,6 +52,7 @@ export function RecallPage() {
   const tabs: [typeof tab, string, number | null][] = [
     ['RANDEVU', 'Randevu hatırlatma', o?.upcoming.length ?? null],
     ...(Object.keys(RECALL_KINDS) as RecallKind[]).map((k): [RecallKind, string, number | null] => [k, RECALL_KINDS[k], o?.lists[k].length ?? null]),
+    ['TALEP', 'Online talepler', null],
     ['GECMIS', 'Gönderilenler', null],
   ];
 
@@ -59,7 +63,7 @@ export function RecallPage() {
         {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}{n !== null && <small className="muted"> {n}</small>}</button>)}
       </div>
       {msg && <div className={`alert ${msg.ok ? 'ok' : ''}`} role="status">{msg.text}</div>}
-      {!o ? <p className="muted">Yükleniyor…</p> : tab === 'RANDEVU' ? (
+      {tab === 'TALEP' ? <OnlineRequests canWrite={can('randevu:yaz')} /> : !o ? <p className="muted">Yükleniyor…</p> : tab === 'RANDEVU' ? (
         <div className="glass card">
           <p className="muted">Randevudan 24 saat önce (Ayarlar › Mesajlar'daki süre) onay/erteleme bağlantılı mesaj kendiliğinden gider. Erteleyen hastanın randevusu boşalır, hekime ve asistana bildirim düşer.</p>
           {o.upcoming.length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
@@ -114,6 +118,48 @@ export function RecallPage() {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** DENT-20 Online randevu talepleri (hasta portalı ve web sitesi). Asistan arayıp takvimden randevu verir, sonra talebi kapatır. */
+function OnlineRequests({ canWrite }: { canWrite: boolean }) {
+  const [list, setList] = useState<AppointmentRequestView[] | null>(null);
+  const [all, setAll] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => api.appointmentRequests(all ? undefined : 'BEKLIYOR').then(setList, (e) => setErr(e.message));
+  useEffect(() => { load(); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function close(id: string, status: 'RANDEVU' | 'RED') {
+    try { await api.closeAppointmentRequest(id, status); await load(); } catch (e) { setErr((e as Error).message); }
+  }
+  return (
+    <div className="glass card">
+      <div className="row card-head">
+        <p className="muted">Hastaların portaldan ve web sitesinden bıraktığı talepler. Hasta portalı: <a href="#hasta">#hasta</a>, web formu: <a href="#hasta/talep">#hasta/talep</a>.</p>
+        <div className="seg" role="group" aria-label="Filtre">
+          <button aria-pressed={!all} onClick={() => setAll(false)}>Bekleyen</button>
+          <button aria-pressed={all} onClick={() => setAll(true)}>Tümü</button>
+        </div>
+      </div>
+      {err && <div className="alert" role="alert">{err}</div>}
+      {list && !list.length && <p className="muted">Talep yok.</p>}
+      <ul className="tpl-list">
+        {list?.map((r) => (
+          <li key={r.id}>
+            <div>
+              {r.patientId ? <PatientName id={r.patientId} name={r.name} /> : <span>{r.name} <span className="badge tiny">Yeni hasta</span></span>}{' '}
+              <small className="muted"><a href={`tel:${r.phone}`}>{r.phone}</a> · {day(r.preferredDate)} {REQUEST_PARTS[r.part]}{r.procedure ? ` · ${r.procedure}` : ''}</small>
+              {r.note && <small className="muted block">{r.note}</small>}
+            </div>
+            {r.status === 'BEKLIYOR' && canWrite ? (
+              <>
+                <button className="btn small primary" onClick={() => close(r.id, 'RANDEVU')}>Randevu verildi</button>
+                <button className="btn small" onClick={() => close(r.id, 'RED')}>Kapat</button>
+              </>
+            ) : <span className="badge tiny">{REQUEST_STATUS_LABELS[r.status]}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

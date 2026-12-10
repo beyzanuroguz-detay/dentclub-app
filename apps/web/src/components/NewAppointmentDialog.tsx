@@ -1,10 +1,11 @@
-import { inShift } from '../pages/calendarLayout';
+import { freeSlots, inShift } from '../pages/calendarLayout';
 import { Confirm } from './Confirm';
 import { isOffShiftError } from './MoveConfirm';
 import { DateInput, Select, TimeInput } from './ui';
 import { Portal } from './Portal';
 import {
   PATIENT_SOURCE_LABELS,
+  INACTIVE_STATUSES,
   PATIENT_SOURCES,
   type AppointmentView,
   type MetaView,
@@ -70,6 +71,19 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
   // Uyarı yalnız bilgi verir; kayda burada engel konmaz (kural sunucudadır).
   const chosen = meta.doctors.find((d) => d.id === doctorId);
   const offHours = !!chosen && !!date && !!time && !inShift(chosen.shifts, date, time, duration);
+  // Hekimin (ve seçiliyse ünitin) o günkü boş saatleri
+  const [dayList, setDayList] = useState<AppointmentView[]>([]);
+  useEffect(() => {
+    if (!date) return;
+    let live = true;
+    api.listDay(date).then((l) => live && setDayList(l), () => live && setDayList([]));
+    return () => { live = false; };
+  }, [date]);
+  const free = useMemo(() => {
+    if (!chosen || !date || duration < 5) return [];
+    const busy = dayList.filter((a) => !INACTIVE_STATUSES.includes(a.status) && (a.doctor.id === doctorId || (!!unitId && a.unit?.id === unitId)));
+    return freeSlots(chosen.shifts, date, duration, busy);
+  }, [chosen, date, duration, dayList, doctorId, unitId]);
 
   async function savePatient(): Promise<PatientSummary | null> {
     try {
@@ -218,6 +232,14 @@ export function NewAppointmentDialog({ meta, initial, onClose, onCreated }: Prop
               <div className="grid2 tight">
                 <Field id="na-time" label="Saat"><TimeInput id="na-time" step={900} value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
                 <Field id="na-dur" label="Süre (dk)"><input id="na-dur" type="number" min={5} max={480} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></Field>
+              </div>
+              <div className="field">
+                <span className="label-caps">Boş saatler{chosen ? ` · ${chosen.name}` : ''}</span>
+                {free.length ? (
+                  <div className="slot-chips" role="group" aria-label="Boş saatler">
+                    {free.map((t) => <button type="button" key={t} className="seg-chip" aria-pressed={t === time} onClick={() => setTime(t)}>{t}</button>)}
+                  </div>
+                ) : <small className="muted">Bu gün vardiya içinde boş saat yok; başka gün ya da hekim seçin.</small>}
               </div>
               <Field id="na-unit" label="Ünit">
                 <Select id="na-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>

@@ -1,5 +1,6 @@
 import { DateInput, Select } from './ui';
 import {
+  type StockLotOption,
   isDoctorRole,
   SESSION_STATUS_LABELS,
   type MetaView,
@@ -159,7 +160,7 @@ function ProgressRow({ i }: { i: PlanProgressItem }) {
   );
 }
 
-interface Row { planItemId: string; on: boolean; completed: boolean; material: string; lot: string; note: string }
+interface Row { planItemId: string; on: boolean; completed: boolean; material: string; lot: string; stockLotId: string; note: string }
 
 function SessionDialog({ patientId, items, doctors, defaultDoctor, onClose, onSaved }: { patientId: string; items: PlanProgressItem[]; doctors: MetaView['doctors']; defaultDoctor: string; onClose(): void; onSaved(s: SessionView): void }) {
   const { can } = useSession();
@@ -170,7 +171,11 @@ function SessionDialog({ patientId, items, doctors, defaultDoctor, onClose, onSa
   const [note, setNote] = useState('');
   const [sat, setSat] = useState('');
   const [approve, setApprove] = useState(doctor);
-  const [rows, setRows] = useState<Row[]>(items.map((i) => ({ planItemId: i.planItemId, on: false, completed: i.sessionsDone + 1 >= i.sessionsPlanned, material: '', lot: '', note: '' })));
+  const [rows, setRows] = useState<Row[]>(items.map((i) => ({ planItemId: i.planItemId, on: false, completed: i.sessionsDone + 1 >= i.sessionsPlanned, material: '', lot: '', stockLotId: '', note: '' })));
+  const [lots, setLots] = useState<StockLotOption[]>([]);
+  useEffect(() => {
+    if (can('stok:yaz')) api.stockLots().then(setLots, () => {});
+  }, [can]);
   const [consentWarn, setConsentWarn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -188,7 +193,7 @@ function SessionDialog({ patientId, items, doctors, defaultDoctor, onClose, onSa
         await api.createSession(patientId, {
           doctorId, date, durationMin: duration ? Number(duration) : null, note: note || null, ackMissingConsent: ack, approve,
           satisfactionNote: doctor ? sat || null : undefined,
-          items: chosen.map((r) => ({ planItemId: r.planItemId, completed: r.completed, material: r.material || null, lot: r.lot || null, note: r.note || null })),
+          items: chosen.map((r) => ({ planItemId: r.planItemId, completed: r.completed, material: r.material || null, lot: r.lot || null, stockLotId: r.stockLotId || null, note: r.note || null })),
         }),
       );
     } catch (err) {
@@ -244,9 +249,25 @@ function SessionDialog({ patientId, items, doctors, defaultDoctor, onClose, onSa
                           <div className="field"><label htmlFor={`m-${i.planItemId}`}>Malzeme / marka</label><input id={`m-${i.planItemId}`} value={r.material} onChange={(e) => patch(i.planItemId, { material: e.target.value })} /></div>
                           <div className="field">
                             <label htmlFor={`l-${i.planItemId}`}><ScanBarcode size={12} strokeWidth={1.5} /> Seri / lot (barkod okutun)</label>
-                            <input id={`l-${i.planItemId}`} value={r.lot} onChange={(e) => patch(i.planItemId, { lot: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder="İmplant ve malzemede zorunlu tutun" />
+                            <input id={`l-${i.planItemId}`} value={r.lot} onChange={(e) => patch(i.planItemId, { lot: e.target.value, stockLotId: '' })} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} placeholder="İmplant ve malzemede zorunlu tutun" />
                           </div>
                         </div>
+                        {lots.length > 0 && (
+                          <div className="field">
+                            <label htmlFor={`st-${i.planItemId}`}>Stoktan düş (okutulan seri/lot stokta varsa kendiliğinden düşer)</label>
+                            <Select
+                              id={`st-${i.planItemId}`}
+                              value={r.stockLotId}
+                              onChange={(e) => {
+                                const l = lots.find((x) => x.id === e.target.value);
+                                patch(i.planItemId, l ? { stockLotId: l.id, material: [l.itemName, l.brand].filter(Boolean).join(' · '), lot: l.serialNo ?? l.lotNo ?? '' } : { stockLotId: '' });
+                              }}
+                            >
+                              <option value="">Seçilmedi</option>
+                              {lots.map((l) => <option key={l.id} value={l.id}>{l.itemName} · {[l.serialNo, l.lotNo].filter(Boolean).join(' / ')} · {l.qty} adet{l.expiryDate ? ` · SKT ${l.expiryDate.split('-').reverse().join('.')}` : ''}</option>)}
+                            </Select>
+                          </div>
+                        )}
                         <div className="field"><label htmlFor={`n-${i.planItemId}`}>Not</label><input id={`n-${i.planItemId}`} value={r.note} onChange={(e) => patch(i.planItemId, { note: e.target.value })} /></div>
                       </div>
                     )}

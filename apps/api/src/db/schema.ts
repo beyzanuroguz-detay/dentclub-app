@@ -396,7 +396,9 @@ export const patientConsents = pgTable(
     signerRelation: text('signer_relation').notNull(), // HASTA | VELI | VASI
     signature: text('signature').notNull(),
     signedAt: timestamp('signed_at', { withTimezone: true }).notNull().defaultNow(),
-    takenById: uuid('taken_by_id').notNull().references(() => users.id),
+    /** Klinikte alan personel; hasta portaldan imzaladıysa boş (signedVia = PORTAL). */
+    takenById: uuid('taken_by_id').references(() => users.id),
+    signedVia: text('signed_via').notNull().default('KLINIK'), // KLINIK | PORTAL
   },
   (t) => [index('patient_consents_patient_idx').on(t.patientId)],
 );
@@ -448,6 +450,8 @@ export const sessionItems = pgTable(
     material: text('material'),
     lot: text('lot'),
     note: text('note'),
+    /** Stoktan düşülen lot (DENT-18) */
+    stockLotId: uuid('stock_lot_id'),
   },
   (t) => [index('session_items_session_idx').on(t.sessionId), index('session_items_plan_item_idx').on(t.planItemId)],
 );
@@ -666,6 +670,28 @@ export const payments = pgTable(
   (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
 );
 
+// ── Kasa kapanışı ve hakediş kilidi (DENT-22) ─────────────────────────
+
+/** Gün sonu kasa sayımı. Kapanan güne ödeme girilmez, ödeme iptal edilmez. */
+export const cashClosings = pgTable('cash_closings', {
+  day: date('day').primaryKey(),
+  totals: jsonb('totals').notNull(),
+  expectedCashKurus: integer('expected_cash_kurus').notNull(),
+  countedKurus: integer('counted_kurus').notNull(),
+  note: text('note'),
+  closedById: uuid('closed_by_id').notNull().references(() => users.id),
+  closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Ay sonu hakediş dökümü kilidi: kilitlenen ayın satırları dondurulur, o aya ödeme girilmez. */
+export const earningLocks = pgTable('earning_locks', {
+  month: text('month').primaryKey(),
+  rows: jsonb('rows').notNull(),
+  unassignedKurus: integer('unassigned_kurus').notNull().default(0),
+  lockedById: uuid('locked_by_id').notNull().references(() => users.id),
+  lockedAt: timestamp('locked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 // ── Hatırlatmalar (DENT-17) ────────────────────────────────────────────
 
 /** Hastaya giden her hatırlatmanın kaydı (gönderilen, atlanan, hatalı). Randevu hatırlatmasında onay/erteleme bağlantısı token'ı. */
@@ -691,4 +717,217 @@ export const outboundMessages = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('outbound_patient_kind_idx').on(t.patientId, t.kind, t.createdAt), index('outbound_appointment_idx').on(t.appointmentId)],
+);
+
+// ── Stok, cihaz ve sterilizasyon (DENT-18) ─────────────────────────────
+
+/** Malzeme kartı. trackLots: lot/seri ve SKT izlenir (implant, greft). */
+export const stockItems = pgTable(
+  'stock_items',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    kind: text('kind').notNull().default('SARF'),
+    brand: text('brand'),
+    unit: text('unit').notNull().default('adet'),
+    minQty: integer('min_qty').notNull().default(0),
+    utsCode: text('uts_code'),
+    trackLots: boolean('track_lots').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    note: text('note'),
+    /** Sipariş listesinde "sipariş verildi" işareti; mal kabulde silinir. */
+    orderedAt: timestamp('ordered_at', { withTimezone: true }),
+    /** Minimum seviye bildirimi bir kez gider; seviye üstüne çıkınca silinir. */
+    lowNotifiedAt: timestamp('low_notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('stock_items_name_uq').on(t.name)],
+);
+
+/** Lot / seri. Lot izlenmeyen malzemede tek "genel" lot (kodsuz) tutulur. */
+export const stockLots = pgTable(
+  'stock_lots',
+  {
+    id: id(),
+    itemId: uuid('item_id').notNull().references(() => stockItems.id, { onDelete: 'cascade' }),
+    lotNo: text('lot_no'),
+    serialNo: text('serial_no'),
+    barcode: text('barcode'),
+    expiryDate: date('expiry_date'),
+    qty: integer('qty').notNull().default(0),
+    receivedAt: date('received_at').notNull(),
+    /** SKT bildirimi bir kez gider. */
+    expiryNotifiedAt: timestamp('expiry_notified_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('stock_lots_item_idx').on(t.itemId), check('stock_lots_qty_ck', sql`${t.qty} >= 0`)],
+);
+
+/** Stok hareketi (silinmez). qty: giriş +, çıkış −. */
+export const stockMoves = pgTable(
+  'stock_moves',
+  {
+    id: id(),
+    itemId: uuid('item_id').notNull().references(() => stockItems.id, { onDelete: 'cascade' }),
+    lotId: uuid('lot_id').references(() => stockLots.id),
+    type: text('type').notNull(),
+    qty: integer('qty').notNull(),
+    patientId: uuid('patient_id').references(() => patients.id),
+    sessionItemId: uuid('session_item_id').references(() => sessionItems.id),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('stock_moves_item_idx').on(t.itemId, t.at), index('stock_moves_lot_idx').on(t.lotId)],
+);
+
+/** Cihaz: kalibrasyon ve bakım tarihleri. notifiedFor: bildirimin gittiği vade (aynı vade için bir kez). */
+export const devices = pgTable(
+  'devices',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    kind: text('kind'),
+    serialNo: text('serial_no'),
+    isAutoclave: boolean('is_autoclave').notNull().default(false),
+    calibrationMonths: smallint('calibration_months'),
+    lastCalibration: date('last_calibration'),
+    nextCalibration: date('next_calibration'),
+    calNotifiedFor: date('cal_notified_for'),
+    maintenanceMonths: smallint('maintenance_months'),
+    lastMaintenance: date('last_maintenance'),
+    nextMaintenance: date('next_maintenance'),
+    mntNotifiedFor: date('mnt_notified_for'),
+    note: text('note'),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('devices_name_uq').on(t.name)],
+);
+
+export const deviceEvents = pgTable(
+  'device_events',
+  {
+    id: id(),
+    deviceId: uuid('device_id').notNull().references(() => devices.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    date: date('date').notNull(),
+    note: text('note'),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('device_events_device_idx').on(t.deviceId, t.date)],
+);
+
+/** Otoklav çevrim kaydı; fiş fotoğrafı UPLOAD_DIR altında. */
+export const autoclaveCycles = pgTable(
+  'autoclave_cycles',
+  {
+    id: id(),
+    deviceId: uuid('device_id').notNull().references(() => devices.id),
+    date: date('date').notNull(),
+    cycleNo: text('cycle_no').notNull(),
+    program: text('program'),
+    temperatureC: smallint('temperature_c'),
+    minutes: smallint('minutes'),
+    result: text('result').notNull(),
+    sets: text('sets'),
+    note: text('note'),
+    receiptKey: text('receipt_key'),
+    receiptMime: text('receipt_mime'),
+    receiptBytes: integer('receipt_bytes'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('autoclave_cycles_date_idx').on(t.date), uniqueIndex('autoclave_cycles_no_uq').on(t.deviceId, t.cycleNo)],
+);
+
+// ── Hasta portalı ve online randevu (DENT-20) ──────────────────────────
+
+/** SMS giriş kodu. Kod düz tutulmaz (sha256); 5 dk geçerli, 5 deneme. */
+export const patientOtps = pgTable(
+  'patient_otps',
+  {
+    id: id(),
+    phone: text('phone').notNull(),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    attempts: smallint('attempts').notNull().default(0),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('patient_otps_phone_idx').on(t.phone, t.createdAt)],
+);
+
+/** Online randevu talebi (portal ya da web sitesi). Asistan randevuya çevirir ya da kapatır. */
+export const appointmentRequests = pgTable(
+  'appointment_requests',
+  {
+    id: id(),
+    patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'cascade' }),
+    firstName: text('first_name').notNull(),
+    lastName: text('last_name').notNull(),
+    phone: text('phone').notNull(),
+    procedureTypeId: uuid('procedure_type_id').references(() => procedureTypes.id),
+    preferredDate: date('preferred_date').notNull(),
+    part: text('part').notNull(),
+    note: text('note').notNull().default(''),
+    status: text('status').notNull().default('BEKLIYOR'),
+    appointmentId: uuid('appointment_id').references(() => appointments.id, { onDelete: 'set null' }),
+    handledById: uuid('handled_by_id').references(() => users.id),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('appointment_requests_status_idx').on(t.status, t.createdAt), index('appointment_requests_phone_idx').on(t.phone, t.createdAt)],
+);
+
+// ── Periodontal ölçüm ve sadakat programı (DENT-24) ────────────────────
+
+export const perioExams = pgTable(
+  'perio_exams',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    doctorId: uuid('doctor_id').notNull().references(() => users.id),
+    /** FDI → { missing, mobility, furcation, sites: { MB: { pd, rec, bop, plaque, sup } } } */
+    teeth: jsonb('teeth').notNull(),
+    note: text('note'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('perio_exams_patient_idx').on(t.patientId)],
+);
+
+export const loyaltyMoves = pgTable(
+  'loyalty_moves',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    points: integer('points').notNull(),
+    reason: text('reason').notNull(),
+    offerId: uuid('offer_id'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('loyalty_moves_patient_idx').on(t.patientId), check('loyalty_moves_nonzero', sql`${t.points} <> 0`)],
+);
+
+export const loyaltyOffers = pgTable(
+  'loyalty_offers',
+  {
+    id: id(),
+    patientId: uuid('patient_id').notNull().references(() => patients.id),
+    title: text('title').notNull(),
+    discountPct: smallint('discount_pct'),
+    discountKurus: integer('discount_kurus'),
+    /** Puanla verilen teklif: kullanılınca bu kadar puan düşülür */
+    points: integer('points'),
+    validUntil: date('valid_until').notNull(),
+    status: text('status').notNull().default('ACIK'),
+    note: text('note'),
+    createdById: uuid('created_by_id').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedById: uuid('closed_by_id').references(() => users.id),
+  },
+  (t) => [index('loyalty_offers_patient_idx').on(t.patientId)],
 );

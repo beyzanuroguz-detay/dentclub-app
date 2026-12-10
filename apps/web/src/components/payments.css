@@ -11,3 +11,11 @@
 .pay-gen { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .pay-row { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 8px; align-items: center; margin: 4px 0; }
 .pay-page .card { margin-bottom: 14px; }
+/* DENT-22 kasa kapanışı ve hakediş */
+.pay-close { margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--green) 12%, transparent); }
+.pay-close.off { background: color-mix(in srgb, var(--pudra) 18%, transparent); }
+.pay-close-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.pay-close-form input { flex: 1 1 160px; min-width: 0; }
+.pay-lock { display: flex; justify-content: flex-end; margin-top: 10px; }
+.pay-table tfoot td { border-top: 1px solid var(--line); }
+.pay-close-form .alert { flex-basis: 100%; }

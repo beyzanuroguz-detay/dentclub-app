@@ -16,14 +16,22 @@
   --field-border: #E2DCD9;
   --ink: #362F37;
   --ink-2: #8A7F87;
-  --erik: #5E3F6B;
-  --pudra: #DDB3BC;
-  --pudra-ink: #A9707F;
-  --green: #7FA99B;
-  --lav: #B9A0C6;
-  --bad: #A83A48;
-  --g1: #DDB3BC;
-  --g2: #5E3F6B;
+  --erik: #4F3D57;
+  --pudra: #D8CDCB; /* nötr, pembeye kaçmayan kum */
+  --pudra-ink: #85706F;
+  --green: #3F9468;
+  --lav: #9C8BC0;
+  --bad: #C2413B;
+  /* randevu durumları: gri plan, mor onay, amber bekleme, mavi oda, yeşil tamam */
+  --st-plan: #8A8F98;
+  --st-ok: #7A63C4;
+  --st-wait: #CF8A1C;
+  --st-room: #2F78D0;
+  --st-done: #2E9A5A;
+  --ch-1: #4F3D57; --ch-2: #5B86B8; --ch-3: #3F9468; --ch-4: #CF9A3E; --ch-5: #A69CA2;
+  --tag: #EFECEA;
+  --g1: #8A7891;
+  --g2: #4F3D57;
   --on-grad: #FFFFFF;
   --badge-text: 70%;
   --shadow: 0 1px 2px rgba(54, 47, 55, 0.03), 0 8px 24px rgba(54, 47, 55, 0.04);
@@ -46,14 +54,22 @@
   --field-border: #433E3E;
   --ink: #F2EDEA;
   --ink-2: #A8A09C;
-  --erik: #C9A3B3; /* koyuda erik yerine gül */
-  --pudra: #E6C1C8;
-  --pudra-ink: #E6C1C8;
-  --green: #8FC2AF;
-  --lav: #C6B0D3;
-  --bad: #E57F86;
-  --g1: #E6BFC7;
-  --g2: #8E6577;
+  --erik: #D8CFCB; /* koyuda sakin krem vurgu, pembe yok */
+  --pudra: #8F8784;
+  --pudra-ink: #CFC6C2;
+  --green: #5CC08A;
+  --lav: #ADA0D6;
+  --bad: #EF7B74;
+  --st-plan: #A3A8B0;
+  --st-ok: #A796E8;
+  --st-wait: #F0B04A;
+  --st-room: #64A6F0;
+  --st-done: #5CC98A;
+  --ch-1: #E6DED9; --ch-2: #64A6F0; --ch-3: #5CC98A; --ch-4: #F0B04A; --ch-5: #8D8589;
+  --tag: #343030;
+  --on-grad: #1F1D1D;
+  --g1: #8F8784;
+  --g2: #E6DED9;
   /* gül ve pudra yakın tonlar: ikinci hekim lavanta */
   --doc-1: var(--lav);
   --badge-text: 72%;
@@ -68,11 +84,10 @@
 :root {
   --sans: 'Inter Display', Inter, system-ui, sans-serif;
   /* açık uç dışarıda başlar: yazı erik tarafında kalır ve okunur */
-  --grad: linear-gradient(105deg, var(--g1) -24%, var(--g2) 72%);
+  --grad: var(--g2); /* düz dolgu: ışıltılı degrade yok */
   --primary: var(--erik);
   --accent: var(--erik);
   --accent-ink: var(--erik);
-  --tag: color-mix(in srgb, var(--pudra) 24%, var(--card));
   --tag-ink: var(--ink);
   --ring: 0 0 0 3px color-mix(in srgb, var(--erik) 25%, transparent);
   --radius: 18px;
@@ -171,11 +186,14 @@ a { color: inherit; }
 .badge.accent, .badge.info { --c: var(--erik); }
 .badge.wait { --c: var(--lav); }
 .badge.muted { --c: var(--ink-2); }
-.st-PLANLANDI { --c: var(--ink-2); }
-.st-ONAYLANDI { --c: var(--green); }
-.st-GELDI { --c: var(--lav); }
-.st-ODADA { --c: var(--erik); }
-.st-TAMAMLANDI { --c: var(--pudra-ink); }
+.st-PLANLANDI { --c: var(--st-plan); }
+.st-ONAYLANDI { --c: var(--st-ok); }
+.st-GELDI { --c: var(--st-wait); }
+.st-ODADA { --c: var(--st-room); }
+.st-TAMAMLANDI { --c: var(--st-done); }
+/* Durum rozetleri daha belirgin */
+.status[class*='st-'], .badge[class*='st-'] { background: color-mix(in srgb, var(--c) 18%, transparent); font-weight: 500; }
+.status[class*='st-']::before, .badge[class*='st-']::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 .st-GELMEDI, .st-IPTAL { --c: var(--bad); }
 .dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c, var(--ink-2)); }
 
@@ -248,3 +266,10 @@ table { border-collapse: separate; border-spacing: 0; }
 /* hasta adı: normal metin rengi, üstüne gelince hafif zemin */
 .pname { display: inline; padding: 2px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: inherit; text-decoration: none; cursor: pointer; transition: background-color var(--ease); }
 .pname:hover { background: color-mix(in srgb, var(--pudra) 26%, transparent); }
+
+/* Yeni randevu: boş saat seçimi */
+.slot-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow: auto; padding: 2px; }
+.seg-chip { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--soft); color: var(--ink); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--ease); }
+.seg-chip:hover { background: var(--soft-2); }
+.seg-chip[aria-pressed='true'] { background: var(--grad); color: var(--on-grad); }
+.seg-chip:focus-visible { box-shadow: var(--ring); outline: 0; }

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { hashPassword } from '../src/auth/password';
 import { Database, DB } from '../src/db/db.module';
-import { notifications, patients, payments, planItems, planOptions, treatmentPlans, users } from '../src/db/schema';
+import { notifications, patients, paymentPlans, payments, planItems, planOptions, treatmentPlans, users } from '../src/db/schema';
 import { PaymentsService } from '../src/payments/payments.service';
 
 const stamp = Date.now();
@@ -94,5 +94,22 @@ describe('ödeme ve taksit (DENT-16)', () => {
     expect((await api().post(`/api/payments/${p.body.id}/cancel`).set(as(tA)).send({ reason: 'yok' })).status).toBe(400);
     expect((await api().post(`/api/payments/${p.body.id}/cancel`).set(as(tA)).send({ reason: 'Yanlış hasta' })).status).toBe(201);
     expect((await api().get(`/api/patients/${pid}/account`).set(as(tA))).body.paidKurus).toBe(1_000_000);
+  });
+
+  it('plan revize edilip yeniden onaylanınca ödemeler ve ödeme planı yeni sürümde sayılır', async () => {
+    const before = (await api().get(`/api/patients/${pid}/account`).set(as(tA))).body;
+    const v2 = crypto.randomUUID();
+    await db.update(treatmentPlans).set({ status: 'REVIZE' }).where(eq(treatmentPlans.id, planId));
+    await db.insert(treatmentPlans).values({ id: v2, rootId: planId, version: 2, patientId: pid, doctorId: hekimId, title: 'İmplant v2', status: 'ONAYLANDI' });
+    const [o] = await db.insert(planOptions).values({ planId: v2, label: 'A', title: 'İmplant' }).returning();
+    await db.update(treatmentPlans).set({ chosenOptionId: o.id }).where(eq(treatmentPlans.id, v2));
+    await db.insert(planItems).values({ optionId: o.id, name: 'İmplant', unitKurus: 3_000_000, qty: 1 });
+    await db.update(paymentPlans).set({ planId: v2 }).where(eq(paymentPlans.planId, planId));
+    const acc = (await api().get(`/api/patients/${pid}/account`).set(as(tA))).body;
+    expect(acc.plans).toHaveLength(1);
+    expect(acc.plans[0].paidKurus).toBe(before.plans[0].paidKurus);
+    expect(acc.paidKurus).toBe(before.paidKurus);
+    expect(acc.generalPaidKurus).toBe(before.generalPaidKurus);
+    expect(acc.plans[0].paymentPlan.installments.map((i: { paidKurus: number }) => i.paidKurus)).toEqual(before.plans[0].paymentPlan.installments.map((i: { paidKurus: number }) => i.paidKurus));
   });
 });

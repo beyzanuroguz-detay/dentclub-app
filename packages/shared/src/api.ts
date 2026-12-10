@@ -135,6 +135,51 @@ export interface ReportSummary {
   doctors: { id: string; name: string; appointments: number; occupancy: number | null }[];
 }
 
+/** Raporlar sayfası (Y-01…Y-06) tarih aralığı: başlangıç ve bitiş dahil, en çok 366 gün. */
+export const REPORT_MAX_DAYS = 366;
+export function reportRangeError(from: string, to: string): string | null {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(from) || !re.test(to) || Number.isNaN(Date.parse(from)) || Number.isNaN(Date.parse(to))) return 'Tarihler YYYY-AA-GG olmalı.';
+  if (from > to) return 'Başlangıç bitişten sonra olamaz.';
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 + 1 > REPORT_MAX_DAYS) return `En çok ${REPORT_MAX_DAYS} günlük rapor alınabilir.`;
+  return null;
+}
+/** Yüzde (yuvarlanmış); payda 0 ise null. */
+export const percent = (part: number, whole: number): number | null => (whole ? Math.round((part / whole) * 100) : null);
+
+export interface ReportDoctorRow {
+  id: string;
+  name: string;
+  role: StaffRole;
+  /** İptal hariç randevu, tamamlanan ve gelmeyen. */
+  appointments: number;
+  completed: number;
+  noShow: number;
+  noShowRate: number | null;
+  /** Dönemde karara bağlanan teklifler. */
+  accepted: number;
+  rejected: number;
+}
+
+export interface ReportDetail {
+  from: string;
+  to: string;
+  /** Y-01 günlük özet. Ciro ve hakediş ilk sürümde yok (DENT-50). */
+  daily: { date: string; appointments: number; completed: number; noShow: number; newPatients: number }[];
+  /** Y-02 hekim bazında iş (gece hekimi role ile ayrılır). */
+  doctors: ReportDoctorRow[];
+  /** Y-03 hasta kaynağı. */
+  sources: { source: PatientSource; count: number }[];
+  /** Y-04 teklif kabul/ret: dönemde karara bağlananlar; bekleyen = şu an teklifte. */
+  offers: { accepted: number; rejected: number; pending: number; rate: number | null; reasons: { reason: RejectReason; count: number }[] };
+  /** Y-05 açık bakiye (bugün itibarıyla). */
+  balance: { totalKurus: number; patientCount: number; patients: { id: string; name: string; doctor: string | null; remainingKurus: number }[] };
+  /** Y-06 gelmeme: zamanı geçmiş, iptal edilmemiş randevular içinde gelmeyen. */
+  noShow: { due: number; missed: number; rate: number | null };
+  /** Operasyon uyarıları (bugün itibarıyla); tüm hekimleri göremeyene null. */
+  ops: { unfinished: number; lateLab: number } | null;
+}
+
 /** Hastanın bugünkü klinik içi durumu (K-01/K-02 statü rozeti). */
 export const PATIENT_VISIT_STATES = ['YOK', 'BEKLENIYOR', 'BEKLIYOR', 'ODADA', 'CIKTI'] as const;
 export type PatientVisitState = (typeof PATIENT_VISIT_STATES)[number];
@@ -201,6 +246,8 @@ export interface PatientInput {
   nationalId?: string | null;
   passportNo?: string | null;
   nationality?: string | null;
+  /** Yabancı uyruklu: TC zorunlu değil, TC / pasaport no ve uyruk isteğe bağlı. */
+  foreign?: boolean;
   preferredLanguage?: string;
   birthDate?: string | null;
   phone: string;
@@ -722,6 +769,8 @@ export interface SessionItemView {
   material: string | null;
   /** İmplant/malzeme seri-lot (barkod okuyucuyla girilebilir). */
   lot: string | null;
+  /** Stoktan düşülen lot (DENT-18) */
+  stockLotId?: string | null;
   note: string | null;
 }
 export interface SessionView {
@@ -746,7 +795,7 @@ export interface SessionInput {
   durationMin?: number | null;
   note?: string | null;
   appointmentId?: string | null;
-  items: { planItemId: string; completed: boolean; material?: string | null; lot?: string | null; note?: string | null }[];
+  items: { planItemId: string; completed: boolean; material?: string | null; lot?: string | null; stockLotId?: string | null; note?: string | null }[];
   /** Onamı eksik kalem varsa kullanıcı uyarıyı görüp devam ettiğini bildirir. */
   ackMissingConsent?: boolean;
   /** Hekim girerken doğrudan onaylayabilir. */
@@ -819,7 +868,7 @@ export function accessActionLabel(action: string): string {
   const AREA: Record<string, string> = {
     hasta: 'Hasta', randevu: 'Randevu', plan: 'Tedavi planı', onam: 'Onam', 'onam-sablon': 'Onam şablonu', seans: 'Seans',
     anamnez: 'Anamnez', muayene: 'Muayene', dis: 'Diş şeması', sema: 'Diş şeması', goruntu: 'Görüntü', kullanici: 'Kullanıcı',
-    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu', odeme: 'Ödeme', 'odeme-plani': 'Ödeme planı',
+    fiyat: 'Fiyat listesi', kurum: 'Kurum', rapor: 'Rapor', log: 'Erişim logu', mesaj: 'Mesaj', aktarim: 'Veri aktarımı', yedek: 'Yedek', lab: 'Laboratuvar', recete: 'Reçete', 'recete-sablon': 'Reçete şablonu', odeme: 'Ödeme', 'odeme-plani': 'Ödeme planı', stok: 'Stok', cihaz: 'Cihaz', otoklav: 'Sterilizasyon',
   };
   const VERB: Record<string, string> = {
     goruntule: 'görüntüle', olustur: 'oluştur', guncelle: 'güncelle', 'sifre-sifirla': 'şifre sıfırla', calistir: 'çalıştır',
@@ -830,7 +879,7 @@ export function accessActionLabel(action: string): string {
   return `${AREA[area] ?? area} · ${VERB[verb] ?? verb.replace(/-/g, ' ')}`.trim();
 }
 
-export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete', 'odeme'] as const;
+export const ACCESS_LOG_AREAS = ['hasta', 'randevu', 'plan', 'onam', 'seans', 'anamnez', 'muayene', 'dis', 'goruntu', 'kullanici', 'aktarim', 'mesaj', 'yedek', 'lab', 'recete', 'odeme', 'stok', 'cihaz', 'otoklav'] as const;
 
 export const MESSAGE_CHANNELS = { SMS: 'SMS', WHATSAPP: 'WhatsApp', EPOSTA: 'E-posta' } as const;
 export type MessageChannel = keyof typeof MESSAGE_CHANNELS;
@@ -1038,6 +1087,12 @@ export const NOTIFICATION_KINDS = {
   ODEME_GECIKME: 'Geciken taksit',
   LAB_GECIKME: 'Geciken laboratuvar işi',
   RANDEVU_ERTELEME: 'Hasta randevuyu ertelemek istiyor',
+  STOK_AZ: 'Stok minimum seviyede',
+  SKT_YAKIN: 'Son kullanma tarihi',
+  CIHAZ_BAKIM: 'Cihaz kalibrasyon / bakım',
+  OTOKLAV_HATA: 'Başarısız otoklav çevrimi',
+  RANDEVU_TALEBI: 'Online randevu talebi',
+  HASTA_FORM: 'Hasta formu doldurdu',
 } as const;
 export type NotificationKind = keyof typeof NOTIFICATION_KINDS;
 
@@ -1282,6 +1337,8 @@ export interface PrescriptionView {
   conflicts: RxConflict[];
   overrideReason: string | null;
   smsAt: string | null;
+  /** Yalnız SMS yanıtında: mesaj sağlayıcısı test modunda (MESSAGE_DRIVER=kayit), gerçek SMS gitmedi. */
+  smsTest?: boolean;
   smsText: string | null;
   createdAt: string;
 }
@@ -1415,6 +1472,8 @@ export interface PaymentOverview {
   day: string;
   dayTotals: Partial<Record<PaymentMethod, number>>;
   dayPayments: (PaymentView & { patientName: string })[];
+  /** Gün kapatıldıysa sayım kaydı (DENT-22); kapalı güne ödeme girilmez, iptal edilmez. */
+  closing: import('./earnings').CashClosing | null;
 }
 
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);

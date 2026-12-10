@@ -4,9 +4,10 @@ import { Fragment } from 'react';
 import { PatientName } from './PatientName';
 import {
   formatKurus, parseTlToKurus, PAYMENT_METHODS, PAYMENT_PLAN_TYPES, splitInstallments,
+  EARNING_RULES, type EarningsView,
   type DueInstallment, type PatientAccount, type PaymentMethod, type PaymentOverview, type PaymentPlanType, type PlanAccount,
 } from '@dentclub/shared';
-import { AlertTriangle, Ban, BellRing, Plus, X } from 'lucide-react';
+import { AlertTriangle, Ban, BellRing, HandCoins, Plus, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { clinicDate } from '../format';
@@ -18,14 +19,25 @@ const tl = formatKurus;
 const dt = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('tr-TR');
 const ST = { ODENDI: ['ok', 'Ödendi'], KISMI: ['warn', 'Kısmi'], BEKLIYOR: ['muted', 'Bekliyor'], GECIKTI: ['danger', 'Gecikti'] } as const;
 
+/** Hasta başlığındaki ödeme durumu rozeti. */
+export function paymentBadge(a: PatientAccount): [string, string] | null {
+  if (a.lateKurus > 0) return ['danger', `Gecikmiş ödeme ${tl(a.lateKurus)}`];
+  if (a.remainingKurus > 0) return ['warn', `Borç ${tl(a.remainingKurus)}`];
+  if (a.remainingKurus < 0) return ['info', `Avans ${tl(-a.remainingKurus)}`];
+  if (a.totalKurus > 0) return ['ok', 'Ödemeler tamam'];
+  return null;
+}
+
 /** Ö-01 Hasta hesabı (hasta kartı > Ödemeler). */
-export function AccountTab({ patientId, onToast }: { patientId: string; onToast(t: string): void }) {
+export function AccountTab({ patientId, onToast, onAccount }: { patientId: string; onToast(t: string): void; onAccount?(a: PatientAccount): void }) {
   const { can } = useSession();
   const [acc, setAcc] = useState<PatientAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null | undefined>(undefined);
+  const [prefill, setPrefill] = useState<{ amountKurus: number; note: string } | null>(null);
+  const payFor = (planId: string, amountKurus: number, note: string) => { setPrefill({ amountKurus, note }); setPaying(planId); };
   const [planning, setPlanning] = useState<PlanAccount | null>(null);
-  const load = () => api.account(patientId).then(setAcc, (e) => setError(e.message));
+  const load = () => api.account(patientId).then((a) => { setAcc(a); onAccount?.(a); }, (e) => setError(e.message));
   useEffect(() => { load(); }, [patientId]);
   async function cancel(id: string) {
     const reason = prompt('İptal gerekçesi (en az 5 karakter):');
@@ -36,64 +48,84 @@ export function AccountTab({ patientId, onToast }: { patientId: string; onToast(
   return (
     <div className="glass card pay">
       <div className="card-head">
-        <div><h2>Ödemeler</h2><span className="muted">Uygulama ödeme almaz; klinikte alınan ödeme burada kaydedilir.</span></div>
-        {can('odeme:yaz') && <button className="btn primary small" onClick={() => setPaying(null)}><Plus size={14} strokeWidth={1.5} />Tahsilat gir</button>}
+        <div><h2>Ödemeler</h2><span className="muted">Hastanın tedavi tutarı, yaptığı ödemeler ve kalan borcu. Klinikte alınan ödemeyi "Ödeme al" ile kaydedin.</span></div>
+        {can('odeme:yaz') && <button className="btn primary small" onClick={() => { setPrefill(null); setPaying(null); }}><Plus size={14} strokeWidth={1.5} />Ödeme al</button>}
       </div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="pay-sum">
-        <Stat label="Toplam" v={tl(acc.totalKurus)} />
+        <Stat label="Tedavi tutarı" v={tl(acc.totalKurus)} />
         <Stat label="Ödenen" v={tl(acc.paidKurus)} />
-        <Stat label="Kalan" v={tl(acc.remainingKurus)} strong />
-        <Stat label="Geciken" v={tl(acc.lateKurus)} tone={acc.lateKurus ? 'danger' : undefined} />
+        {acc.remainingKurus < 0
+          ? <Stat label="Fazla ödeme (avans)" v={tl(-acc.remainingKurus)} strong />
+          : <Stat label="Kalan borç" v={tl(acc.remainingKurus)} strong />}
+        <Stat label="Gecikmiş taksit" v={tl(acc.lateKurus)} tone={acc.lateKurus ? 'danger' : undefined} />
       </div>
-      {acc.openingKurus !== 0 && <p className="muted">Açılış bakiyesi (eski sistem): {tl(acc.openingKurus)} · plana bağlı olmayan ödeme: {tl(acc.generalPaidKurus)}</p>}
-      {acc.plans.length === 0 && <p className="muted">Onaylı tedavi planı yok.</p>}
+      {acc.openingKurus !== 0 && <p className="muted">Eski sistemden devreden borç: {tl(acc.openingKurus)}</p>}
+      {acc.generalPaidKurus > 0 && acc.plans.length > 0 && <p className="note-line small">{tl(acc.generalPaidKurus)} ödeme bir tedavi planına bağlı değil: plan satırındaki "kalan"da görünmez, yukarıdaki toplam hesaba dahildir. Ödemeyi plana bağlamak için plandaki "Ödeme al" ile girin.</p>}
+      {acc.plans.length === 0 && <p className="muted">Onaylanmış tedavi planı yok; ödeme yine de alınabilir.</p>}
       {acc.plans.map((p) => (
         <section key={p.planId} className="pay-plan">
           <header>
             <div><strong>{p.title}</strong> <small className="muted">{p.doctor.name}</small></div>
             <span>{tl(p.paidKurus)} / {tl(p.totalKurus)} · kalan <b>{tl(p.remainingKurus)}</b></span>
             {can('odeme:yaz') && <button className="btn small" onClick={() => setPlanning(p)}>{p.paymentPlan ? 'Ödeme planını değiştir' : 'Ödeme planı'}</button>}
-            {can('odeme:yaz') && <button className="btn small" onClick={() => setPaying(p.planId)}>Tahsilat</button>}
+            {can('odeme:yaz') && <button className="btn small" onClick={() => { setPrefill(null); setPaying(p.planId); }}>Ödeme al</button>}
           </header>
           {p.paymentPlan && (
             <table className="pay-table">
               <caption>{PAYMENT_PLAN_TYPES[p.paymentPlan.type]}{p.paymentPlan.downKurus ? ` · peşinat ${tl(p.paymentPlan.downKurus)}` : ''}{p.paymentPlan.note ? ` · ${p.paymentPlan.note}` : ''}</caption>
-              <thead><tr><th>#</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Durum</th></tr></thead>
+              <thead><tr><th>#</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Durum</th><th><span className="sr">İşlem</span></th></tr></thead>
               <tbody>
+                {p.paymentPlan.downKurus > 0 && (() => {
+                  const dp = Math.min(p.paymentPlan.downKurus, Math.max(0, p.paidKurus));
+                  const st = dp >= p.paymentPlan.downKurus ? 'ODENDI' : dp > 0 ? 'KISMI' : 'BEKLIYOR';
+                  return (
+                    <tr><td>P</td><td>Peşinat</td><td>{tl(p.paymentPlan.downKurus)}</td><td>{tl(dp)}</td>
+                      <td><span className={`badge tiny ${ST[st][0]}`}>{ST[st][1]}</span></td>
+                      <td>{can('odeme:yaz') && st !== 'ODENDI' && <PayBtn label="Peşinat" onClick={() => payFor(p.planId, p.paymentPlan!.downKurus - dp, 'Peşinat')} />}</td></tr>
+                  );
+                })()}
                 {p.paymentPlan.installments.map((i) => (
                   <tr key={i.id}><td>{i.no}</td><td>{dt(i.dueDate)}</td><td>{tl(i.amountKurus)}</td><td>{tl(i.paidKurus)}</td>
-                    <td><span className={`badge tiny ${ST[i.status][0]}`}>{ST[i.status][1]}{i.lateDays ? ` ${i.lateDays} gün` : ''}</span></td></tr>
+                    <td><span className={`badge tiny ${ST[i.status][0]}`}>{ST[i.status][1]}{i.lateDays ? ` ${i.lateDays} gün` : ''}</span></td>
+                    <td>{can('odeme:yaz') && i.status !== 'ODENDI' && <PayBtn label={`${i.no}. taksit`} onClick={() => payFor(p.planId, i.amountKurus - i.paidKurus, `${i.no}. taksit`)} />}</td></tr>
                 ))}
               </tbody>
             </table>
           )}
+          {p.paymentPlan && p.paymentPlan.downKurus + p.paymentPlan.installments.reduce((n, i) => n + i.amountKurus, 0) !== p.totalKurus && (
+            <p className="note-line small">Tedavi tutarı ({tl(p.totalKurus)}) ödeme planı toplamıyla uyuşmuyor; "Ödeme planını değiştir" ile güncelleyin.</p>
+          )}
         </section>
       ))}
-      <h3>Tahsilat geçmişi</h3>
+      <h3>Yapılan ödemeler</h3>
       {acc.payments.length === 0 && <p className="muted">Kayıt yok.</p>}
       <ul className="tpl-list">
         {acc.payments.map((x) => (
           <li key={x.id} className={x.cancelledAt ? 'pay-cancelled' : ''}>
             <div>
-              <strong>{x.refund ? 'İade −' : ''}{tl(x.amountKurus)}</strong> <small className="muted">{dt(x.paidAt)} · {PAYMENT_METHODS[x.method]}{x.cardInstallments && x.cardInstallments > 1 ? ` (${x.cardInstallments} taksit)` : ''} · {x.planTitle ?? 'Genel / açılış bakiyesi'}</small>
+              <strong>{x.refund ? 'İade −' : ''}{tl(x.amountKurus)}</strong> <small className="muted">{dt(x.paidAt)} · {PAYMENT_METHODS[x.method]}{x.cardInstallments && x.cardInstallments > 1 ? ` (${x.cardInstallments} taksit)` : ''} · {x.planTitle ?? 'Plana bağlı değil'}</small>
               <small className="muted block">{x.by}{x.note ? ` · ${x.note}` : ''}{x.cancelledAt ? ` · İPTAL: ${x.cancelReason}` : ''}</small>
             </div>
-            {can('odeme:yaz') && !x.cancelledAt && <button className="icon-btn small plain" onClick={() => cancel(x.id)} aria-label="Kaydı iptal et" title="Kaydı iptal et"><Ban size={14} strokeWidth={1.5} /></button>}
+            {can('odeme:yaz') && !x.cancelledAt && <button className="icon-btn small plain" onClick={() => cancel(x.id)} aria-label="Ödeme kaydını iptal et" title="Ödeme kaydını iptal et"><Ban size={14} strokeWidth={1.5} /></button>}
           </li>
         ))}
       </ul>
-      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Tahsilat kaydedildi.'); load(); }} />}
+      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} prefill={prefill} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Ödeme kaydedildi.'); load(); }} />}
       {planning && <PlanDialog plan={planning} onClose={() => setPlanning(null)} onSaved={() => { setPlanning(null); onToast('Ödeme planı kaydedildi.'); load(); }} />}
     </div>
   );
+}
+
+function PayBtn({ label, onClick }: { label: string; onClick(): void }) {
+  return <button type="button" className="icon-btn small plain" onClick={onClick} aria-label={`${label} için ödeme al`} title={`${label} için ödeme al`}><HandCoins size={14} strokeWidth={1.5} /></button>;
 }
 
 function Stat({ label, v, strong, tone }: { label: string; v: string; strong?: boolean; tone?: string }) {
   return <div className={`pay-stat ${tone ?? ''}`}><small className="muted">{label}</small>{strong ? <b>{v}</b> : <span>{v}</span>}</div>;
 }
 
-function Sheet({ title, onClose, onSubmit, error, children }: { title: string; onClose(): void; onSubmit(e: FormEvent): void; error: string | null; children: ReactNode }) {
+export function Sheet({ title, onClose, onSubmit, error, children }: { title: string; onClose(): void; onSubmit(e: FormEvent): void; error: string | null; children: ReactNode }) {
   return (
     <Portal>
       <div className="dialog-back sheet" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -108,8 +140,8 @@ function Sheet({ title, onClose, onSubmit, error, children }: { title: string; o
 }
 
 /** Ö-03 Tahsilat girişi. */
-function PaymentDialog({ acc, planId, onClose, onSaved }: { acc: PatientAccount; planId: string | null; onClose(): void; onSaved(): void }) {
-  const [f, setF] = useState({ planId: planId ?? acc.plans[0]?.planId ?? '', amount: '', method: 'NAKIT' as PaymentMethod, card: '1', paidAt: clinicDate(), note: '', refund: false });
+function PaymentDialog({ acc, planId, prefill, onClose, onSaved }: { acc: PatientAccount; planId: string | null; prefill?: { amountKurus: number; note: string } | null; onClose(): void; onSaved(): void }) {
+  const [f, setF] = useState({ planId: planId ?? acc.plans[0]?.planId ?? '', amount: prefill ? String(prefill.amountKurus / 100).replace('.', ',') : '', method: 'NAKIT' as PaymentMethod, card: '1', paidAt: clinicDate(), note: prefill?.note ?? '', refund: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const card = f.method === 'KART' || f.method === 'MAIL_ORDER';
@@ -124,7 +156,7 @@ function PaymentDialog({ acc, planId, onClose, onSaved }: { acc: PatientAccount;
     } catch (err) { setError(err instanceof ApiError ? err.message : 'Kaydedilemedi.'); setBusy(false); }
   }
   return (
-    <Sheet title="Tahsilat gir" onClose={onClose} onSubmit={save} error={error}>
+    <Sheet title="Ödeme al" onClose={onClose} onSubmit={save} error={error}>
       <div className="field"><label htmlFor="py-plan">Plan</label>
         <Select id="py-plan" value={f.planId} onChange={(e) => setF({ ...f, planId: e.target.value })}>
           {acc.plans.map((p) => <option key={p.planId} value={p.planId}>{p.title} · kalan {tl(p.remainingKurus)}</option>)}
@@ -235,10 +267,103 @@ export function PaymentsPage() {
             {Object.entries(PAYMENT_METHODS).map(([k, v]) => <Stat key={k} label={v} v={tl(o.dayTotals[k as PaymentMethod] ?? 0)} />)}
             <Stat label="Toplam" strong v={tl(Object.values(o.dayTotals).reduce((n, x) => n + (x ?? 0), 0))} />
           </div>
+          <CashClose o={o} onDone={load} />
           <ul className="tpl-list">
             {o.dayPayments.map((x) => <li key={x.id}><div><PatientName id={x.patientId} name={x.patientName} tab="odeme" /> <small className="muted">{x.refund ? 'İade −' : ''}{tl(x.amountKurus)} · {PAYMENT_METHODS[x.method]} · {x.by}</small></div></li>)}
           </ul>
         </div>
+      )}
+      {can('hakedis:oku') && <Earnings />}
+    </div>
+  );
+}
+
+/** DENT-22: gün sonu nakit sayımı ve kapanış. Kapanan güne ödeme girilmez. */
+function CashClose({ o, onDone }: { o: PaymentOverview; onDone(): void }) {
+  const { can } = useSession();
+  const [counted, setCounted] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const c = o.closing;
+  if (c) {
+    return (
+      <p className={`pay-close ${c.diffKurus ? 'off' : 'ok'}`}>
+        Kasa kapatıldı · sayılan nakit {tl(c.countedKurus)} · beklenen {tl(c.expectedCashKurus)} · fark {c.diffKurus > 0 ? '+' : ''}{tl(c.diffKurus)}
+        <small className="muted block">{c.by} · {new Date(c.at).toLocaleString('tr-TR')}{c.note ? ` · ${c.note}` : ''}</small>
+      </p>
+    );
+  }
+  if (!can('odeme:yaz')) return null;
+  async function close(e: FormEvent) {
+    e.preventDefault();
+    const k = parseTlToKurus(counted);
+    if (k === null) return setError('Sayılan nakit tutarını girin.');
+    try { await api.closeCashDay({ day: o.day, countedKurus: k, note: note || null }); setCounted(''); setNote(''); setError(null); onDone(); } catch (err) { setError((err as Error).message); }
+  }
+  return (
+    <form className="pay-close-form" onSubmit={close}>
+      <input aria-label="Sayılan nakit" inputMode="decimal" placeholder="Sayılan nakit (₺)" value={counted} onChange={(e) => setCounted(e.target.value)} />
+      <input aria-label="Not" placeholder="Not (fark varsa)" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="btn primary small">Günü kapat</button>
+      {error && <div className="alert" role="alert">{error}</div>}
+    </form>
+  );
+}
+
+const lastMonths = (n: number) => {
+  const [y, m] = clinicDate().split('-').map(Number);
+  return Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - i, 1)); return d.toISOString().slice(0, 7); });
+};
+const monthName = (ym: string) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+
+/** DENT-22: ay sonu hekim hakedişi. Yalnız hekimler görür; hekim kendi satırını, yönetici hepsini. Yönetici biten ayı kilitler. */
+function Earnings() {
+  const { user } = useSession();
+  const months = lastMonths(12);
+  const [month, setMonth] = useState(months[1]);
+  const [v, setV] = useState<EarningsView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => api.earnings(month).then((x) => { setV(x); setError(null); }, (e) => setError(e.message));
+  useEffect(() => { load(); }, [month]);
+  const admin = user?.role === 'YONETICI';
+  async function lock() {
+    try { setV(await api.lockEarnings(month)); } catch (e) { setError((e as Error).message); }
+  }
+  const sum = (k: 'doctorKurus' | 'bonusKurus' | 'companyKurus' | 'netKurus') => v?.rows.reduce((n, r) => n + r[k], 0) ?? 0;
+  return (
+    <div className="glass card">
+      <div className="card-head">
+        <h2>Hekim hakedişi</h2>
+        <Select aria-label="Ay" value={month} onChange={(e) => setMonth(e.target.value)}>
+          {months.map((m) => <option key={m} value={m}>{monthName(m)}</option>)}
+        </Select>
+      </div>
+      <p className="muted small">Net kâr = tahsilat − iade − lab maliyeti. Hekim %{EARNING_RULES.HEKIM.doctorPct}, şirket %{EARNING_RULES.HEKIM.companyPct}; gece hekimine ayrıca %{EARNING_RULES.GECE_HEKIMI.bonusPct} gece primi.</p>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {v && (
+        <>
+          <table className="pay-table">
+            <thead><tr><th>Hekim</th><th>Tahsilat</th><th>İade</th><th>Lab</th><th>Net kâr</th><th>Hekim payı</th><th>Prim</th><th>Şirket payı</th></tr></thead>
+            <tbody>
+              {v.rows.map((r) => (
+                <tr key={r.doctor.id}>
+                  <td>{r.doctor.name}</td><td>{tl(r.collectedKurus)}</td><td>{tl(r.refundKurus)}</td><td>{tl(r.labKurus)}</td>
+                  <td>{tl(r.netKurus)}</td><td>{tl(r.doctorKurus)}</td><td>{r.bonusKurus ? tl(r.bonusKurus) : '—'}</td><td>{tl(r.companyKurus)}</td>
+                </tr>
+              ))}
+              {v.rows.length === 0 && <tr><td colSpan={8} className="muted">Kayıt yok.</td></tr>}
+            </tbody>
+            {admin && v.rows.length > 1 && (
+              <tfoot><tr><td>Toplam</td><td colSpan={3} /><td>{tl(sum('netKurus'))}</td><td>{tl(sum('doctorKurus'))}</td><td>{tl(sum('bonusKurus'))}</td><td>{tl(sum('companyKurus'))}</td></tr></tfoot>
+            )}
+          </table>
+          {admin && !!v.unassignedKurus && <p className="muted small">Plana bağlı olmayan tahsilat {tl(v.unassignedKurus)} hakedişe girmedi.</p>}
+          <div className="pay-lock">
+            {v.locked
+              ? <span className="badge tiny">Kilitli · {v.locked.by} · {new Date(v.locked.at).toLocaleDateString('tr-TR')}</span>
+              : admin && month < months[0] && <button className="btn small" onClick={lock}>Ayı kilitle</button>}
+          </div>
+        </>
       )}
     </div>
   );

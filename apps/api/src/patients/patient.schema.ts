@@ -22,6 +22,7 @@ export const patientSchema = z
     nationalId: opt.refine((v) => v === null || isValidTc(v), 'TC kimlik no geçersiz'),
     passportNo: opt,
     nationality: opt,
+    foreign: z.boolean().optional().default(false),
     preferredLanguage: z
       .string()
       .default('tr')
@@ -45,11 +46,9 @@ export const patientSchema = z
     note: opt,
   })
   .superRefine((p, ctx) => {
-    if (!p.nationalId && !p.passportNo) {
-      ctx.addIssue({ code: 'custom', path: ['nationalId'], message: 'TC kimlik no ya da (yabancı hastada) pasaport no gerekli' });
-    }
-    if (p.passportNo && !p.nationality) {
-      ctx.addIssue({ code: 'custom', path: ['nationality'], message: 'Yabancı hastada uyruk gerekli' });
+    // TC zorunlu; yalnız yabancı uyruklu hastada TC / pasaport no ve uyruk isteğe bağlı
+    if (!p.foreign && !p.nationalId) {
+      ctx.addIssue({ code: 'custom', path: ['nationalId'], message: 'TC kimlik no gerekli' });
     }
     if (isMinor(p.birthDate)) {
       if (!p.guardianName) ctx.addIssue({ code: 'custom', path: ['guardianName'], message: '18 yaş altı hastada veli adı gerekli' });

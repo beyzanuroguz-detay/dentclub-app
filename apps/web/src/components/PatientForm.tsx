@@ -25,7 +25,7 @@ interface Props {
   onSaved(p: PatientDetail): void;
 }
 
-type Form = Required<{ [K in keyof PatientInput]: NonNullable<PatientInput[K]> }>;
+type Form = Required<{ [K in Exclude<keyof PatientInput, 'foreign'>]: NonNullable<PatientInput[K]> }>;
 
 const fromDetail = (p?: PatientDetail): Form => ({
   firstName: p?.firstName ?? '',
@@ -52,7 +52,7 @@ const fromDetail = (p?: PatientDetail): Form => ({
 export function PatientForm({ initial, onClose, onSaved }: Props) {
   const { can } = useSession();
   const [f, setF] = useState<Form>(() => fromDetail(initial));
-  const [foreign, setForeign] = useState(!!initial?.passportNo && !initial.nationalId);
+  const [foreign, setForeign] = useState(!!initial && !initial.nationalId);
   const [billing, setBilling] = useState(!!(initial?.billingTitle || initial?.billingTaxNo || initial?.billingAddress));
   const [guardian, setGuardian] = useState(!!initial?.guardianName);
   const [institutions, setInstitutions] = useState<InstitutionView[]>([]);
@@ -79,6 +79,7 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
       ...f,
       nationalId: foreign ? null : f.nationalId,
       passportNo: foreign ? f.passportNo : null,
+      foreign,
       nationality: foreign ? f.nationality : null,
       billingTitle: billing ? f.billingTitle : null,
       billingTaxNo: billing ? f.billingTaxNo : null,
@@ -118,23 +119,18 @@ export function PatientForm({ initial, onClose, onSaved }: Props) {
 
           <fieldset className="na-section">
             <legend>Kimlik</legend>
-            <div className="seg" role="group" aria-label="Uyruk">
-              <button type="button" aria-pressed={!foreign} onClick={() => setForeign(false)}>T.C. vatandaşı</button>
-              <button type="button" aria-pressed={foreign} onClick={() => setForeign(true)}>Yabancı uyruklu</button>
-            </div>
             <div className="grid2">
               <F id="pf-fn" label="Ad" err={errors.firstName}><input id="pf-fn" value={f.firstName} onChange={set('firstName')} autoComplete="off" /></F>
               <F id="pf-ln" label="Soyad" err={errors.lastName}><input id="pf-ln" value={f.lastName} onChange={set('lastName')} autoComplete="off" /></F>
               {foreign ? (
-                <>
-                  <F id="pf-pp" label="Pasaport no" err={errors.passportNo}><input id="pf-pp" value={f.passportNo} onChange={set('passportNo')} /></F>
-                  <F id="pf-nat" label="Uyruk" err={errors.nationality}><input id="pf-nat" value={f.nationality} onChange={set('nationality')} placeholder="Örn. Almanya" /></F>
-                </>
+                <F id="pf-pp" label="TC / Pasaport no (isteğe bağlı)" err={errors.passportNo}><input id="pf-pp" value={f.passportNo} onChange={set('passportNo')} /></F>
               ) : (
                 <F id="pf-tc" label="TC kimlik no" err={errors.nationalId}>
-                  <input id="pf-tc" value={f.nationalId} onChange={set('nationalId')} inputMode="numeric" maxLength={11} />
+                  <input id="pf-tc" value={f.nationalId} onChange={set('nationalId')} inputMode="numeric" maxLength={11} required />
                 </F>
               )}
+              <label className="check" style={{ alignSelf: 'end', minHeight: 44 }}><input type="checkbox" checked={foreign} onChange={(e) => setForeign(e.target.checked)} />Yabancı uyruklu</label>
+              {foreign && <F id="pf-nat" label="Uyruk (isteğe bağlı)" err={errors.nationality}><input id="pf-nat" value={f.nationality} onChange={set('nationality')} placeholder="Örn. Almanya" /></F>}
               <F id="pf-bd" label="Doğum tarihi" err={errors.birthDate}><DateInput id="pf-bd" value={f.birthDate} onChange={set('birthDate')} max={new Date().toISOString().slice(0, 10)} /></F>
               <F id="pf-lang" label="İletişim dili" err={errors.preferredLanguage}>
                 <Select id="pf-lang" value={f.preferredLanguage} onChange={set('preferredLanguage')}>

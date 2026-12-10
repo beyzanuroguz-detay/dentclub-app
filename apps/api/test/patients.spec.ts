@@ -67,7 +67,7 @@ describe('hasta API (DENT-6)', () => {
     expect(isValidTc('12345678901')).toBe(false);
   });
 
-  it('kimlik yoksa, çocukta veli yoksa, yabancıda uyruk yoksa kayıt reddedilir', async () => {
+  it('TC yoksa, çocukta veli yoksa kayıt reddedilir; yabancı uyrukluda TC/pasaport isteğe bağlı', async () => {
     const r1 = await api().post('/api/patients').set('Authorization', `Bearer ${tA}`).send(base);
     expect(r1.status).toBe(400);
     expect(r1.body.fields.map((f: { field: string }) => f.field)).toContain('nationalId');
@@ -78,8 +78,12 @@ describe('hasta API (DENT-6)', () => {
       .send({ ...base, nationalId: TC, birthDate: '2018-05-01' });
     expect(kid.body.fields.map((f: { field: string }) => f.field)).toEqual(expect.arrayContaining(['guardianName', 'guardianPhone']));
 
-    const foreign = await api().post('/api/patients').set('Authorization', `Bearer ${tA}`).send({ ...base, passportNo: `P${stamp}` });
-    expect(foreign.body.fields.map((f: { field: string }) => f.field)).toContain('nationality');
+    // Yabancı işaretli değilse pasaport tek başına yetmez
+    const noFlag = await api().post('/api/patients').set('Authorization', `Bearer ${tA}`).send({ ...base, passportNo: `P${stamp}` });
+    expect(noFlag.body.fields.map((f: { field: string }) => f.field)).toContain('nationalId');
+    const foreign = await api().post('/api/patients').set('Authorization', `Bearer ${tA}`).send({ ...base, lastName: `Yabanci${stamp}`, phone: '5329998877', foreign: true });
+    expect(foreign.status).toBe(201);
+    expect(foreign.body.nationalId).toBeNull();
   });
 
   it('asistan kurum bağlayamaz; yönetici kurum tanımlar', async () => {

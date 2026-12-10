@@ -29,3 +29,6 @@ export type PaymentParsed = z.infer<typeof paymentSchema>;
 
 export const cancelSchema = z.object({ reason: z.string().trim().min(5, 'İptal gerekçesi en az 5 karakter').max(300) });
 export const overviewSchema = z.object({ day: day.optional() });
+export const cashCloseSchema = z.object({ day, countedKurus: kurus, note: opt(300) });
+export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Ay YYYY-AA olmalı');
+export const earningsQuerySchema = z.object({ month: monthSchema });

@@ -1,6 +1,7 @@
 import type { NotificationPage } from '@dentclub/shared';
-import { Bell } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Bell, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { api, IS_DEMO } from '../api';
 import { openPatient, parseLegacyLink } from '../patientRoute';
 
@@ -13,6 +14,9 @@ const ago = (iso: string) => {
 export function NotificationBell() {
   const [page, setPage] = useState<NotificationPage | null>(null);
   const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(wrap, open, close);
   const [push, setPush] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,7 +39,7 @@ export function NotificationBell() {
   };
 
   return (
-    <div className="bell">
+    <div className="bell" ref={wrap}>
       <button className="icon-btn" onClick={() => setOpen(!open)} aria-label="Bildirimler" aria-expanded={open}>
         <Bell size={17} strokeWidth={1.5} />
         {!!page?.unread && <i className="bell-n">{page.unread}</i>}
@@ -44,7 +48,10 @@ export function NotificationBell() {
         <div className="bell-panel" role="dialog" aria-label="Bildirimler">
           <div className="bell-head">
             <strong>Bildirimler</strong>
-            {!!page?.unread && <button className="link" onClick={async () => setPage(await api.readNotifications())}>Tümünü okundu say</button>}
+            <span className="row">
+              {!!page?.unread && <button className="link" onClick={async () => setPage(await api.readNotifications())}>Tümünü okundu say</button>}
+              <button type="button" className="icon-btn small plain" onClick={close} aria-label="Kapat"><X size={16} strokeWidth={1.25} /></button>
+            </span>
           </div>
           {push && (
             <div className="bell-push">

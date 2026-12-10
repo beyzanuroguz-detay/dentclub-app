@@ -1,7 +1,11 @@
 /* DENT-8 · Diş şeması, muayene, görüntüler */
 .chart-card:hover, .images-card:hover { transform: none; }
-.chart-scroll { overflow-x: auto; padding-bottom: 4px; }
-.chart { display: grid; gap: 14px; justify-items: center; min-width: max-content; padding: 4px 8px; }
+.chart-scroll { width: 100%; overflow-x: auto; padding-bottom: 4px; container-type: inline-size; }
+/* Dişler kap genişliğine göre ölçeklenir; yatay kaydırma gerekmez */
+.t-svg { width: auto; height: clamp(24px, calc((100cqi - 260px) / 13), 58px); }
+.chart.compact .t-svg { height: clamp(22px, calc((100cqi - 200px) / 13), 46px); }
+.tooth { min-width: 0; }
+.chart { display: grid; gap: 14px; justify-items: center; width: 100%; padding: 4px 8px; }
 .arch { display: flex; gap: 6px; }
 .arch.upper { align-items: flex-end; }
 .arch.lower { align-items: flex-start; }
@@ -63,8 +67,10 @@
 .viewer-panes { display: grid; gap: 2px; min-height: 0; }
 .viewer-panes.n2 { grid-template-columns: 1fr 1fr; }
 .pane { margin: 0; display: grid; grid-template-rows: 1fr auto; min-height: 0; }
-.pane-img { overflow: auto; display: grid; place-items: center; min-height: 0; }
-.pane-img img { max-width: 100%; max-height: calc(100vh - 140px); transform-origin: center; transition: transform 150ms ease; }
+.viewer-panes { cursor: grab; touch-action: none; user-select: none; }
+.viewer-panes:active { cursor: grabbing; }
+.pane-img { overflow: hidden; display: grid; place-items: center; min-height: 0; }
+.pane-img img { max-width: 100%; max-height: calc(100vh - 140px); transform-origin: center; transition: transform 80ms ease; -webkit-user-drag: none; pointer-events: none; }
 .pane figcaption { padding: 10px 16px; font-size: 13px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 
 .drop { position: relative; display: grid; place-items: center; min-height: 180px; border: 1.5px dashed var(--field-border); border-radius: 18px; background: var(--soft); text-align: center; color: var(--ink-2); cursor: pointer; overflow: hidden; }
@@ -78,7 +84,7 @@
 
 /* şema kartı: solda şema, sağda seçili diş */
 .chart-layout { display: grid; gap: 40px; }
-.chart-col { display: grid; gap: 32px; justify-items: center; }
+.chart-col { display: grid; gap: 32px; justify-items: center; min-width: 0; }
 .chart-col .chart-legend { justify-self: stretch; justify-content: center; }
 .tooth-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; align-content: start; padding-top: 36px; border-top: 1px solid var(--line); }
 .tooth-panel > header { grid-column: 1 / -1; }

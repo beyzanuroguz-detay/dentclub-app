@@ -6,6 +6,7 @@ import { AccessLogService } from '../common/access-log.service';
 import { Database, DB } from '../db/db.module';
 import { anamnesisRecords, patients, prescriptions, rxTemplates, users } from '../db/schema';
 import { MessagesService } from '../settings/messages.service';
+import { MessageSender } from '../recall/message-sender';
 import type { PrescriptionParsed, RxTemplateParsed } from './rx.schema';
 
 const tplView = (t: typeof rxTemplates.$inferSelect): RxTemplate => ({ id: t.id, name: t.name, diagnosis: t.diagnosis, items: t.items as RxItem[], active: t.active });
@@ -16,6 +17,7 @@ export class RxService {
     @Inject(DB) private readonly db: Database,
     private readonly accessLog: AccessLogService,
     private readonly messages: MessagesService,
+    private readonly sender: MessageSender,
   ) {}
 
   async templates(all = false): Promise<RxTemplate[]> {
@@ -59,11 +61,18 @@ export class RxService {
     return this.one(r.id);
   }
 
-  /** Reçete bilgisi hastaya SMS ile gider; gönderim sağlayıcısı DENT-16 ile bağlanır (o zamana kadar kuyrukta). */
+  /** Reçete bilgisi hastaya SMS ile gider. Test modunda (kayit) gönderilmiş sayılmaz: smsAt yazılmaz, smsTest döner. */
   async sms(id: string, user: AuthUser): Promise<PrescriptionView> {
     const v = await this.one(id);
     if (!v.patient.phone) throw new BadRequestException('Hastanın telefonu yok.');
-    const text = rxSmsText(v, (await this.messages.channels()).clinicName);
+    const settings = await this.messages.channels();
+    const text = rxSmsText(v, settings.clinicName);
+    if (!this.sender.live) return { ...v, smsText: text, smsTest: true };
+    try {
+      await this.sender.send('SMS', v.patient.phone, text, settings);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
     await this.db.update(prescriptions).set({ smsAt: new Date(), smsText: text }).where(eq(prescriptions.id, id));
     await this.accessLog.log({ userId: user.id, patientId: v.patient.id, action: 'recete:sms', detail: `#${v.no}` });
     return this.one(id);

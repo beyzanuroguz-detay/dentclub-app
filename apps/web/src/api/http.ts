@@ -23,6 +23,23 @@ const store = {
 };
 
 let token = store.get();
+const PKEY = 'dentclub.hasta';
+let ptoken: string | null = (() => { try { return localStorage.getItem(PKEY); } catch { return null; } })();
+const setPtoken = (t: string | null) => {
+  ptoken = t;
+  try { if (t) localStorage.setItem(PKEY, t); else localStorage.removeItem(PKEY); } catch { /* bellekte kalır */ }
+};
+
+/** Hasta portalı istekleri hasta token'ı ile gider; 401'de oturum kapanır. */
+async function pcall<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(BASE + path, { ...init, headers: { 'Content-Type': 'application/json', ...(ptoken ? { Authorization: `Bearer ${ptoken}` } : {}) } });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401) setPtoken(null);
+    throw new ApiError(res.status, typeof body?.message === 'string' ? body.message : 'Bir hata oluştu.', body?.fields ?? []);
+  }
+  return body as T;
+}
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(BASE + path, {
@@ -76,6 +93,7 @@ export const httpApi: Api = {
   searchPatients: (q) => call(`/patients?q=${encodeURIComponent(q)}`),
   quickPatient: (input) => call('/patients/quick', json('POST', input)),
   reports: (period) => call(`/reports/summary?period=${period}`),
+  reportDetail: (from, to) => call(`/reports/detail?from=${from}&to=${to}`),
   listPatients: ({ q, page, pageSize = 20, filter }) =>
     call(`/patients/list?q=${encodeURIComponent(q)}&page=${page}&pageSize=${pageSize}&filter=${filter}`),
   getPatient: (id) => call(`/patients/${id}`),
@@ -153,6 +171,30 @@ export const httpApi: Api = {
   readNotifications: (ids) => call('/notifications/read', json('POST', { ids })),
   pushKey: () => call('/push/key'),
   pushSubscribe: (sub) => call('/push/subscribe', json('POST', sub)),
+  stockOverview: () => call('/stock/overview'),
+  stockItems: (all) => call(`/stock/items${all ? '?all=1' : ''}`),
+  saveStockItem: (input, id) => call(id ? `/stock/items/${id}` : '/stock/items', json(id ? 'PATCH' : 'POST', input)),
+  receiveStock: (id, input) => call(`/stock/items/${id}/receive`, json('POST', input)),
+  adjustStock: (id, input) => call(`/stock/items/${id}/adjust`, json('POST', input)),
+  toggleOrdered: (id) => call(`/stock/items/${id}/ordered`, { method: 'POST' }),
+  stockOrders: () => call('/stock/orders'),
+  stockMoves: (q) => call(`/stock/moves?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  stockLots: () => call('/stock/lots'),
+  devices: () => call('/devices'),
+  saveDevice: (input, id) => call(id ? `/devices/${id}` : '/devices', json(id ? 'PATCH' : 'POST', input)),
+  addDeviceEvent: (id, input) => call(`/devices/${id}/events`, json('POST', input)),
+  autoclaveCycles: (q) => call(`/autoclave?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
+  async addAutoclaveCycle(input, receipt) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(input)) if (v != null && v !== '') fd.append(k, String(v));
+    if (receipt) fd.append('receipt', receipt);
+    return call('/autoclave', { method: 'POST', body: fd });
+  },
+  async receiptBlob(id) {
+    const res = await fetch(`${BASE}/autoclave/${id}/receipt`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new ApiError(res.status, 'Fiş açılamadı.');
+    return res.blob();
+  },
   labs: (all) => call(`/labs${all ? '?all=1' : ''}`),
   saveLab: (input, id) => call(id ? `/labs/${id}` : '/labs', json(id ? 'PATCH' : 'POST', input)),
   labOrders: (q) => call(`/lab/orders?${new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][])}`),
@@ -163,6 +205,9 @@ export const httpApi: Api = {
   cancelPayment: (id, reason) => call(`/payments/${id}/cancel`, json('POST', { reason })),
   savePaymentPlan: (planId, input) => call(`/plans/${planId}/payment-plan`, json('PUT', input)),
   paymentOverview: (day) => call(`/payments/overview${day ? `?day=${day}` : ''}`),
+  closeCashDay: (input) => call('/cash/close', json('POST', input)),
+  earnings: (month) => call(`/earnings?month=${month}`),
+  lockEarnings: (month) => call(`/earnings/${month}/lock`, json('POST', {})),
   remindInstallment: (id) => call(`/installments/${id}/remind`, json('POST', {})),
   recall: () => call('/recall'),
   sendRecall: (kind, patientIds) => call('/recall/send', json('POST', { kind, patientIds })),
@@ -176,4 +221,30 @@ export const httpApi: Api = {
   prescriptions: (pid) => call(`/patients/${pid}/prescriptions`),
   createPrescription: (pid, input) => call(`/patients/${pid}/prescriptions`, json('POST', input)),
   sendPrescriptionSms: (id) => call(`/prescriptions/${id}/sms`, json('POST', {})),
+  portalRequestCode: (phone) => pcall('/portal/auth/code', json('POST', { phone })),
+  async portalVerify(phone, code, patientId) {
+    const r = await pcall<{ token?: string; choices?: { id: string; name: string }[] }>('/portal/auth/verify', json('POST', { phone, code, patientId }));
+    if (r.token) setPtoken(r.token);
+    return { choices: r.choices };
+  },
+  portalSignedIn: () => !!ptoken,
+  portalLogout: () => setPtoken(null),
+  portalHome: () => pcall('/portal/me'),
+  portalReply: (id, reply) => pcall(`/portal/appointments/${id}/reply`, json('POST', { reply })),
+  portalRequest: (input) => pcall('/portal/requests', json('POST', input)),
+  publicRequest: (input) => pcall('/public/appointment-requests', json('POST', input)),
+  portalPlans: () => pcall('/portal/plans'),
+  portalAnamnesis: () => pcall('/portal/anamnesis'),
+  portalSaveAnamnesis: (d) => pcall('/portal/anamnesis', json('PUT', d)),
+  portalConsents: () => pcall('/portal/consents'),
+  portalSignConsent: (input) => pcall('/portal/consents', json('POST', input)),
+  portalAftercare: () => pcall('/portal/aftercare'),
+  appointmentRequests: (status) => call(`/appointment-requests${status ? `?status=${status}` : ''}`),
+  closeAppointmentRequest: (id, status) => call(`/appointment-requests/${id}/close`, json('POST', { status })),
+  perioExams: (id) => call(`/patients/${id}/perio`),
+  createPerioExam: (id, input) => call(`/patients/${id}/perio`, json('POST', input)),
+  loyalty: (id) => call(`/patients/${id}/loyalty`),
+  addLoyaltyMove: (id, input) => call(`/patients/${id}/loyalty/moves`, json('POST', input)),
+  addLoyaltyOffer: (id, input) => call(`/patients/${id}/loyalty/offers`, json('POST', input)),
+  closeLoyaltyOffer: (id, status) => call(`/loyalty-offers/${id}/close`, json('POST', { status })),
 };

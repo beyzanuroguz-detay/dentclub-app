@@ -99,6 +99,34 @@
       "when": 1796673636893,
       "tag": "0013_mesaj_saati",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796715721834,
+      "tag": "0014_stok",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796721012926,
+      "tag": "0015_hasta_portal",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796727863286,
+      "tag": "0016_kasa_hakedis",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796730824790,
+      "tag": "0017_sadakat_perio",
+      "breakpoints": true
     }
   ]
 }

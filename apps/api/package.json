@@ -11,7 +11,9 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "nest build && node dist/db/seed.js"
+    "db:seed": "nest build && node dist/db/seed.js",
+    "db:mock": "nest build && node dist/db/mock.js",
+    "db:mock:sil": "nest build && node dist/db/mock.js sil"
   },
   "dependencies": {
     "@dentclub/shared": "workspace:*",

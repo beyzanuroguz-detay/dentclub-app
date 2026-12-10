@@ -12,6 +12,7 @@ import { Database, DB } from '../db/db.module';
 import { installments, labOrders, openingBalances, patients, paymentPlans, payments, treatmentPlans, users } from '../db/schema';
 import { NotificationsService } from '../mobile/notifications.service';
 import { PlansService } from '../plans/plans.service';
+import { assertPeriodOpen, EarningsService } from './earnings.service';
 import type { PaymentParsed, PaymentPlanParsed } from './payments.schema';
 
 const creator = alias(users, 'creator');
@@ -29,6 +30,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     private readonly accessLog: AccessLogService,
     private readonly plans: PlansService,
     private readonly notifications: NotificationsService,
+    private readonly earnings: EarningsService,
   ) {}
 
   onModuleInit() {
@@ -50,7 +52,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const pays = await this.paymentViews(eq(payments.patientId, patientId));
     const [ob] = await this.db.select({ k: sql<number>`coalesce(sum(${openingBalances.amountKurus}), 0)::int` }).from(openingBalances).where(eq(openingBalances.patientId, patientId));
     const pp = await this.paymentPlansOf(plans.map((x) => x.id));
-    const net = (planId: string | null) => pays.filter((x) => !x.cancelledAt && x.planId === planId).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+    // Plan revize edilince ödemeler eski sürümde kalır: ödeme, aynı kökün onaylı sürümüne sayılır; onaylı sürüm yoksa genel ödemedir.
+    const roots = new Map((await this.db.select({ id: treatmentPlans.id, root: treatmentPlans.rootId }).from(treatmentPlans).where(eq(treatmentPlans.patientId, patientId))).map((r) => [r.id, r.root]));
+    const byRoot = new Map(plans.map((pl) => [roots.get(pl.id), pl.id]));
+    const owner = (planId: string | null) => (planId ? byRoot.get(roots.get(planId)) ?? null : null);
+    const net = (planId: string | null) => pays.filter((x) => !x.cancelledAt && owner(x.planId) === planId).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
     let lateKurus = 0;
     const accounts: PlanAccount[] = plans.map((pl) => {
       const paid = net(pl.id);
@@ -90,6 +96,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const [p] = await this.db.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId));
     if (!p) throw new NotFoundException('Hasta bulunamadı.');
     if (input.paidAt > clinicToday()) throw new BadRequestException('İleri tarihli ödeme girilemez.');
+    await assertPeriodOpen(this.db, input.paidAt);
     if (input.planId) {
       const [pl] = await this.db.select({ patientId: treatmentPlans.patientId, status: treatmentPlans.status }).from(treatmentPlans).where(eq(treatmentPlans.id, input.planId));
       if (!pl || pl.patientId !== patientId) throw new BadRequestException('Plan bu hastaya ait değil.');
@@ -101,6 +108,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async cancelPayment(id: string, reason: string, user: AuthUser): Promise<PaymentView> {
+    const [cur] = await this.db.select({ paidAt: payments.paidAt }).from(payments).where(eq(payments.id, id));
+    if (cur) await assertPeriodOpen(this.db, cur.paidAt);
     const [row] = await this.db.update(payments).set({ cancelledAt: new Date(), cancelledById: user.id, cancelReason: reason }).where(and(eq(payments.id, id), isNull(payments.cancelledAt))).returning();
     if (!row) throw new NotFoundException('Ödeme bulunamadı ya da zaten iptal.');
     await this.accessLog.log({ userId: user.id, patientId: row.patientId, action: 'odeme:iptal', detail: reason });
@@ -116,7 +125,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const dayTotals: Partial<Record<PaymentMethod, number>> = {};
     for (const x of list) dayTotals[x.method] = (dayTotals[x.method] ?? 0) + (x.refund ? -x.amountKurus : x.amountKurus);
     await this.accessLog.log({ userId: user.id, patientId: null, action: 'odeme:geciken-liste' });
-    return { late: dues.filter((d) => d.lateDays > 0), upcoming: dues.filter((d) => d.lateDays === 0), day, dayTotals, dayPayments: list as PaymentOverview['dayPayments'] };
+    return { late: dues.filter((d) => d.lateDays > 0), upcoming: dues.filter((d) => d.lateDays === 0), day, dayTotals, dayPayments: list as PaymentOverview['dayPayments'], closing: await this.earnings.closing(day) };
   }
 
   /** Hastaya hatırlatma kaydı; mesaj metninde tutar yer almaz (gönderim kanalı bağlanınca gider). */
@@ -163,7 +172,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   // ── yardımcılar ──
   private async dueInstallments(today: string, until: string, doctorId: string | null): Promise<DueInstallment[]> {
     const rows = await this.db
-      .select({ i: installments, pp: paymentPlans, planTitle: treatmentPlans.title, doctorId: treatmentPlans.doctorId, doctorName: users.fullName, pid: patients.id, f: patients.firstName, l: patients.lastName, phone: patients.phone })
+      .select({ i: installments, pp: paymentPlans, planTitle: treatmentPlans.title, doctorId: treatmentPlans.doctorId, rootId: treatmentPlans.rootId, doctorName: users.fullName, pid: patients.id, f: patients.firstName, l: patients.lastName, phone: patients.phone })
       .from(installments)
       .innerJoin(paymentPlans, eq(paymentPlans.id, installments.paymentPlanId))
       .innerJoin(treatmentPlans, eq(treatmentPlans.id, paymentPlans.planId))
@@ -173,9 +182,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       .orderBy(asc(installments.dueDate));
     if (!rows.length) return [];
     const planIds = [...new Set(rows.map((r) => r.pp.planId))];
-    const paid = await this.db
-      .select({ planId: payments.planId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${payments.amountKurus} else ${payments.amountKurus} end), 0)::int` })
-      .from(payments).where(and(inArray(payments.planId, planIds), isNull(payments.cancelledAt))).groupBy(payments.planId);
+    const rootOf = new Map(rows.map((r) => [r.pp.planId, r.rootId]));
+    const paidPlan = alias(treatmentPlans, 'paid_plan');
+    const paidRows = await this.db
+      .select({ root: paidPlan.rootId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${payments.amountKurus} else ${payments.amountKurus} end), 0)::int` })
+      .from(payments).innerJoin(paidPlan, eq(paidPlan.id, payments.planId))
+      .where(and(inArray(paidPlan.rootId, [...new Set(rootOf.values())]), isNull(payments.cancelledAt))).groupBy(paidPlan.rootId);
+    const paid = planIds.map((planId) => ({ planId, k: paidRows.find((x) => x.root === rootOf.get(planId))?.k ?? 0 }));
     const out: DueInstallment[] = [];
     for (const planId of planIds) {
       const mine = rows.filter((r) => r.pp.planId === planId);

@@ -1,4 +1,4 @@
-import { PATIENT_SOURCE_LABELS, type ReportPeriod, type ReportSummary } from '@dentclub/shared';
+import { type ReportPeriod, type ReportSummary } from '@dentclub/shared';
 import { useEffect, useId, useState } from 'react';
 import { api } from '../api';
 import { Avatar } from './Avatar';
@@ -12,12 +12,9 @@ const PERIODS: { key: ReportPeriod; label: string; unit: string }[] = [
 ];
 
 /** Bugün ekranındaki rapor kartları (yalnız rapor:oku yetkisi olanlar). */
-export function Reports({ toneOf }: { toneOf(doctorId: string): number | null }) {
-  const [period, setPeriod] = useState<ReportPeriod>('week');
+export function Reports({ toneOf, period }: { toneOf(doctorId: string): number | null; period: ReportPeriod }) {
   const [data, setData] = useState<ReportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Grafikte seçili sütun; seçim yoksa içinde bulunulan gün/hafta. */
-  const [picked, setPicked] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -28,70 +25,15 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
   }, [period]);
 
   const p = PERIODS.find((x) => x.key === period)!;
-  const maxBucket = Math.max(1, ...(data?.buckets.map((b) => b.count) ?? [1]));
-  const maxSource = Math.max(1, ...(data?.sources.map((s) => s.count) ?? [1]));
   const rates = data?.noShow.filter((n) => n.rate !== null) as { weekStart: string; rate: number }[] | undefined;
   const last = rates?.[rates.length - 1];
   const prev = rates?.[rates.length - 2];
-  const peak = data ? data.buckets.reduce((a, b) => (b.count > a.count ? b : a), data.buckets[0]) : null;
-
-  const selected = data?.buckets.some((b) => b.start === picked) ? picked : data?.buckets.find((b) => b.isCurrent)?.start;
-  const isOn = (b: ReportSummary['buckets'][number]) => b.start === selected;
 
   return (
-    <section className="reports" aria-labelledby="rap-h">
-      <div className="reports-head">
-        <h2 id="rap-h">Raporlar</h2>
-        <div className="seg" role="group" aria-label="Dönem">
-          {PERIODS.map((x) => (
-            <button key={x.key} type="button" aria-pressed={period === x.key} onClick={() => setPeriod(x.key)}>
-              {x.label}
-            </button>
-          ))}
-        </div>
-      </div>
+    <section className="reports" aria-label="Dönem özeti">
       {error && <div className="alert" role="alert">{error}</div>}
 
       <div className="rcards stagger">
-        <article className="glass card rcard">
-          <header>
-            <h3>{period === 'quarter' ? 'Haftalara göre randevu' : 'Günlere göre randevu'}</h3>
-            {data && <span>{data.total} randevu · {p.unit} {data.previousTotal}</span>}
-          </header>
-          <div className="bars" role="group" aria-label="Sütun seç">
-            {data?.buckets.map((b) => (
-              <button type="button" key={b.start} className="bar-col" aria-pressed={isOn(b)} aria-label={`${b.label}: ${b.count} randevu`} title={`${b.label}: ${b.count} randevu`} onClick={() => setPicked(b.start)}>
-                <i style={{ height: `${(b.count / maxBucket) * 100}%` }}>{(isOn(b) || b === peak) && b.count > 0 && <span>{b.count}</span>}</i>
-              </button>
-            ))}
-          </div>
-          <div className={`bar-labels ${data && data.buckets.length > 14 ? 'sparse' : ''}`}>
-            {data?.buckets.map((b, i) => (
-              <span key={b.start} className={isOn(b) ? 'cur' : ''}>
-                {data.buckets.length > 14 && i % 5 !== 0 && !isOn(b) ? '' : b.isCurrent && period === 'week' ? 'Bugün' : b.label}
-              </span>
-            ))}
-          </div>
-        </article>
-
-        <article className="glass card rcard">
-          <header>
-            <h3>Yeni hastalar nereden geldi?</h3>
-            {data && <span>{data.newPatients} yeni hasta</span>}
-          </header>
-          {data && !data.sources.length && <p className="muted">Bu dönemde yeni hasta kaydı yok.</p>}
-          <div className="hbars">
-            {data?.sources.map((s, i) => (
-              <div key={s.source} className="hbar">
-                <span>{PATIENT_SOURCE_LABELS[s.source]}</span>
-                <div title={`${PATIENT_SOURCE_LABELS[s.source]}: ${s.count}`}>
-                  <i style={{ width: `${(s.count / maxSource) * 100}%` }} className={i === 0 ? 'top' : ''} />
-                </div>
-                <b>{s.count}</b>
-              </div>
-            ))}
-          </div>
-        </article>
 
         <article className="glass card rcard">
           <header>
@@ -124,7 +66,6 @@ export function Reports({ toneOf }: { toneOf(doctorId: string): number | null })
               </div>
             ))}
           </div>
-          <p className="muted small">Teklif kabul oranı ve geciken taksitler, tedavi planı (DENT-9) ve ödeme takibi (DENT-16) modülleriyle eklenecek.</p>
         </article>
       </div>
     </section>

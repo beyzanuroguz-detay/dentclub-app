@@ -17,7 +17,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { Database, DB } from '../db/db.module';
-import { patients, planItems, planOptions, priceItems, treatmentPlans, users } from '../db/schema';
+import { patients, paymentPlans, planItems, planOptions, priceItems, treatmentPlans, users } from '../db/schema';
 import type { PlanParsed, PriceItemParsed, RejectParsed } from './plans.schema';
 
 const doctor = alias(users, 'doctor');
@@ -130,6 +130,8 @@ export class PlansService {
         .values({ rootId: cur.rootId, version: cur.version + 1, patientId: cur.patientId, doctorId, title: input.title, status: 'TEKLIF', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote, createdById: user.id })
         .returning({ id: treatmentPlans.id });
       await this.writeOptions(tx, p.id, input, user, oldPrices);
+      // Ödeme planı (peşinat, taksitler) yeni sürüme taşınır; ödemeler kök üzerinden sayılır.
+      await tx.update(paymentPlans).set({ planId: p.id }).where(eq(paymentPlans.planId, id));
       return p.id;
     });
     await this.accessLog.log({ userId: user.id, patientId: cur.patientId, action: newId === id ? 'plan:guncelle' : 'plan:yeni-surum', detail: input.title });

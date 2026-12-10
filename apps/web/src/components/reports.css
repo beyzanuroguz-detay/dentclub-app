@@ -1,31 +1,11 @@
 .reports { display: grid; gap: 24px; }
 .reports-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.rcards { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.rcard:nth-child(1) { order: 0; }
-.rcard:nth-child(4) { order: 1; }
-.rcard:nth-child(2) { order: 2; }
-.rcard:nth-child(3) { order: 3; }
+.rcards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
 .rcard header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
 .rcard h3 { font-size: 16px; }
 .rcard header span { font-size: 13px; color: var(--ink-2); }
 .muted.small { margin: 0; font-size: 12.5px; }
 
-.bars { height: 200px; display: flex; align-items: stretch; gap: 8px; padding-top: 24px; border-bottom: 1px solid var(--line); }
-.bar-col { flex: 1; max-width: 48px; margin: 0 auto; padding: 0; border: 0; background: none; display: flex; align-items: flex-end; cursor: pointer; border-radius: 8px; }
-.bar-col i { position: relative; width: 100%; min-height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--pudra) 36%, transparent); transition: height 300ms ease; font-style: normal; }
-.bar-col:hover i { background: color-mix(in srgb, var(--pudra) 60%, transparent); }
-.bar-col[aria-pressed='true'] i { background: var(--grad); }
-.bar-col span { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 12px; white-space: nowrap; color: var(--ink); }
-.bar-labels { display: flex; gap: 10px; font-size: 12px; color: var(--ink-2); text-align: center; }
-.bar-labels span { flex: 1; max-width: 56px; margin: 0 auto; white-space: nowrap; }
-.bar-labels .cur { color: var(--ink); font-weight: 400; }
-
-.hbars { display: grid; gap: 12px; }
-.hbar { display: grid; grid-template-columns: 110px minmax(0, 1fr) 36px; gap: 12px; align-items: center; font-size: 13.5px; }
-.hbar div { height: 10px; border-radius: 999px; background: var(--soft); }
-.hbar i { display: block; height: 100%; min-width: 8px; border-radius: 999px; background: color-mix(in srgb, var(--pudra) 60%, transparent); }
-.hbar i.top { background: var(--grad); }
-.hbar b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 400; }
 
 .kpi { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .kpi b { font-size: 32px; font-weight: 300; line-height: 1; }

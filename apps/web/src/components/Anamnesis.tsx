@@ -13,7 +13,8 @@ import {
   type AnamnesisView,
 } from '@dentclub/shared';
 import { AlertTriangle, BellRing, Check, History, X } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useDismiss } from './useDismiss';
 import { api, ApiError } from '../api';
 import { hm, shortDay } from '../format';
 import { useSession } from '../session';
@@ -40,12 +41,9 @@ export function AlertTag({ patientId, alerts, view, onView }: { patientId: strin
   const [writing, setWriting] = useState(false);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [open]);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(wrap, open, close);
   if (!alerts.length) return null;
   const ov = view?.overriddenToday;
 
@@ -60,13 +58,14 @@ export function AlertTag({ patientId, alerts, view, onView }: { patientId: strin
   }
 
   return (
-    <span className="alert-tag-wrap">
+    <span className="alert-tag-wrap" ref={wrap}>
       <button type="button" className={`alert-tag ${ov ? 'passed' : ''}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         {ov ? <Check size={14} strokeWidth={1.75} aria-hidden="true" /> : <AlertTriangle size={14} strokeWidth={1.75} aria-hidden="true" />}
         {alerts.length} uyarı{ov ? ' · geçildi' : ''}
       </button>
       {open && (
         <div className="alert-pop" role="dialog" aria-label="Kritik uyarılar">
+          <button type="button" className="icon-btn small plain pop-close" onClick={close} aria-label="Kapat"><X size={16} strokeWidth={1.25} /></button>
           <span className="label-caps">Anamnezden{view?.current ? ` · ${shortDay(view.current.at)}` : ''}</span>
           <ul>{alerts.map((a) => <li key={a}>{a}</li>)}</ul>
           {ov && <p className="muted">Bugün geçildi: “{ov.reason}” · {ov.by}, {hm(ov.at)}</p>}
@@ -231,7 +230,7 @@ function Seg<T extends Record<string, string>>({ map, value, onChange, label }: 
 }
 
 /** Anamnez formu. Her kayıt yeni sürüm açar; mevcut bilgiler başlangıç olarak gelir. */
-function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: string; initial: AnamnesisData; onClose(): void; onSaved(v: AnamnesisView): void }) {
+export function AnamnesisForm<V = AnamnesisView>({ patientId, initial, onClose, onSaved, save, hint }: { patientId: string; initial: AnamnesisData; onClose(): void; onSaved(v: V): void; save?(d: AnamnesisData): Promise<V>; hint?: string }) {
   const [d, setD] = useState<AnamnesisData>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -242,7 +241,7 @@ function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: st
     e.preventDefault();
     setBusy(true);
     try {
-      onSaved(await api.saveAnamnesis(patientId, d));
+      onSaved(save ? await save(d) : ((await api.saveAnamnesis(patientId, d)) as V));
     } catch (x) {
       setError(x instanceof ApiError ? [x.message, ...x.fields.map((f) => f.message)].join(' ') : 'Kaydedilemedi.');
       setBusy(false);
@@ -257,7 +256,7 @@ function AnamnesisForm({ patientId, initial, onClose, onSaved }: { patientId: st
             <h2 id="af-title">Anamnez</h2>
             <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
           </header>
-          <p className="muted" style={{ margin: 0 }}>Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.</p>
+          <p className="muted" style={{ margin: 0 }}>{hint ?? 'Hastaya tek tek sorun. Kayıt yeni sürüm olarak saklanır; önceki sürüm silinmez.'}</p>
           {error && <div className="alert" role="alert">{error}</div>}
 
           <Section title="Hastalıklar">

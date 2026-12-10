@@ -82,6 +82,9 @@ Son güncelleme: 8 Aralık 2026
 - Aylık ızgarada her günde randevu sayısı ve hekim noktaları var. Bir güne tıklayınca Gün görünümü açılır.
 - Sadece tıklanan gün çerçeveli. Bugün sadece nokta ve "Bugün" yazısıyla belli.
 
+### Seçim alanları
+- Her seçim components/ui `Select` ile yapılır (yerel select listesi kullanılmaz). Liste kart zemininde, grup başlıklı, seçili satırda tik.
+
 ### Randevu bloğu
 - Zemin ve sol çizgi hekim renginde (doc-N, alttaki hekim tonları). Durum yalnız sağ üstteki noktanın renginde (st-* : Planlandı gri, Onaylandı mor, Geldi amber, Odada mavi, Tamamlandı yeşil, Gelmedi/İptal kırmızı).
 

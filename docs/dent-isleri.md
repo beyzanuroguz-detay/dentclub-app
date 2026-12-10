@@ -61,3 +61,4 @@ DENT-53: kodun `detayyazilim/DisPlan` reposuna aktarılması, README ve günlük
 
 DENT-57: bir haftalık mock veri ekleme/silme komutu (`db:mock`, `db:mock:sil`).
 DENT-58: takvim bloğu hekim renginde, durum yalnız noktada.
+DENT-59: ortak Select tasarıma uygun açılır liste.

@@ -49,9 +49,9 @@ button.month-day:focus-visible { box-shadow: var(--ring); }
   .month-count { font-size: 14px; }
 }
 
-/* blok: durum renginde zemin ve sol çizgi */
-.blk { position: absolute; z-index: 1; overflow: hidden; display: grid; align-content: start; padding: 4px 8px; border: 0; border-left: 4px solid var(--doc, var(--c)); border-radius: 8px; background: color-mix(in srgb, var(--c) 26%, var(--card)); color: var(--ink); text-align: start; cursor: pointer; font-size: 12px; line-height: 1.4; transition: background-color var(--ease); }
-.blk:hover { background: color-mix(in srgb, var(--c) 36%, var(--card)); z-index: 2; }
+/* blok: zemin ve sol çizgi hekim renginde, durum yalnız noktada (.st-dot) */
+.blk { position: absolute; z-index: 1; overflow: hidden; display: grid; align-content: start; padding: 4px 8px; border: 0; border-left: 4px solid var(--doc, var(--c)); border-radius: 8px; background: color-mix(in srgb, var(--doc, var(--c)) 22%, var(--card)); color: var(--ink); text-align: start; cursor: pointer; font-size: 12px; line-height: 1.4; transition: background-color var(--ease); }
+.blk:hover { background: color-mix(in srgb, var(--doc, var(--c)) 32%, var(--card)); z-index: 2; }
 .blk:focus-visible { box-shadow: var(--ring); }
 .blk.short { display: flex; align-items: center; gap: 8px; padding: 0 8px; white-space: nowrap; }
 .blk.short .blk-meta, .blk.compact .blk-meta { display: none; }
@@ -66,6 +66,8 @@ button.month-day:focus-visible { box-shadow: var(--ring); }
 .blk-flag { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; color: color-mix(in srgb, var(--bad) var(--badge-text), var(--ink)); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .blk-flag > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .blk-flag svg { flex: none; }
+.st-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--c); }
+.blk.short .st-dot { order: 2; }
 .doc-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--doc); }
 .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--erik); pointer-events: none; z-index: 2; }
 .now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--erik); }

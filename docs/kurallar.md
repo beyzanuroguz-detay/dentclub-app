@@ -82,6 +82,9 @@ Son güncelleme: 8 Aralık 2026
 - Aylık ızgarada her günde randevu sayısı ve hekim noktaları var. Bir güne tıklayınca Gün görünümü açılır.
 - Sadece tıklanan gün çerçeveli. Bugün sadece nokta ve "Bugün" yazısıyla belli.
 
+### Randevu bloğu
+- Zemin ve sol çizgi hekim renginde (doc-N, alttaki hekim tonları). Durum yalnız sağ üstteki noktanın renginde (st-* : Planlandı gri, Onaylandı mor, Geldi amber, Odada mavi, Tamamlandı yeşil, Gelmedi/İptal kırmızı).
+
 ### Mesai dışı
 - Analiz formu (s.13) mesaiye uyumlu randevu istiyor.
 - Mesai dışı saatler düz soluk zeminle gösterilir, taralı değil.

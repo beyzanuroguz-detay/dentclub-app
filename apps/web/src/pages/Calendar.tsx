@@ -156,7 +156,7 @@ export function Calendar({ date, onDate, meta, toneOf, version, onSlot, onNew }:
                   <span>{flag}</span>
                 </span>
               )}
-              {view === 'hafta' && <i className={`doc-dot doc-${toneOf(a.doctor.id) ?? 1}`} aria-hidden="true" />}
+              <i className="st-dot" title={APPOINTMENT_STATUS_LABELS[a.status]} aria-hidden="true" />
             </span>
             <strong>{a.patient.name}</strong>
             <span className="blk-meta">{[a.procedure?.name, a.unit?.name].filter(Boolean).join(' · ')}</span>

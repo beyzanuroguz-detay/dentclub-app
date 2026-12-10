@@ -60,3 +60,4 @@ Jira'da "Tamam" durumundaki her işin kodu `main`'de. Kendi commit'i olmayan üs
 DENT-53: kodun `detayyazilim/DisPlan` reposuna aktarılması, README ve günlük commit kuralı.
 
 DENT-57: bir haftalık mock veri ekleme/silme komutu (`db:mock`, `db:mock:sil`).
+DENT-58: takvim bloğu hekim renginde, durum yalnız noktada.

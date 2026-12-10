@@ -7,7 +7,7 @@ import {
   EARNING_RULES, type EarningsView,
   type DueInstallment, type PatientAccount, type PaymentMethod, type PaymentOverview, type PaymentPlanType, type PlanAccount,
 } from '@dentclub/shared';
-import { AlertTriangle, Ban, BellRing, Plus, X } from 'lucide-react';
+import { AlertTriangle, Ban, BellRing, HandCoins, Plus, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { clinicDate } from '../format';
@@ -34,6 +34,8 @@ export function AccountTab({ patientId, onToast, onAccount }: { patientId: strin
   const [acc, setAcc] = useState<PatientAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState<string | null | undefined>(undefined);
+  const [prefill, setPrefill] = useState<{ amountKurus: number; note: string } | null>(null);
+  const payFor = (planId: string, amountKurus: number, note: string) => { setPrefill({ amountKurus, note }); setPaying(planId); };
   const [planning, setPlanning] = useState<PlanAccount | null>(null);
   const load = () => api.account(patientId).then((a) => { setAcc(a); onAccount?.(a); }, (e) => setError(e.message));
   useEffect(() => { load(); }, [patientId]);
@@ -47,7 +49,7 @@ export function AccountTab({ patientId, onToast, onAccount }: { patientId: strin
     <div className="glass card pay">
       <div className="card-head">
         <div><h2>Ödemeler</h2><span className="muted">Hastanın tedavi tutarı, yaptığı ödemeler ve kalan borcu. Klinikte alınan ödemeyi "Ödeme al" ile kaydedin.</span></div>
-        {can('odeme:yaz') && <button className="btn primary small" onClick={() => setPaying(null)}><Plus size={14} strokeWidth={1.5} />Ödeme al</button>}
+        {can('odeme:yaz') && <button className="btn primary small" onClick={() => { setPrefill(null); setPaying(null); }}><Plus size={14} strokeWidth={1.5} />Ödeme al</button>}
       </div>
       {error && <div className="alert" role="alert">{error}</div>}
       <div className="pay-sum">
@@ -67,19 +69,32 @@ export function AccountTab({ patientId, onToast, onAccount }: { patientId: strin
             <div><strong>{p.title}</strong> <small className="muted">{p.doctor.name}</small></div>
             <span>{tl(p.paidKurus)} / {tl(p.totalKurus)} · kalan <b>{tl(p.remainingKurus)}</b></span>
             {can('odeme:yaz') && <button className="btn small" onClick={() => setPlanning(p)}>{p.paymentPlan ? 'Ödeme planını değiştir' : 'Ödeme planı'}</button>}
-            {can('odeme:yaz') && <button className="btn small" onClick={() => setPaying(p.planId)}>Ödeme al</button>}
+            {can('odeme:yaz') && <button className="btn small" onClick={() => { setPrefill(null); setPaying(p.planId); }}>Ödeme al</button>}
           </header>
           {p.paymentPlan && (
             <table className="pay-table">
               <caption>{PAYMENT_PLAN_TYPES[p.paymentPlan.type]}{p.paymentPlan.downKurus ? ` · peşinat ${tl(p.paymentPlan.downKurus)}` : ''}{p.paymentPlan.note ? ` · ${p.paymentPlan.note}` : ''}</caption>
-              <thead><tr><th>#</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Durum</th></tr></thead>
+              <thead><tr><th>#</th><th>Vade</th><th>Tutar</th><th>Ödenen</th><th>Durum</th><th><span className="sr">İşlem</span></th></tr></thead>
               <tbody>
+                {p.paymentPlan.downKurus > 0 && (() => {
+                  const dp = Math.min(p.paymentPlan.downKurus, Math.max(0, p.paidKurus));
+                  const st = dp >= p.paymentPlan.downKurus ? 'ODENDI' : dp > 0 ? 'KISMI' : 'BEKLIYOR';
+                  return (
+                    <tr><td>P</td><td>Peşinat</td><td>{tl(p.paymentPlan.downKurus)}</td><td>{tl(dp)}</td>
+                      <td><span className={`badge tiny ${ST[st][0]}`}>{ST[st][1]}</span></td>
+                      <td>{can('odeme:yaz') && st !== 'ODENDI' && <PayBtn label="Peşinat" onClick={() => payFor(p.planId, p.paymentPlan!.downKurus - dp, 'Peşinat')} />}</td></tr>
+                  );
+                })()}
                 {p.paymentPlan.installments.map((i) => (
                   <tr key={i.id}><td>{i.no}</td><td>{dt(i.dueDate)}</td><td>{tl(i.amountKurus)}</td><td>{tl(i.paidKurus)}</td>
-                    <td><span className={`badge tiny ${ST[i.status][0]}`}>{ST[i.status][1]}{i.lateDays ? ` ${i.lateDays} gün` : ''}</span></td></tr>
+                    <td><span className={`badge tiny ${ST[i.status][0]}`}>{ST[i.status][1]}{i.lateDays ? ` ${i.lateDays} gün` : ''}</span></td>
+                    <td>{can('odeme:yaz') && i.status !== 'ODENDI' && <PayBtn label={`${i.no}. taksit`} onClick={() => payFor(p.planId, i.amountKurus - i.paidKurus, `${i.no}. taksit`)} />}</td></tr>
                 ))}
               </tbody>
             </table>
+          )}
+          {p.paymentPlan && p.paymentPlan.downKurus + p.paymentPlan.installments.reduce((n, i) => n + i.amountKurus, 0) !== p.totalKurus && (
+            <p className="note-line small">Tedavi tutarı ({tl(p.totalKurus)}) ödeme planı toplamıyla uyuşmuyor; "Ödeme planını değiştir" ile güncelleyin.</p>
           )}
         </section>
       ))}
@@ -96,10 +111,14 @@ export function AccountTab({ patientId, onToast, onAccount }: { patientId: strin
           </li>
         ))}
       </ul>
-      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Ödeme kaydedildi.'); load(); }} />}
+      {paying !== undefined && <PaymentDialog acc={acc} planId={paying} prefill={prefill} onClose={() => setPaying(undefined)} onSaved={() => { setPaying(undefined); onToast('Ödeme kaydedildi.'); load(); }} />}
       {planning && <PlanDialog plan={planning} onClose={() => setPlanning(null)} onSaved={() => { setPlanning(null); onToast('Ödeme planı kaydedildi.'); load(); }} />}
     </div>
   );
+}
+
+function PayBtn({ label, onClick }: { label: string; onClick(): void }) {
+  return <button type="button" className="icon-btn small plain" onClick={onClick} aria-label={`${label} için ödeme al`} title={`${label} için ödeme al`}><HandCoins size={14} strokeWidth={1.5} /></button>;
 }
 
 function Stat({ label, v, strong, tone }: { label: string; v: string; strong?: boolean; tone?: string }) {
@@ -121,8 +140,8 @@ export function Sheet({ title, onClose, onSubmit, error, children }: { title: st
 }
 
 /** Ö-03 Tahsilat girişi. */
-function PaymentDialog({ acc, planId, onClose, onSaved }: { acc: PatientAccount; planId: string | null; onClose(): void; onSaved(): void }) {
-  const [f, setF] = useState({ planId: planId ?? acc.plans[0]?.planId ?? '', amount: '', method: 'NAKIT' as PaymentMethod, card: '1', paidAt: clinicDate(), note: '', refund: false });
+function PaymentDialog({ acc, planId, prefill, onClose, onSaved }: { acc: PatientAccount; planId: string | null; prefill?: { amountKurus: number; note: string } | null; onClose(): void; onSaved(): void }) {
+  const [f, setF] = useState({ planId: planId ?? acc.plans[0]?.planId ?? '', amount: prefill ? String(prefill.amountKurus / 100).replace('.', ',') : '', method: 'NAKIT' as PaymentMethod, card: '1', paidAt: clinicDate(), note: prefill?.note ?? '', refund: false });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const card = f.method === 'KART' || f.method === 'MAIL_ORDER';

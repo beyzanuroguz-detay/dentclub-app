@@ -52,7 +52,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const pays = await this.paymentViews(eq(payments.patientId, patientId));
     const [ob] = await this.db.select({ k: sql<number>`coalesce(sum(${openingBalances.amountKurus}), 0)::int` }).from(openingBalances).where(eq(openingBalances.patientId, patientId));
     const pp = await this.paymentPlansOf(plans.map((x) => x.id));
-    const net = (planId: string | null) => pays.filter((x) => !x.cancelledAt && x.planId === planId).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+    // Plan revize edilince ödemeler eski sürümde kalır: ödeme, aynı kökün onaylı sürümüne sayılır; onaylı sürüm yoksa genel ödemedir.
+    const roots = new Map((await this.db.select({ id: treatmentPlans.id, root: treatmentPlans.rootId }).from(treatmentPlans).where(eq(treatmentPlans.patientId, patientId))).map((r) => [r.id, r.root]));
+    const byRoot = new Map(plans.map((pl) => [roots.get(pl.id), pl.id]));
+    const owner = (planId: string | null) => (planId ? byRoot.get(roots.get(planId)) ?? null : null);
+    const net = (planId: string | null) => pays.filter((x) => !x.cancelledAt && owner(x.planId) === planId).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
     let lateKurus = 0;
     const accounts: PlanAccount[] = plans.map((pl) => {
       const paid = net(pl.id);
@@ -168,7 +172,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   // ── yardımcılar ──
   private async dueInstallments(today: string, until: string, doctorId: string | null): Promise<DueInstallment[]> {
     const rows = await this.db
-      .select({ i: installments, pp: paymentPlans, planTitle: treatmentPlans.title, doctorId: treatmentPlans.doctorId, doctorName: users.fullName, pid: patients.id, f: patients.firstName, l: patients.lastName, phone: patients.phone })
+      .select({ i: installments, pp: paymentPlans, planTitle: treatmentPlans.title, doctorId: treatmentPlans.doctorId, rootId: treatmentPlans.rootId, doctorName: users.fullName, pid: patients.id, f: patients.firstName, l: patients.lastName, phone: patients.phone })
       .from(installments)
       .innerJoin(paymentPlans, eq(paymentPlans.id, installments.paymentPlanId))
       .innerJoin(treatmentPlans, eq(treatmentPlans.id, paymentPlans.planId))
@@ -178,9 +182,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       .orderBy(asc(installments.dueDate));
     if (!rows.length) return [];
     const planIds = [...new Set(rows.map((r) => r.pp.planId))];
-    const paid = await this.db
-      .select({ planId: payments.planId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${payments.amountKurus} else ${payments.amountKurus} end), 0)::int` })
-      .from(payments).where(and(inArray(payments.planId, planIds), isNull(payments.cancelledAt))).groupBy(payments.planId);
+    const rootOf = new Map(rows.map((r) => [r.pp.planId, r.rootId]));
+    const paidPlan = alias(treatmentPlans, 'paid_plan');
+    const paidRows = await this.db
+      .select({ root: paidPlan.rootId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${payments.amountKurus} else ${payments.amountKurus} end), 0)::int` })
+      .from(payments).innerJoin(paidPlan, eq(paidPlan.id, payments.planId))
+      .where(and(inArray(paidPlan.rootId, [...new Set(rootOf.values())]), isNull(payments.cancelledAt))).groupBy(paidPlan.rootId);
+    const paid = planIds.map((planId) => ({ planId, k: paidRows.find((x) => x.root === rootOf.get(planId))?.k ?? 0 }));
     const out: DueInstallment[] = [];
     for (const planId of planIds) {
       const mine = rows.filter((r) => r.pp.planId === planId);

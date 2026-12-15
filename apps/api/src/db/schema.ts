@@ -321,6 +321,8 @@ export const treatmentPlans = pgTable(
     discountType: text('discount_type').notNull().default('YOK'),
     discountValue: integer('discount_value').notNull().default(0),
     discountNote: text('discount_note'),
+    /** DENT-64: planın ait olduğu muayene (ücret ve ödeme muayene bazlı izlenir). */
+    examinationId: uuid('examination_id').references(() => examinations.id, { onDelete: 'set null' }),
     chosenOptionId: uuid('chosen_option_id'),
     rejectReason: text('reject_reason'),
     rejectNote: text('reject_note'),
@@ -332,6 +334,7 @@ export const treatmentPlans = pgTable(
   },
   (t) => [
     index('treatment_plans_patient_idx').on(t.patientId),
+    index('treatment_plans_exam_idx').on(t.examinationId),
     uniqueIndex('treatment_plans_root_version_uq').on(t.rootId, t.version),
   ],
 );
@@ -655,6 +658,8 @@ export const payments = pgTable(
     id: id(),
     patientId: uuid('patient_id').notNull().references(() => patients.id),
     planId: uuid('plan_id').references(() => treatmentPlans.id),
+    /** DENT-64: ödemenin sayıldığı muayene (plana bağlıysa planınki). */
+    examinationId: uuid('examination_id').references(() => examinations.id, { onDelete: 'set null' }),
     amountKurus: integer('amount_kurus').notNull(),
     method: text('method').notNull(),
     cardInstallments: smallint('card_installments'),
@@ -667,7 +672,24 @@ export const payments = pgTable(
     cancelledById: uuid('cancelled_by_id').references(() => users.id),
     cancelReason: text('cancel_reason'),
   },
-  (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
+  (t) => [index('payments_patient_idx').on(t.patientId), index('payments_plan_idx').on(t.planId), index('payments_exam_idx').on(t.examinationId), index('payments_paid_at_idx').on(t.paidAt), check('payments_amount_pos', sql`${t.amountKurus} > 0`)],
+);
+
+/**
+ * DENT-64: ödemenin tedavilere dağılımı. Ödeme kaydı tek kalır (mükerrer tahsilat yok);
+ * dağıtılmayan kısım avanstır ve sonradan mahsup edilir. İptal edilen ödemenin dağılımı sayılmaz.
+ */
+export const paymentAllocations = pgTable(
+  'payment_allocations',
+  {
+    id: id(),
+    paymentId: uuid('payment_id').notNull().references(() => payments.id, { onDelete: 'cascade' }),
+    planId: uuid('plan_id').notNull().references(() => treatmentPlans.id),
+    amountKurus: integer('amount_kurus').notNull(),
+    createdById: uuid('created_by_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('payment_alloc_payment_idx').on(t.paymentId), index('payment_alloc_plan_idx').on(t.planId), check('payment_alloc_amount_pos', sql`${t.amountKurus} > 0`)],
 );
 
 // ── Kasa kapanışı ve hakediş kilidi (DENT-22) ─────────────────────────

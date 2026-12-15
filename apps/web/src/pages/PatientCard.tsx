@@ -63,7 +63,7 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
   const [consent, setConsent] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [anam, setAnam] = useState<AnamnesisView | null>(null);
-  const [pay, setPay] = useState<[string, string] | null>(null);
+  const [pay, setPay] = useState<[string, string][] | null>(null);
   const tabs = TABS.filter((t) => (t.id !== 'recete' || can('recete:yaz')) && (t.id !== 'odeme' || can('odeme:oku')) && (t.id !== 'sadakat' || can('odeme:oku')));
   const tab = tabs.find((t) => t.id === wanted)?.id ?? 'genel';
 
@@ -105,7 +105,7 @@ export function PatientCard({ id, version, onAppointment, onToast, tab: wanted, 
             <span className="badge">{phone(p.phone)}</span>
             {p.visitState !== 'YOK' && <span className={`badge ${VISIT_CLASS[p.visitState]}`}>{PATIENT_VISIT_LABELS[p.visitState]}</span>}
             <span className={`badge ${p.kvkk ? 'ok' : 'warn'}`}>{p.kvkk ? 'KVKK onaylı' : 'KVKK onayı eksik'}</span>
-            {pay && <span className={`badge ${pay[0]}`}>{pay[1]}</span>}
+            {pay?.map(([tone, text]) => <span key={text} className={`badge ${tone}`}>{text}</span>)}
             {p.noShowCount >= 2 && <span className="badge warn">{p.noShowCount} kez gelmedi</span>}
           </div>
         </div>

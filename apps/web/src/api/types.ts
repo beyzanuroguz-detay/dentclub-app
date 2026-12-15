@@ -1,4 +1,5 @@
 import type {
+  AllocationInput,
   PublicReminderView,
   RecallKind,
   RecallOverview,
@@ -218,6 +219,8 @@ export interface Api {
   sendPrescriptionSms(id: string): Promise<PrescriptionView>;
   account(patientId: string): Promise<PatientAccount>;
   addPayment(patientId: string, input: PaymentInput): Promise<PaymentView>;
+  /** DENT-65: avansı tedavilere mahsup eder (yeni ödeme oluşmaz). */
+  allocatePayment(id: string, allocations: AllocationInput[]): Promise<PaymentView>;
   cancelPayment(id: string, reason: string): Promise<PaymentView>;
   savePaymentPlan(planId: string, input: PaymentPlanInput): Promise<PaymentPlanView>;
   paymentOverview(day?: string): Promise<PaymentOverview>;

@@ -19,3 +19,16 @@
 .pay-lock { display: flex; justify-content: flex-end; margin-top: 10px; }
 .pay-table tfoot td { border-top: 1px solid var(--line); }
 .pay-close-form .alert { flex-basis: 100%; }
+/* DENT-64/65 muayene bazlı ödeme */
+.pay > .seg { margin: 4px 0 12px; }
+.pay-exam { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+.pay-exam > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pay-exam > header > div { flex: 1; min-width: 180px; }
+.pay-exam h3 { margin-top: 14px; }
+.pay-warn { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--bad); }
+.pay-alloc { display: grid; gap: 6px; margin: 6px 0; }
+.pay-alloc-row { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; align-items: center; }
+.pay-alloc-row input { min-width: 0; }
+.label-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pay small.bad, .sheet-panel small.bad { color: var(--bad); }
+@media (max-width: 520px) { .pay-alloc-row { grid-template-columns: 1fr 90px; } .pay-alloc-row .btn { grid-column: 2; } }

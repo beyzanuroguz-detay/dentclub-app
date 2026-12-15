@@ -63,3 +63,5 @@ DENT-57: bir haftalık mock veri ekleme/silme komutu (`db:mock`, `db:mock:sil`).
 DENT-58: takvim bloğu hekim renginde, durum yalnız noktada.
 DENT-59: ortak Select tasarıma uygun açılır liste.
 DENT-61: taksit/peşinat satırından ödeme al, plan revizyonunda ödeme ve ödeme planı korunur.
+DENT-64: muayene bazlı ödeme durumu (Ücret belirlenmedi / Ödeme bekleniyor / Kısmi ödeme / Ödemeler tamam), önceki muayene borcu ayrı uyarı; plan ve ödeme muayeneye bağlı (migration 0018).
+DENT-65: Ödemeler sekmesi mevcut/geçmiş muayene ve genel hesap görünümleri; ödemeyi tedavilere dağıtma, avans ve sonradan mahsup (payment_allocations), kart taksiti ile klinik ödeme planı ayrımı.

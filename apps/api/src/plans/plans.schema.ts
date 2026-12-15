@@ -40,6 +40,7 @@ export const planSchema = z
     discountType: z.enum(['YOK', 'TUTAR', 'YUZDE']).default('YOK'),
     discountValue: z.number().int().min(0).default(0),
     discountNote: opt,
+    examinationId: z.uuid().nullish(),
   })
   .superRefine((p, ctx) => {
     if (p.discountType === 'YUZDE' && p.discountValue > 100) ctx.addIssue({ code: 'custom', path: ['discountValue'], message: 'Yüzde 100’ü geçemez' });

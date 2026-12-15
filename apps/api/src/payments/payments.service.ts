@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
-  allocateInstallments, formatKurus, INSTALLMENT_UPCOMING_DAYS, paymentPlanError,
+  allocateInstallments, allocationError, buildExamAccounts, formatKurus, type AllocationInput, INSTALLMENT_UPCOMING_DAYS, paymentPlanError,
   type DueInstallment, type PatientAccount, type PaymentMethod, type PaymentOverview, type PaymentPlanType, type PaymentPlanView, type PaymentView, type PlanAccount,
 } from '@dentclub/shared';
 import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
@@ -9,7 +9,7 @@ import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { clinicToday } from '../common/clinic-time';
 import { Database, DB } from '../db/db.module';
-import { installments, labOrders, openingBalances, patients, paymentPlans, payments, treatmentPlans, users } from '../db/schema';
+import { examinations, installments, labOrders, paymentAllocations, openingBalances, patients, paymentPlans, payments, treatmentPlans, users } from '../db/schema';
 import { NotificationsService } from '../mobile/notifications.service';
 import { PlansService } from '../plans/plans.service';
 import { assertPeriodOpen, EarningsService } from './earnings.service';
@@ -45,6 +45,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   // ── Ö-01 Hasta hesabı ──
   async account(patientId: string, user: AuthUser): Promise<PatientAccount> {
+    const acc = await this.ledger(patientId);
+    await this.accessLog.log({ userId: user.id, patientId, action: 'odeme:goruntule' });
+    return acc;
+  }
+
+  /**
+   * Hesap defteri (DENT-64/65). Ödeme, dağıtıldığı tedavilere sayılır; plan revize edilince dağıtım aynı kökün onaylı sürümüne geçer.
+   * Dağıtılmayan kısım (ya da onaylı sürümü olmayan plana dağıtılan) avanstır ve ödemenin alındığı muayenede durur.
+   */
+  private async ledger(patientId: string): Promise<PatientAccount> {
     const [p] = await this.db.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId));
     if (!p) throw new NotFoundException('Hasta bulunamadı.');
     const today = clinicToday();
@@ -52,24 +62,77 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const pays = await this.paymentViews(eq(payments.patientId, patientId));
     const [ob] = await this.db.select({ k: sql<number>`coalesce(sum(${openingBalances.amountKurus}), 0)::int` }).from(openingBalances).where(eq(openingBalances.patientId, patientId));
     const pp = await this.paymentPlansOf(plans.map((x) => x.id));
-    // Plan revize edilince ödemeler eski sürümde kalır: ödeme, aynı kökün onaylı sürümüne sayılır; onaylı sürüm yoksa genel ödemedir.
-    const roots = new Map((await this.db.select({ id: treatmentPlans.id, root: treatmentPlans.rootId }).from(treatmentPlans).where(eq(treatmentPlans.patientId, patientId))).map((r) => [r.id, r.root]));
+    const planRows = await this.db.select({ id: treatmentPlans.id, root: treatmentPlans.rootId, exam: treatmentPlans.examinationId }).from(treatmentPlans).where(eq(treatmentPlans.patientId, patientId));
+    const roots = new Map(planRows.map((r) => [r.id, r.root]));
+    const examOf = new Map(planRows.map((r) => [r.id, r.exam]));
     const byRoot = new Map(plans.map((pl) => [roots.get(pl.id), pl.id]));
     const owner = (planId: string | null) => (planId ? byRoot.get(roots.get(planId)) ?? null : null);
-    const net = (planId: string | null) => pays.filter((x) => !x.cancelledAt && owner(x.planId) === planId).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+    const paidOf = new Map<string, number>();
+    let net = 0;
+    for (const x of pays) {
+      if (x.cancelledAt) { x.unallocatedKurus = 0; continue; }
+      const sign = x.refund ? -1 : 1;
+      net += sign * x.amountKurus;
+      let alloc = 0;
+      for (const a of x.allocations) {
+        const o = owner(a.planId);
+        if (!o) continue;
+        alloc += a.amountKurus;
+        paidOf.set(o, (paidOf.get(o) ?? 0) + sign * a.amountKurus);
+      }
+      x.unallocatedKurus = x.amountKurus - alloc;
+    }
     let lateKurus = 0;
     const accounts: PlanAccount[] = plans.map((pl) => {
-      const paid = net(pl.id);
+      const paid = paidOf.get(pl.id) ?? 0;
       const plan = pp.get(pl.id) ?? null;
       const view = plan ? this.planView(plan, paid, today) : null;
       lateKurus += view?.installments.filter((i) => i.status === 'GECIKTI').reduce((n, i) => n + i.amountKurus - i.paidKurus, 0) ?? 0;
-      return { planId: pl.id, title: pl.title, doctor: pl.doctor, approvedAt: null, totalKurus: pl.totalKurus, paidKurus: paid, remainingKurus: pl.totalKurus - paid, paymentPlan: view };
+      return { planId: pl.id, examinationId: examOf.get(pl.id) ?? null, title: pl.title, doctor: pl.doctor, approvedAt: null, totalKurus: pl.totalKurus, paidKurus: paid, remainingKurus: pl.totalKurus - paid, paymentPlan: view };
     });
-    const generalPaid = net(null);
+    const exams = await this.db
+      .select({ id: examinations.id, at: examinations.createdAt, complaint: examinations.complaint, did: users.id, dname: users.fullName })
+      .from(examinations).innerJoin(users, eq(users.id, examinations.doctorId)).where(eq(examinations.patientId, patientId));
+    const late = (a: PlanAccount) => a.paymentPlan?.installments.filter((i) => i.status === 'GECIKTI').reduce((n, i) => n + i.amountKurus - i.paidKurus, 0) ?? 0;
+    const ex = buildExamAccounts({
+      exams: exams.map((e) => ({ id: e.id, at: e.at.toISOString(), complaint: e.complaint, doctor: { id: e.did, name: e.dname } })),
+      plans: accounts.map((a) => ({ id: a.planId, examinationId: a.examinationId, totalKurus: a.totalKurus, paidKurus: a.paidKurus, lateKurus: late(a) })),
+      payments: pays.map((x) => ({ examinationId: x.examinationId, unallocatedKurus: x.refund ? -x.unallocatedKurus : x.unallocatedKurus })),
+      openingKurus: ob.k,
+    });
     const total = ob.k + accounts.reduce((n, a) => n + a.totalKurus, 0);
-    const paid = generalPaid + accounts.reduce((n, a) => n + a.paidKurus, 0);
-    await this.accessLog.log({ userId: user.id, patientId, action: 'odeme:goruntule' });
-    return { patientId, openingKurus: ob.k, generalPaidKurus: generalPaid, plans: accounts, totalKurus: total, paidKurus: paid, remainingKurus: total - paid, lateKurus, payments: pays };
+    return {
+      patientId, openingKurus: ob.k, generalPaidKurus: ex.advanceKurus, plans: accounts, totalKurus: total, paidKurus: net, remainingKurus: total - net, lateKurus, payments: pays,
+      exams: ex.exams, currentExamId: ex.currentExamId, previousDebtKurus: ex.previousDebtKurus, advanceKurus: ex.advanceKurus,
+    };
+  }
+
+  /** Dağıtım satırlarını doğrular: plan bu hastanın onaylı planı; tahsilatta kalan borcu, iadede ödeneni aşamaz. */
+  private checkAllocations(acc: PatientAccount, refund: boolean, available: number, rows: AllocationInput[]) {
+    const err = allocationError(available, 0, rows);
+    if (err) throw new BadRequestException(err);
+    for (const r of rows) {
+      const pl = acc.plans.find((x) => x.planId === r.planId);
+      if (!pl) throw new ConflictException('Ödeme yalnız bu hastanın onaylı tedavi planına dağıtılır.');
+      const cap = refund ? pl.paidKurus : pl.remainingKurus;
+      if (r.amountKurus > cap) throw new BadRequestException(`${pl.title}: en fazla ${formatKurus(Math.max(0, cap))} ${refund ? 'iade edilebilir' : 'dağıtılabilir'}.`);
+    }
+  }
+
+  /** DENT-65 mahsup: ödemenin avans kısmı, yeni ödeme oluşturmadan tedavilere bağlanır. */
+  async allocate(paymentId: string, rows: AllocationInput[], user: AuthUser): Promise<PaymentView> {
+    const [cur] = await this.db.select({ patientId: payments.patientId, cancelledAt: payments.cancelledAt, planId: payments.planId, refund: payments.refund }).from(payments).where(eq(payments.id, paymentId));
+    if (!cur) throw new NotFoundException('Ödeme bulunamadı.');
+    if (cur.cancelledAt) throw new ConflictException('İptal edilmiş ödeme tedaviye bağlanamaz.');
+    const acc = await this.ledger(cur.patientId);
+    const view = acc.payments.find((x) => x.id === paymentId)!;
+    this.checkAllocations(acc, cur.refund, view.unallocatedKurus, rows);
+    await this.db.transaction(async (tx) => {
+      await tx.insert(paymentAllocations).values(rows.map((r) => ({ paymentId, planId: r.planId, amountKurus: r.amountKurus, createdById: user.id })));
+      if (!cur.planId) await tx.update(payments).set({ planId: rows[0].planId }).where(eq(payments.id, paymentId));
+    });
+    await this.accessLog.log({ userId: user.id, patientId: cur.patientId, action: 'odeme:mahsup', detail: rows.map((r) => formatKurus(r.amountKurus)).join(', ') });
+    return (await this.ledger(cur.patientId)).payments.find((x) => x.id === paymentId)!;
   }
 
   // ── Ö-02 Ödeme planı ──
@@ -87,24 +150,41 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (rows.length) await tx.insert(installments).values(rows.map((r, i) => ({ paymentPlanId: pp.id, no: i + 1, dueDate: r.dueDate, amountKurus: r.amountKurus, note: r.note })));
     });
     await this.accessLog.log({ userId: user.id, patientId: pl.patient.id, action: 'odeme-plani:guncelle', detail: `${input.type} · ${rows.length} vade` });
-    const paid = (await this.paymentViews(eq(payments.planId, planId))).filter((x) => !x.cancelledAt).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+    const paid = (await this.ledger(pl.patient.id)).plans.find((x) => x.planId === planId)?.paidKurus ?? 0;
     return this.planView((await this.paymentPlansOf([planId])).get(planId)!, paid, clinicToday());
   }
 
   // ── Ö-03 Tahsilat ──
   async addPayment(patientId: string, input: PaymentParsed, user: AuthUser): Promise<PaymentView> {
-    const [p] = await this.db.select({ id: patients.id }).from(patients).where(eq(patients.id, patientId));
-    if (!p) throw new NotFoundException('Hasta bulunamadı.');
     if (input.paidAt > clinicToday()) throw new BadRequestException('İleri tarihli ödeme girilemez.');
+    const acc = await this.ledger(patientId);
     await assertPeriodOpen(this.db, input.paidAt);
-    if (input.planId) {
-      const [pl] = await this.db.select({ patientId: treatmentPlans.patientId, status: treatmentPlans.status }).from(treatmentPlans).where(eq(treatmentPlans.id, input.planId));
+    const ids = [...new Set([input.planId, ...(input.allocations ?? []).map((r) => r.planId)].filter((x): x is string => !!x))];
+    const rows0 = ids.length ? await this.db.select({ id: treatmentPlans.id, patientId: treatmentPlans.patientId, status: treatmentPlans.status, exam: treatmentPlans.examinationId }).from(treatmentPlans).where(inArray(treatmentPlans.id, ids)) : [];
+    for (const id of ids) {
+      const pl = rows0.find((r) => r.id === id);
       if (!pl || pl.patientId !== patientId) throw new BadRequestException('Plan bu hastaya ait değil.');
       if (pl.status !== 'ONAYLANDI') throw new ConflictException('Ödeme yalnız onaylı plana bağlanır.');
     }
-    const [row] = await this.db.insert(payments).values({ ...input, patientId, createdById: user.id }).returning({ id: payments.id });
+    // Eski istemci: yalnız planId → planın kalanı kadar dağıtılır, fazlası avans olur.
+    let rows = input.allocations;
+    if (!rows) {
+      const pa = input.planId ? acc.plans.find((x) => x.planId === input.planId) : null;
+      const cap = pa ? Math.max(0, input.refund ? pa.paidKurus : pa.remainingKurus) : 0;
+      rows = pa && cap > 0 ? [{ planId: pa.planId, amountKurus: Math.min(cap, input.amountKurus) }] : [];
+    }
+    this.checkAllocations(acc, input.refund, input.amountKurus, rows);
+    const examinationId = input.examinationId !== undefined
+      ? await this.plans.resolveExam(patientId, input.examinationId)
+      : rows.length ? rows0.find((r) => r.id === rows[0].planId)?.exam ?? null : await this.plans.resolveExam(patientId, undefined);
+    const { allocations: _a, ...base } = input;
+    const id = await this.db.transaction(async (tx) => {
+      const [row] = await tx.insert(payments).values({ ...base, planId: rows[0]?.planId ?? null, examinationId, patientId, createdById: user.id }).returning({ id: payments.id });
+      if (rows.length) await tx.insert(paymentAllocations).values(rows.map((r) => ({ paymentId: row.id, planId: r.planId, amountKurus: r.amountKurus, createdById: user.id })));
+      return row.id;
+    });
     await this.accessLog.log({ userId: user.id, patientId, action: 'odeme:olustur', detail: `${input.refund ? 'İade ' : ''}${formatKurus(input.amountKurus)} · ${input.method}` });
-    return (await this.paymentViews(eq(payments.id, row.id)))[0];
+    return (await this.ledger(patientId)).payments.find((x) => x.id === id)!;
   }
 
   async cancelPayment(id: string, reason: string, user: AuthUser): Promise<PaymentView> {
@@ -185,8 +265,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const rootOf = new Map(rows.map((r) => [r.pp.planId, r.rootId]));
     const paidPlan = alias(treatmentPlans, 'paid_plan');
     const paidRows = await this.db
-      .select({ root: paidPlan.rootId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${payments.amountKurus} else ${payments.amountKurus} end), 0)::int` })
-      .from(payments).innerJoin(paidPlan, eq(paidPlan.id, payments.planId))
+      .select({ root: paidPlan.rootId, k: sql<number>`coalesce(sum(case when ${payments.refund} then -${paymentAllocations.amountKurus} else ${paymentAllocations.amountKurus} end), 0)::int` })
+      .from(paymentAllocations).innerJoin(payments, eq(payments.id, paymentAllocations.paymentId)).innerJoin(paidPlan, eq(paidPlan.id, paymentAllocations.planId))
       .where(and(inArray(paidPlan.rootId, [...new Set(rootOf.values())]), isNull(payments.cancelledAt))).groupBy(paidPlan.rootId);
     const paid = planIds.map((planId) => ({ planId, k: paidRows.find((x) => x.root === rootOf.get(planId))?.k ?? 0 }));
     const out: DueInstallment[] = [];
@@ -232,8 +312,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       .innerJoin(patients, eq(patients.id, payments.patientId))
       .where(where)
       .orderBy(sql`${payments.paidAt} desc, ${payments.createdAt} desc`);
+    const allocPlan = alias(treatmentPlans, 'alloc_plan');
+    const al = rows.length
+      ? await this.db.select({ a: paymentAllocations, title: allocPlan.title }).from(paymentAllocations).innerJoin(allocPlan, eq(allocPlan.id, paymentAllocations.planId))
+        .where(inArray(paymentAllocations.paymentId, rows.map((r) => r.p.id))).orderBy(asc(paymentAllocations.createdAt))
+      : [];
     return rows.map(({ p, planTitle, by, f, l }) => ({
-      id: p.id, patientId: p.patientId, planId: p.planId, planTitle, amountKurus: p.amountKurus, method: p.method as PaymentMethod, cardInstallments: p.cardInstallments,
+      id: p.id, patientId: p.patientId, planId: p.planId, planTitle, examinationId: p.examinationId,
+      allocations: al.filter((x) => x.a.paymentId === p.id).map((x) => ({ id: x.a.id, planId: x.a.planId, planTitle: x.title, amountKurus: x.a.amountKurus, createdAt: x.a.createdAt.toISOString() })),
+      unallocatedKurus: p.cancelledAt ? 0 : p.amountKurus - al.filter((x) => x.a.paymentId === p.id).reduce((n, x) => n + x.a.amountKurus, 0), amountKurus: p.amountKurus, method: p.method as PaymentMethod, cardInstallments: p.cardInstallments,
       refund: p.refund, paidAt: p.paidAt, note: p.note, by, createdAt: p.createdAt.toISOString(), cancelledAt: p.cancelledAt?.toISOString() ?? null, cancelReason: p.cancelReason,
       ...(withPatient ? { patientName: `${f} ${l}` } : {}),
     }));

@@ -1,3 +1,4 @@
+import type { ExamAccount } from './visits';
 /** API ile arayüz arasında paylaşılan tipler ve etiketler. */
 
 export const APPOINTMENT_STATUSES = [
@@ -679,6 +680,8 @@ export interface PlanItemInput {
 export interface PlanInput {
   title: string;
   doctorId?: string;
+  /** DENT-64: planın ait olduğu muayene; boşsa hastanın son muayenesi. */
+  examinationId?: string | null;
   options: { label: string; title: string; items: PlanItemInput[] }[];
   discountType: DiscountType;
   discountValue: number;
@@ -1406,6 +1409,12 @@ export interface PaymentView {
   patientId: string;
   planId: string | null;
   planTitle: string | null;
+  /** DENT-64: ödemenin alındığı muayene. */
+  examinationId: string | null;
+  /** DENT-64: tedavilere dağılım (mahsup dahil); kalan kısım avanstır. */
+  allocations: PaymentAllocationView[];
+  /** Tedaviye dağıtılmamış (avans) tutar; iptalde 0. */
+  unallocatedKurus: number;
   amountKurus: number;
   method: PaymentMethod;
   /** Kart / mail order banka taksit sayısı (1 = tek çekim). */
@@ -1418,8 +1427,20 @@ export interface PaymentView {
   cancelledAt: string | null;
   cancelReason: string | null;
 }
+export interface PaymentAllocationView {
+  id: string;
+  planId: string;
+  planTitle: string;
+  amountKurus: number;
+  createdAt: string;
+}
+export interface AllocationInput {
+  planId: string;
+  amountKurus: number;
+}
 export interface PlanAccount {
   planId: string;
+  examinationId: string | null;
   title: string;
   doctor: Named;
   approvedAt: string | null;
@@ -1440,9 +1461,19 @@ export interface PatientAccount {
   remainingKurus: number;
   lateKurus: number;
   payments: PaymentView[];
+  /** DENT-64: muayene bazlı hesap; ilk satır mevcut (en son) muayene. */
+  exams: ExamAccount[];
+  currentExamId: string | null;
+  previousDebtKurus: number;
+  /** Mahsup bekleyen avans toplamı. */
+  advanceKurus: number;
 }
 export interface PaymentInput {
   planId?: string | null;
+  /** Muayene; boşsa ilk dağıtılan tedavinin ya da mevcut muayene, null ise muayeneye bağlanmaz. */
+  examinationId?: string | null;
+  /** Ödemenin tedavilere dağılımı (planId yerine); dağıtılmayan kısım avans olur. */
+  allocations?: AllocationInput[];
   amountKurus: number;
   method: PaymentMethod;
   cardInstallments?: number | null;

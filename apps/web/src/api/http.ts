@@ -202,6 +202,7 @@ export const httpApi: Api = {
   labAlerts: () => call('/lab/alerts'),
   account: (pid) => call(`/patients/${pid}/account`),
   addPayment: (pid, input) => call(`/patients/${pid}/payments`, json('POST', input)),
+  allocatePayment: (id, allocations) => call(`/payments/${id}/allocations`, json('POST', { allocations })),
   cancelPayment: (id, reason) => call(`/payments/${id}/cancel`, json('POST', { reason })),
   savePaymentPlan: (planId, input) => call(`/plans/${planId}/payment-plan`, json('PUT', input)),
   paymentOverview: (day) => call(`/payments/overview${day ? `?day=${day}` : ''}`),

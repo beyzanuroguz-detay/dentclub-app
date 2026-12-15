@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@
 import { AuthUser, CurrentUser, RequirePermission } from '../auth/decorators';
 import { ZodPipe } from '../common/zod.pipe';
 import { EarningsService } from './earnings.service';
-import { cancelSchema, cashCloseSchema, earningsQuerySchema, monthSchema, overviewSchema, paymentPlanSchema, paymentSchema, type PaymentParsed, type PaymentPlanParsed } from './payments.schema';
+import { allocateSchema, cancelSchema, cashCloseSchema, earningsQuerySchema, monthSchema, overviewSchema, paymentPlanSchema, paymentSchema, type PaymentParsed, type PaymentPlanParsed } from './payments.schema';
 import { PaymentsService } from './payments.service';
 
 /** Ödemeler: görmek odeme:oku (hekim, asistan, yönetici), girmek odeme:yaz (asistan, yönetici). */
@@ -26,6 +26,13 @@ export class PaymentsController {
   @Post('payments/:id/cancel')
   cancel(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(cancelSchema)) body: { reason: string }, @CurrentUser() user: AuthUser) {
     return this.payments.cancelPayment(id, body.reason, user);
+  }
+
+  /** DENT-65: avansı (dağıtılmamış ödemeyi) tedavilere mahsup eder; yeni ödeme oluşmaz. */
+  @RequirePermission('odeme:yaz')
+  @Post('payments/:id/allocations')
+  allocate(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(allocateSchema)) body: { allocations: { planId: string; amountKurus: number }[] }, @CurrentUser() user: AuthUser) {
+    return this.payments.allocate(id, body.allocations, user);
   }
 
   @RequirePermission('odeme:yaz')

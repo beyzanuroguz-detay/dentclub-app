@@ -14,9 +14,15 @@ export const paymentPlanSchema = z.object({
 });
 export type PaymentPlanParsed = z.infer<typeof paymentPlanSchema>;
 
+const allocationRows = z.array(z.object({ planId: z.uuid(), amountKurus: kurus.min(1, 'Tutar sıfırdan büyük olmalı') })).max(30);
+export const allocateSchema = z.object({ allocations: allocationRows.min(1, 'En az bir tedavi seçilmeli') });
+
 export const paymentSchema = z
   .object({
     planId: z.uuid().nullish().transform((v) => v ?? null),
+    /** undefined: mevcut muayene; null: muayeneye bağlanmaz. */
+    examinationId: z.uuid().nullish(),
+    allocations: allocationRows.optional(),
     amountKurus: kurus.min(1, 'Tutar sıfırdan büyük olmalı'),
     method: z.enum(keys(PAYMENT_METHODS), { message: 'Ödeme türü seçilmeli' }),
     cardInstallments: z.number().int().min(1).max(18).nullish().transform((v) => v ?? null),

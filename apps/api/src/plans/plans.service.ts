@@ -17,7 +17,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { AuthUser } from '../auth/decorators';
 import { AccessLogService } from '../common/access-log.service';
 import { Database, DB } from '../db/db.module';
-import { patients, paymentPlans, planItems, planOptions, priceItems, treatmentPlans, users } from '../db/schema';
+import { examinations, patients, paymentPlans, planItems, planOptions, priceItems, treatmentPlans, users } from '../db/schema';
 import type { PlanParsed, PriceItemParsed, RejectParsed } from './plans.schema';
 
 const doctor = alias(users, 'doctor');
@@ -89,14 +89,27 @@ export class PlansService {
     return view;
   }
 
+  /** DENT-64: plan verilen muayeneye (hastanınsa) ya da hastanın son muayenesine bağlanır. */
+  async resolveExam(patientId: string, examinationId: string | null | undefined): Promise<string | null> {
+    if (examinationId === null) return null;
+    if (examinationId) {
+      const [e] = await this.db.select({ patientId: examinations.patientId }).from(examinations).where(eq(examinations.id, examinationId));
+      if (!e || e.patientId !== patientId) throw new BadRequestException('Muayene bu hastaya ait değil.');
+      return examinationId;
+    }
+    const [last] = await this.db.select({ id: examinations.id }).from(examinations).where(eq(examinations.patientId, patientId)).orderBy(desc(examinations.createdAt)).limit(1);
+    return last?.id ?? null;
+  }
+
   async create(patientId: string, input: PlanParsed, user: AuthUser): Promise<PlanView> {
     await this.assertPatient(patientId);
     const doctorId = await this.resolveDoctor(input.doctorId, user);
     this.assertDiscount(input, null, user);
+    const examinationId = await this.resolveExam(patientId, input.examinationId);
     const id = await this.db.transaction(async (tx) => {
       const [p] = await tx
         .insert(treatmentPlans)
-        .values({ rootId: sql`gen_random_uuid()`, patientId, doctorId, title: input.title, status: 'TASLAK', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote, createdById: user.id })
+        .values({ rootId: sql`gen_random_uuid()`, patientId, doctorId, examinationId, title: input.title, status: 'TASLAK', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote, createdById: user.id })
         .returning({ id: treatmentPlans.id });
       await tx.update(treatmentPlans).set({ rootId: p.id }).where(eq(treatmentPlans.id, p.id));
       await this.writeOptions(tx, p.id, input, user, new Map());
@@ -127,7 +140,7 @@ export class PlansService {
       await tx.update(treatmentPlans).set({ status: 'REVIZE' }).where(eq(treatmentPlans.id, id));
       const [p] = await tx
         .insert(treatmentPlans)
-        .values({ rootId: cur.rootId, version: cur.version + 1, patientId: cur.patientId, doctorId, title: input.title, status: 'TEKLIF', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote, createdById: user.id })
+        .values({ rootId: cur.rootId, version: cur.version + 1, patientId: cur.patientId, doctorId, examinationId: cur.examinationId, title: input.title, status: 'TEKLIF', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote, createdById: user.id })
         .returning({ id: treatmentPlans.id });
       await this.writeOptions(tx, p.id, input, user, oldPrices);
       // Ödeme planı (peşinat, taksitler) yeni sürüme taşınır; ödemeler kök üzerinden sayılır.

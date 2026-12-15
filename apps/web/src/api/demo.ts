@@ -4,6 +4,7 @@
  * Bütün isimler ve kayıtlar örnektir.
  */
 import {
+  allocationError, buildExamAccounts, formatKurus, type AllocationInput, type PatientAccount, type PlanAccount,
   allocateInstallments,
   INSTALLMENT_UPCOMING_DAYS,
   paymentPlanError,
@@ -526,7 +527,7 @@ const priceDb: PriceItem[] = [
   ['Metal destekli porselen kron', 'Protez', 550000, true], ['Şeffaf plak ortodonti', 'Ortodonti', 6000000, false], ['Ofis tipi beyazlatma', 'Estetik', 400000, false],
 ].map(([name, category, priceKurus, perTooth], i) => ({ id: `f${i}`, name: name as string, category: category as string, priceKurus: priceKurus as number, perTooth: perTooth as boolean, active: true }));
 
-type DemoPlan = Omit<PlanView, 'versions' | 'options' | 'patient' | 'doctor'> & { patientId: string; doctorId: string; options: Omit<PlanView['options'][number], 'subtotalKurus' | 'discountKurus' | 'totalKurus'>[] };
+type DemoPlan = Omit<PlanView, 'versions' | 'options' | 'patient' | 'doctor'> & { patientId: string; doctorId: string; examinationId?: string | null; options: Omit<PlanView['options'][number], 'subtotalKurus' | 'discountKurus' | 'totalKurus'>[] };
 const planDb: DemoPlan[] = [];
 const can = (perm: Parameters<typeof hasPermission>[1]) => !!session && hasPermission(session.role, perm);
 const needPerm = (perm: Parameters<typeof hasPermission>[1]) => {
@@ -1070,11 +1071,28 @@ type DemoPayment = PaymentView & { createdByRole: string };
 const payDb: DemoPayment[] = [];
 const ppDb = new Map<string, { id: string; type: PaymentPlanType; downKurus: number; note: string | null; createdAt: string; items: { id: string; no: number; dueDate: string; amountKurus: number; note: string | null; remindedAt: string | null }[] }>();
 const approvedPlans = (pid?: string) => planDb.filter((p) => p.status === 'ONAYLANDI' && (!pid || p.patientId === pid)).map(planSummary);
-const netPaid = (planId: string | null, pid?: string) => payDb.filter((x) => !x.cancelledAt && x.planId === planId && (!pid || x.patientId === pid)).reduce((n, x) => n + (x.refund ? -x.amountKurus : x.amountKurus), 0);
+// DENT-64/65 (API aynası): plan muayeneye bağlı; ödeme tedavilere dağıtılır, dağıtılmayan kısım avanstır.
+const rootOf = (planId: string) => planDb.find((p) => p.id === planId)?.rootId ?? planId;
+/** Kök sürüm: muayenesi yoksa açıldığı andaki son muayene, o da yoksa ilk muayene (migration kuralı). */
+function planExam(planId: string): string | null {
+  const r = planDb.find((p) => p.id === rootOf(planId));
+  if (!r) return null;
+  if (r.examinationId !== undefined) return r.examinationId;
+  const ex = examDb.filter((e) => e.patientId === r.patientId).sort((a, b) => a.at.localeCompare(b.at));
+  return ([...ex].reverse().find((e) => e.at <= r.createdAt) ?? ex[0])?.id ?? null;
+}
+const lastExam = (pid: string) => examDb.filter((e) => e.patientId === pid).sort((a, b) => b.at.localeCompare(a.at))[0]?.id ?? null;
+const ownerPlan = (planId: string) => { const r = rootOf(planId); return approvedPlans().find((p) => rootOf(p.id) === r)?.id ?? null; };
+const sign = (x: { refund: boolean }) => (x.refund ? -1 : 1);
+function planPaid(planId: string) {
+  let n = 0;
+  for (const x of payDb) if (!x.cancelledAt) for (const a of x.allocations) if (ownerPlan(a.planId) === planId) n += sign(x) * a.amountKurus;
+  return n;
+}
 function ppView(planId: string): PaymentPlanView | null {
   const pp = ppDb.get(planId);
   if (!pp) return null;
-  return { id: pp.id, type: pp.type, downKurus: pp.downKurus, note: pp.note, createdAt: pp.createdAt, installments: allocateInstallments(pp.downKurus, pp.items, netPaid(planId), clinicDate()) };
+  return { id: pp.id, type: pp.type, downKurus: pp.downKurus, note: pp.note, createdAt: pp.createdAt, installments: allocateInstallments(pp.downKurus, pp.items, planPaid(planId), clinicDate()) };
 }
 function dueList(until: string): DueInstallment[] {
   const mineOnly = session && (session.role === 'HEKIM' || session.role === 'GECE_HEKIMI');
@@ -1097,9 +1115,42 @@ function seedPayments() {
   const rest = p.totalKurus - Math.round(p.totalKurus * 0.3);
   ppDb.set(p.id, { id: uid(), type: 'TAKSIT', downKurus: p.totalKurus - rest, note: 'Mail order, 4 taksit', createdAt: daysAgo(16),
     items: splitInstallments(rest, 4, addDays(t, -40)).map((x, i) => ({ ...x, id: uid(), no: i + 1, note: null, remindedAt: null })) });
-  payDb.push({ id: uid(), patientId: p.patient.id, planId: p.id, planTitle: p.title, amountKurus: p.totalKurus - rest, method: 'NAKIT', cardInstallments: null, refund: false, paidAt: addDays(t, -16), note: 'Peşinat', by: 'Selin Koç', createdAt: daysAgo(16), cancelledAt: null, cancelReason: null, createdByRole: 'ASISTAN' });
+  payDb.push({ id: uid(), patientId: p.patient.id, planId: p.id, planTitle: p.title, examinationId: planExam(p.id), unallocatedKurus: 0,
+    allocations: [{ id: uid(), planId: p.id, planTitle: p.title, amountKurus: p.totalKurus - rest, createdAt: daysAgo(16) }], amountKurus: p.totalKurus - rest, method: 'NAKIT', cardInstallments: null, refund: false, paidAt: addDays(t, -16), note: 'Peşinat', by: 'Selin Koç', createdAt: daysAgo(16), cancelledAt: null, cancelReason: null, createdByRole: 'ASISTAN' });
 }
-const payView = ({ createdByRole: _r, ...x }: DemoPayment): PaymentView => ({ ...x });
+const payView = ({ createdByRole: _r, ...x }: DemoPayment): PaymentView => ({
+  ...x, unallocatedKurus: x.cancelledAt ? 0 : x.amountKurus - x.allocations.filter((a) => ownerPlan(a.planId)).reduce((n, a) => n + a.amountKurus, 0),
+});
+function demoLedger(pid: string): PatientAccount {
+  const plans: PlanAccount[] = approvedPlans(pid).map((p) => {
+    const paid = planPaid(p.id);
+    return { planId: p.id, examinationId: planExam(p.id), title: p.title, doctor: p.doctor, approvedAt: null, totalKurus: p.totalKurus, paidKurus: paid, remainingKurus: p.totalKurus - paid, paymentPlan: ppView(p.id) };
+  });
+  const payments = payDb.filter((x) => x.patientId === pid).map(payView).sort((a, b) => b.paidAt.localeCompare(a.paidAt) || b.createdAt.localeCompare(a.createdAt));
+  const late = (a: PlanAccount) => a.paymentPlan?.installments.filter((i) => i.status === 'GECIKTI').reduce((n, i) => n + i.amountKurus - i.paidKurus, 0) ?? 0;
+  const ex = buildExamAccounts({
+    exams: examDb.filter((e) => e.patientId === pid),
+    plans: plans.map((a) => ({ id: a.planId, examinationId: a.examinationId, totalKurus: a.totalKurus, paidKurus: a.paidKurus, lateKurus: late(a) })),
+    payments: payments.map((x) => ({ examinationId: x.examinationId, unallocatedKurus: sign(x) * x.unallocatedKurus })),
+    openingKurus: 0,
+  });
+  const total = plans.reduce((n, a) => n + a.totalKurus, 0);
+  const paid = payments.filter((x) => !x.cancelledAt).reduce((n, x) => n + sign(x) * x.amountKurus, 0);
+  return {
+    patientId: pid, openingKurus: 0, generalPaidKurus: ex.advanceKurus, plans, totalKurus: total, paidKurus: paid, remainingKurus: total - paid,
+    lateKurus: plans.reduce((n, a) => n + late(a), 0), payments, exams: ex.exams, currentExamId: ex.currentExamId, previousDebtKurus: ex.previousDebtKurus, advanceKurus: ex.advanceKurus,
+  };
+}
+function checkAlloc(acc: PatientAccount, refund: boolean, available: number, rows: AllocationInput[]) {
+  const err = allocationError(available, 0, rows);
+  if (err) throw new ApiError(400, err);
+  for (const r of rows) {
+    const pl = acc.plans.find((x) => x.planId === r.planId);
+    if (!pl) throw new ApiError(409, 'Ödeme yalnız bu hastanın onaylı tedavi planına dağıtılır.');
+    const cap = refund ? pl.paidKurus : pl.remainingKurus;
+    if (r.amountKurus > cap) throw new ApiError(400, `${pl.title}: en fazla ${formatKurus(Math.max(0, cap))} ${refund ? 'iade edilebilir' : 'dağıtılabilir'}.`);
+  }
+}
 
 // ── DENT-22 kasa kapanışı ve hakediş (API kurallarının aynası) ──
 const closeDb = new Map<string, CashClosing>();
@@ -1133,7 +1184,7 @@ function computeEarnings(month: string) {
   return { rows, unassignedKurus };
 }
 
-export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment' | 'closeCashDay' | 'earnings' | 'lockEarnings'> = {
+export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'allocatePayment' | 'cancelPayment' | 'savePaymentPlan' | 'paymentOverview' | 'remindInstallment' | 'closeCashDay' | 'earnings' | 'lockEarnings'> = {
   async closeCashDay(input) {
     await sleep();
     needPerm('odeme:yaz');
@@ -1168,15 +1219,7 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     needPerm('odeme:oku');
     seedPayments();
     findPatient(pid);
-    const plans = approvedPlans(pid).map((p) => {
-      const paid = netPaid(p.id);
-      return { planId: p.id, title: p.title, doctor: p.doctor, approvedAt: null, totalKurus: p.totalKurus, paidKurus: paid, remainingKurus: p.totalKurus - paid, paymentPlan: ppView(p.id) };
-    });
-    const gen = netPaid(null, pid);
-    const total = plans.reduce((n, a) => n + a.totalKurus, 0);
-    const paid = gen + plans.reduce((n, a) => n + a.paidKurus, 0);
-    const lateKurus = plans.flatMap((a) => a.paymentPlan?.installments ?? []).filter((i) => i.status === 'GECIKTI').reduce((n, i) => n + i.amountKurus - i.paidKurus, 0);
-    return { patientId: pid, openingKurus: 0, generalPaidKurus: gen, plans, totalKurus: total, paidKurus: paid, remainingKurus: total - paid, lateKurus, payments: payDb.filter((x) => x.patientId === pid).map(payView) };
+    return demoLedger(pid);
   },
   async addPayment(pid, input) {
     await sleep();
@@ -1184,12 +1227,39 @@ export const demoPaymentApi: Pick<Api, 'account' | 'addPayment' | 'cancelPayment
     if (!input.amountKurus || input.amountKurus <= 0) throw new ApiError(400, 'Tutar sıfırdan büyük olmalı', [{ field: 'amountKurus', message: 'Tutar sıfırdan büyük olmalı' }]);
     if (input.paidAt > clinicDate()) throw new ApiError(400, 'İleri tarihli ödeme girilemez.');
     assertOpen(input.paidAt);
-    const plan = input.planId ? approvedPlans(pid).find((p) => p.id === input.planId) : null;
-    if (input.planId && !plan) throw new ApiError(409, 'Ödeme yalnız onaylı plana bağlanır.');
+    seedPayments();
+    const acc = demoLedger(pid);
+    if (input.planId && !acc.plans.some((p) => p.planId === input.planId)) throw new ApiError(409, 'Ödeme yalnız onaylı plana bağlanır.');
+    let rows = input.allocations;
+    if (!rows) {
+      const pa = input.planId ? acc.plans.find((x) => x.planId === input.planId) : null;
+      const cap = pa ? Math.max(0, input.refund ? pa.paidKurus : pa.remainingKurus) : 0;
+      rows = pa && cap > 0 ? [{ planId: pa.planId, amountKurus: Math.min(cap, input.amountKurus) }] : [];
+    }
+    checkAlloc(acc, !!input.refund, input.amountKurus, rows);
+    const first = rows[0]?.planId ?? null;
+    const examinationId = input.examinationId !== undefined ? input.examinationId : first ? planExam(first) : lastExam(pid);
     const card = input.method === 'KART' || input.method === 'MAIL_ORDER';
-    const x: DemoPayment = { id: uid(), patientId: pid, planId: input.planId ?? null, planTitle: plan?.title ?? null, amountKurus: input.amountKurus, method: input.method, cardInstallments: card ? (input.cardInstallments ?? 1) : null,
-      refund: !!input.refund, paidAt: input.paidAt, note: input.note || null, by: session!.fullName, createdAt: new Date().toISOString(), cancelledAt: null, cancelReason: null, createdByRole: session!.role };
+    const now = new Date().toISOString();
+    const title = (id: string) => acc.plans.find((p) => p.planId === id)!.title;
+    const x: DemoPayment = { id: uid(), patientId: pid, planId: first, planTitle: first ? title(first) : null, examinationId, unallocatedKurus: 0,
+      allocations: rows.map((r) => ({ id: uid(), planId: r.planId, planTitle: title(r.planId), amountKurus: r.amountKurus, createdAt: now })),
+      amountKurus: input.amountKurus, method: input.method, cardInstallments: card ? (input.cardInstallments ?? 1) : null,
+      refund: !!input.refund, paidAt: input.paidAt, note: input.note || null, by: session!.fullName, createdAt: now, cancelledAt: null, cancelReason: null, createdByRole: session!.role };
     payDb.push(x);
+    return payView(x);
+  },
+  async allocatePayment(id, allocations) {
+    await sleep();
+    needPerm('odeme:yaz');
+    const x = payDb.find((p) => p.id === id);
+    if (!x) throw new ApiError(404, 'Ödeme bulunamadı.');
+    if (x.cancelledAt) throw new ApiError(409, 'İptal edilmiş ödeme tedaviye bağlanamaz.');
+    const acc = demoLedger(x.patientId);
+    checkAlloc(acc, x.refund, payView(x).unallocatedKurus, allocations);
+    const now = new Date().toISOString();
+    for (const r of allocations) x.allocations.push({ id: uid(), planId: r.planId, planTitle: acc.plans.find((p) => p.planId === r.planId)!.title, amountKurus: r.amountKurus, createdAt: now });
+    if (!x.planId) Object.assign(x, { planId: allocations[0].planId, planTitle: x.allocations[x.allocations.length - allocations.length].planTitle });
     return payView(x);
   },
   async cancelPayment(id, reason) {
@@ -2104,10 +2174,10 @@ export const demoApi: Api = {
     const bal = new Map<string, { id: string; name: string; doctor: string | null; remainingKurus: number }>();
     for (const p of approvedPlans().filter((p) => !selfId || p.doctor.id === selfId)) {
       const b = bal.get(p.patient.id) ?? { id: p.patient.id, name: p.patient.name, doctor: p.doctor.name, remainingKurus: 0 };
-      b.remainingKurus += p.totalKurus - netPaid(p.id);
+      b.remainingKurus += p.totalKurus - planPaid(p.id);
       bal.set(p.patient.id, b);
     }
-    if (!selfId) for (const b of bal.values()) b.remainingKurus -= netPaid(null, b.id);
+    if (!selfId) for (const b of bal.values()) b.remainingKurus -= demoLedger(b.id).advanceKurus;
     const open = [...bal.values()].filter((b) => b.remainingKurus > 0).sort((a, b) => b.remainingKurus - a.remainingKurus);
     const due = appts.filter((r) => new Date(r.startsAt).getTime() < now);
     const missed = due.filter((r) => r.status === 'GELMEDI').length;
@@ -2418,7 +2488,7 @@ async chart(pid) {
     const options = buildOptions(input, new Map());
     const id = uid();
     const now = new Date().toISOString();
-    const p: DemoPlan = { id, rootId: id, version: 1, patientId: pid, doctorId: input.doctorId ?? session!.id, title: input.title.trim(), status: 'TASLAK', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote?.trim() || null, options, chosenOptionId: null, rejectReason: null, rejectNote: null, decidedAt: null, decidedBy: null, createdAt: now, updatedAt: now };
+    const p: DemoPlan = { id, rootId: id, version: 1, patientId: pid, examinationId: input.examinationId !== undefined ? input.examinationId : lastExam(pid), doctorId: input.doctorId ?? session!.id, title: input.title.trim(), status: 'TASLAK', discountType: input.discountType, discountValue: input.discountValue, discountNote: input.discountNote?.trim() || null, options, chosenOptionId: null, rejectReason: null, rejectNote: null, decidedAt: null, decidedBy: null, createdAt: now, updatedAt: now };
     planDb.push(p);
     return planView(p);
   },

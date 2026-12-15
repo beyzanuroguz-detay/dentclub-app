@@ -6,3 +6,4 @@ export * from './portal';
 export * from './earnings';
 export * from './perio';
 export * from './loyalty';
+export * from './visits';

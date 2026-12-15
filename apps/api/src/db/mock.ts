@@ -164,10 +164,12 @@ export async function addMock(c: PoolClient) {
         const plan = plans.get(pid);
         if (status === 'TAMAMLANDI' && plan && plan.total > 0) {
           const amount = Math.max(50000, Math.round((plan.total * (0.2 + rnd() * 0.3)) / 10000) * 10000);
-          await c.query(
-            `insert into payments (patient_id, plan_id, amount_kurus, method, paid_at, note, created_by_id) values ($1,$2,$3,$4,$5,$6,$7)`,
+          const { rows: [pay] } = await c.query(
+            `insert into payments (patient_id, plan_id, amount_kurus, method, paid_at, note, created_by_id) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
             [pid, plan.id, amount, pick(METHODS), ymd(date), MOCK_NOTE, admin],
           );
+          // DENT-65: ödeme tedaviye dağıtılır (kalanı aşan kısım avanstır).
+          await c.query(`insert into payment_allocations (payment_id, plan_id, amount_kurus, created_by_id) values ($1,$2,$3,$4)`, [pay.id, plan.id, Math.min(amount, plan.total), admin]);
           plan.total -= amount;
           pays++;
         }

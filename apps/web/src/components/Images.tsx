@@ -9,7 +9,7 @@ import {
   type ImageSource,
   type PatientImageView,
 } from '@dentclub/shared';
-import { Columns2, Contrast, Sun, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Camera, Columns2, Contrast, Plus, Sun, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { type FormEvent, type PointerEvent as RPointerEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { clinicDate, shortDay } from '../format';
@@ -133,7 +133,9 @@ export function ImagesTab({ patientId }: { patientId: string }) {
   const [tooth, setTooth] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [viewing, setViewing] = useState<PatientImageView[] | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<false | 'dosya' | 'kamera'>(false);
+  // Kamera düğmesi yalnız dokunmatik cihazlarda (tablet/telefon); masaüstünde kamera yok
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const toothNum = /^\d{2}$/.test(tooth) ? Number(tooth) : undefined;
   const load = () => api.images(patientId, toothNum).then(setList);
   useEffect(() => {
@@ -152,7 +154,8 @@ export function ImagesTab({ patientId }: { patientId: string }) {
         </div>
         <div className="row">
           <button className="btn small" disabled={picked.length !== 2} onClick={() => setViewing(list!.filter((i) => picked.includes(i.id)))}><Columns2 size={14} strokeWidth={1.5} />Karşılaştır</button>
-          {can('hasta:yaz') && <button className="btn primary small" onClick={() => setUploading(true)}><Upload size={14} strokeWidth={1.5} />Görüntü yükle</button>}
+          {can('hasta:yaz') && touch && <button className="btn small" onClick={() => setUploading('kamera')}><Camera size={14} strokeWidth={1.5} />Fotoğraf çek</button>}
+          {can('hasta:yaz') && <button className="btn primary small" onClick={() => setUploading('dosya')}><Upload size={14} strokeWidth={1.5} />Görüntü yükle</button>}
         </div>
       </div>
       <div className="list-tools">
@@ -173,6 +176,7 @@ export function ImagesTab({ patientId }: { patientId: string }) {
       {uploading && (
         <UploadDialog
           patientId={patientId}
+          camera={uploading === 'kamera'}
           onClose={() => setUploading(false)}
           onSaved={() => {
             setUploading(false);
@@ -184,44 +188,59 @@ export function ImagesTab({ patientId }: { patientId: string }) {
   );
 }
 
-function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onClose(): void; onSaved(): void }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [kind, setKind] = useState<ImageKind>('PANORAMIK');
-  const [source, setSource] = useState<ImageSource>('MYRAY_X6');
+/** Bir ya da birden çok görüntüyü aynı bilgilerle yükler; tablet/telefonda kamerayı doğrudan açar. */
+function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: string; camera?: boolean; onClose(): void; onSaved(): void }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
+  const [kind, setKind] = useState<ImageKind>(camera ? 'FOTO' : 'PANORAMIK');
+  const [source, setSource] = useState<ImageSource>(camera ? 'KAMERA' : 'MYRAY_X6');
   const [teeth, setTeeth] = useState('');
   const [takenAt, setTakenAt] = useState(clinicDate());
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const cam = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!file) return setPreview(null);
-    const u = URL.createObjectURL(file);
-    setPreview(u);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
+    const u = files.map((f) => URL.createObjectURL(f));
+    setPreviews(u);
+    return () => u.forEach((x) => URL.revokeObjectURL(x));
+  }, [files]);
+  useEffect(() => {
+    // Kamera modunda diyalog açılır açılmaz kamera başlar
+    if (camera) cam.current?.click();
+  }, [camera]);
 
-  const pick = (f: File | undefined) => {
+  const pick = (list: FileList | null | undefined) => {
     setErrors({});
-    if (!f) return;
-    if (!(IMAGE_MIME as readonly string[]).includes(f.type)) return setErrors({ file: 'Yalnız JPG, PNG ya da WEBP. Cihaz yazılımından bu biçimde dışa aktarın.' });
-    if (f.size > IMAGE_MAX_BYTES) return setErrors({ file: 'Dosya 25 MB sınırını aşıyor.' });
-    setFile(f);
+    const add = Array.from(list ?? []);
+    if (!add.length) return;
+    if (add.some((f) => !(IMAGE_MIME as readonly string[]).includes(f.type))) return setErrors({ file: 'Yalnız JPG, PNG ya da WEBP. Cihaz yazılımından bu biçimde dışa aktarın.' });
+    if (add.some((f) => f.size > IMAGE_MAX_BYTES)) return setErrors({ file: 'Dosya 25 MB sınırını aşıyor.' });
+    setFiles((p) => [...p, ...add]);
+  };
+  const changeKind = (k: ImageKind) => {
+    setKind(k);
+    if (k === 'FOTO') setSource('KAMERA');
   };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!file) return setErrors({ file: 'Dosya seçin.' });
-    setBusy(true);
-    try {
-      const nums = teeth.split(/[\s,;]+/).filter(Boolean).map(Number);
-      await api.uploadImage(patientId, file, { kind, source, teeth: nums, takenAt, note: note || null });
-      onSaved();
-    } catch (x) {
-      setErrors(x instanceof ApiError ? { _: x.message, ...Object.fromEntries(x.fields.map((f) => [f.field, f.message])) } : { _: 'Yüklenemedi.' });
-      setBusy(false);
+    if (!files.length) return setErrors({ file: 'Dosya seçin ya da fotoğraf çekin.' });
+    const nums = teeth.split(/[\s,;]+/).filter(Boolean).map(Number);
+    // Yüklenen dosyayı listeden düşür: hata olursa kalanlar yeniden denenebilir
+    for (let i = 0; i < files.length; i++) {
+      setBusy(files.length > 1 ? `${i + 1}/${files.length} yükleniyor…` : 'Yükleniyor…');
+      try {
+        await api.uploadImage(patientId, files[i], { kind, source, teeth: nums, takenAt, note: note || null });
+      } catch (x) {
+        setFiles((p) => p.slice(i));
+        setErrors(x instanceof ApiError ? { _: x.message, ...Object.fromEntries(x.fields.map((f) => [f.field, f.message])) } : { _: 'Yüklenemedi.' });
+        setBusy(null);
+        return;
+      }
     }
+    onSaved();
   }
 
   return (
@@ -229,27 +248,40 @@ function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onCl
       <div className="dialog-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <form className="dialog" onSubmit={submit} role="dialog" aria-modal="true" aria-labelledby="up-title">
           <header>
-            <h2 id="up-title">Görüntü yükle</h2>
+            <h2 id="up-title">{camera ? 'Fotoğraf çek' : 'Görüntü yükle'}</h2>
             <button type="button" className="icon-btn small" onClick={onClose} aria-label="Kapat"><X size={16} strokeWidth={1.5} /></button>
           </header>
-          <p className="muted" style={{ margin: 0 }}>Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın.</p>
+          <p className="muted" style={{ margin: 0 }}>{camera ? 'Birden çok açıdan çekebilirsiniz; hepsi aynı bilgilerle kaydedilir.' : 'Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın. Birden çok dosya seçilebilir.'}</p>
           {errors._ && <div className="alert" role="alert">{errors._}</div>}
-          <label
-            className={`drop ${preview ? 'has' : ''}`}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              pick(e.dataTransfer.files[0]);
-            }}
-          >
-            <input type="file" accept={IMAGE_MIME.join(',')} onChange={(e) => pick(e.target.files?.[0])} />
-            {preview ? <img src={preview} alt="Seçilen görüntü" /> : <span><Upload size={20} strokeWidth={1.5} aria-hidden="true" /><br />Dosyayı sürükleyin ya da seçin</span>}
-          </label>
+          <input ref={cam} type="file" hidden multiple={!camera} accept={camera ? 'image/*' : IMAGE_MIME.join(',')} capture={camera ? 'environment' : undefined} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+          {files.length > 0 ? (
+            <div className="up-list">
+              {previews.map((u, i) => (
+                <figure key={u} className="up-item">
+                  <img src={u} alt={`Seçilen görüntü ${i + 1}`} />
+                  <button type="button" className="icon-btn small" onClick={() => setFiles((p) => p.filter((_, j) => j !== i))} aria-label={`Görüntü ${i + 1} çıkar`} disabled={!!busy}><X size={14} strokeWidth={1.5} /></button>
+                </figure>
+              ))}
+              <button type="button" className="up-add" onClick={() => cam.current?.click()} disabled={!!busy}>{camera ? <Camera size={18} strokeWidth={1.5} /> : <Plus size={18} strokeWidth={1.5} />}<span>{camera ? 'Bir tane daha çek' : 'Ekle'}</span></button>
+            </div>
+          ) : (
+            <label
+              className="drop"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                pick(e.dataTransfer.files);
+              }}
+            >
+              <input type="file" multiple accept={camera ? 'image/*' : IMAGE_MIME.join(',')} capture={camera ? 'environment' : undefined} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
+              <span>{camera ? <Camera size={20} strokeWidth={1.5} aria-hidden="true" /> : <Upload size={20} strokeWidth={1.5} aria-hidden="true" />}<br />{camera ? 'Kamerayı açmak için dokunun' : 'Dosyaları sürükleyin ya da seçin'}</span>
+            </label>
+          )}
           {errors.file && <span className="err">{errors.file}</span>}
           <div className="grid2">
             <div className="field">
               <label htmlFor="up-kind">Tür</label>
-              <Select id="up-kind" value={kind} onChange={(e) => setKind(e.target.value as ImageKind)}>
+              <Select id="up-kind" value={kind} onChange={(e) => changeKind(e.target.value as ImageKind)}>
                 {(Object.keys(IMAGE_KINDS) as ImageKind[]).map((k) => <option key={k} value={k}>{IMAGE_KINDS[k]}</option>)}
               </Select>
             </div>
@@ -276,7 +308,7 @@ function UploadDialog({ patientId, onClose, onSaved }: { patientId: string; onCl
           </div>
           <footer className="row" style={{ justifyContent: 'flex-end' }}>
             <button type="button" className="btn" onClick={onClose}>Vazgeç</button>
-            <button className="btn primary" disabled={busy}>{busy ? 'Yükleniyor…' : 'Yükle'}</button>
+            <button className="btn primary" disabled={!!busy}>{busy ?? (files.length > 1 ? `${files.length} görüntüyü kaydet` : 'Kaydet')}</button>
           </footer>
         </form>
       </div>

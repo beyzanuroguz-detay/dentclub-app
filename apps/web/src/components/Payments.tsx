@@ -32,7 +32,6 @@ export function paymentBadge(a: PatientAccount): [string, string][] | null {
   if (cur && (cur.examinationId || cur.totalKurus > 0)) out.push([EXAM_TONE[cur.status], statusText(cur)]);
   if (a.lateKurus > 0) out.push(['danger', `Gecikmiş taksit ${tl(a.lateKurus)}`]);
   if (a.previousDebtKurus > 0) out.push(['danger', `Önceki muayenelerden borç ${tl(a.previousDebtKurus)}`]);
-  if (a.advanceKurus > 0) out.push(['info', `Avans ${tl(a.advanceKurus)}`]);
   return out.length ? out : null;
 }
 

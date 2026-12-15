@@ -134,8 +134,6 @@ export function ImagesTab({ patientId }: { patientId: string }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [viewing, setViewing] = useState<PatientImageView[] | null>(null);
   const [uploading, setUploading] = useState<false | 'dosya' | 'kamera'>(false);
-  // Kamera düğmesi yalnız dokunmatik cihazlarda (tablet/telefon); masaüstünde kamera yok
-  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const toothNum = /^\d{2}$/.test(tooth) ? Number(tooth) : undefined;
   const load = () => api.images(patientId, toothNum).then(setList);
   useEffect(() => {
@@ -154,7 +152,7 @@ export function ImagesTab({ patientId }: { patientId: string }) {
         </div>
         <div className="row">
           <button className="btn small" disabled={picked.length !== 2} onClick={() => setViewing(list!.filter((i) => picked.includes(i.id)))}><Columns2 size={14} strokeWidth={1.5} />Karşılaştır</button>
-          {can('hasta:yaz') && touch && <button className="btn small" onClick={() => setUploading('kamera')}><Camera size={14} strokeWidth={1.5} />Fotoğraf çek</button>}
+          {can('hasta:yaz') && <button className="btn small" onClick={() => setUploading('kamera')}><Camera size={14} strokeWidth={1.5} />Fotoğraf çek</button>}
           {can('hasta:yaz') && <button className="btn primary small" onClick={() => setUploading('dosya')}><Upload size={14} strokeWidth={1.5} />Görüntü yükle</button>}
         </div>
       </div>
@@ -200,6 +198,9 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const cam = useRef<HTMLInputElement>(null);
+  // Tablet/telefon: sistem kamerası (capture). Masaüstü: bilgisayar kamerası (getUserMedia), yoksa dosya seçici.
+  const webcam = !!camera && !isTouch() && !!navigator.mediaDevices?.getUserMedia;
+  const [shooting, setShooting] = useState(webcam);
 
   useEffect(() => {
     const u = files.map((f) => URL.createObjectURL(f));
@@ -208,10 +209,10 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
   }, [files]);
   useEffect(() => {
     // Kamera modunda diyalog açılır açılmaz kamera başlar
-    if (camera) cam.current?.click();
-  }, [camera]);
+    if (camera && !webcam) cam.current?.click();
+  }, [camera, webcam]);
 
-  const pick = (list: FileList | null | undefined) => {
+  const pick = (list: FileList | File[] | null | undefined) => {
     setErrors({});
     const add = Array.from(list ?? []);
     if (!add.length) return;
@@ -254,7 +255,13 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
           <p className="muted" style={{ margin: 0 }}>{camera ? 'Birden çok açıdan çekebilirsiniz; hepsi aynı bilgilerle kaydedilir.' : 'Myray X6 ya da Woodpecker yazılımından görüntüyü JPG/PNG olarak dışa aktarıp buraya bırakın. Birden çok dosya seçilebilir.'}</p>
           {errors._ && <div className="alert" role="alert">{errors._}</div>}
           <input ref={cam} type="file" hidden multiple={!camera} accept={camera ? 'image/*' : IMAGE_MIME.join(',')} capture={camera ? 'environment' : undefined} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
-          {files.length > 0 ? (
+          {shooting ? (
+            <Webcam
+              onShot={(f) => { pick([f]); setShooting(false); }}
+              onCancel={() => setShooting(false)}
+              onFail={() => { setShooting(false); setErrors({ file: 'Kamera açılamadı. İzin verin ya da dosya seçin.' }); }}
+            />
+          ) : files.length > 0 ? (
             <div className="up-list">
               {previews.map((u, i) => (
                 <figure key={u} className="up-item">
@@ -262,7 +269,7 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
                   <button type="button" className="icon-btn small" onClick={() => setFiles((p) => p.filter((_, j) => j !== i))} aria-label={`Görüntü ${i + 1} çıkar`} disabled={!!busy}><X size={14} strokeWidth={1.5} /></button>
                 </figure>
               ))}
-              <button type="button" className="up-add" onClick={() => cam.current?.click()} disabled={!!busy}>{camera ? <Camera size={18} strokeWidth={1.5} /> : <Plus size={18} strokeWidth={1.5} />}<span>{camera ? 'Bir tane daha çek' : 'Ekle'}</span></button>
+              <button type="button" className="up-add" onClick={() => (webcam ? setShooting(true) : cam.current?.click())} disabled={!!busy}>{camera ? <Camera size={18} strokeWidth={1.5} /> : <Plus size={18} strokeWidth={1.5} />}<span>{camera ? 'Bir tane daha çek' : 'Ekle'}</span></button>
             </div>
           ) : (
             <label
@@ -274,7 +281,7 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
               }}
             >
               <input type="file" multiple accept={camera ? 'image/*' : IMAGE_MIME.join(',')} capture={camera ? 'environment' : undefined} onChange={(e) => { pick(e.target.files); e.target.value = ''; }} />
-              <span>{camera ? <Camera size={20} strokeWidth={1.5} aria-hidden="true" /> : <Upload size={20} strokeWidth={1.5} aria-hidden="true" />}<br />{camera ? 'Kamerayı açmak için dokunun' : 'Dosyaları sürükleyin ya da seçin'}</span>
+              <span>{camera ? <Camera size={20} strokeWidth={1.5} aria-hidden="true" /> : <Upload size={20} strokeWidth={1.5} aria-hidden="true" />}<br />{camera && !webcam ? 'Kamerayı açmak için dokunun' : 'Dosyaları sürükleyin ya da seçin'}</span>
             </label>
           )}
           {errors.file && <span className="err">{errors.file}</span>}
@@ -313,5 +320,49 @@ function UploadDialog({ patientId, camera, onClose, onSaved }: { patientId: stri
         </form>
       </div>
     </Portal>
+  );
+}
+
+function isTouch() {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+}
+
+/** Masaüstünde bilgisayara bağlı kamera (ya da ağız içi USB kamera) ile çekim. */
+function Webcam({ onShot, onCancel, onFail }: { onShot(f: File): void; onCancel(): void; onFail(): void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let live = true;
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 } }, audio: false }).then(
+      (s) => {
+        if (!live) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        if (video.current) video.current.srcObject = s;
+      },
+      () => live && onFail(),
+    );
+    return () => {
+      live = false;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const shoot = () => {
+    const v = video.current;
+    if (!v?.videoWidth) return;
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    c.getContext('2d')!.drawImage(v, 0, 0);
+    c.toBlob((b) => b && onShot(new File([b], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.92);
+  };
+  return (
+    <div className="webcam">
+      <video ref={video} autoPlay playsInline muted onLoadedMetadata={() => setReady(true)} />
+      <div className="row" style={{ justifyContent: 'center' }}>
+        <button type="button" className="btn small" onClick={onCancel}>Vazgeç</button>
+        <button type="button" className="btn primary small" onClick={shoot} disabled={!ready}><Camera size={14} strokeWidth={1.5} />Çek</button>
+      </div>
+    </div>
   );
 }
